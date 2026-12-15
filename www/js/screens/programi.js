@@ -149,14 +149,19 @@ function liftHtml(data) {
     const progs = LIFT_PROGRAMS.filter(p => p.lift === lift);
     if (!entry && !progs.length) return '';
     if (!entry) {
-      return `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px">
-<div style="font-size: 15px; font-weight: 700">${LIFTS[lift].label}</div>
-${progs.map(p => `<div style="display: flex; flex-direction: column; gap: 4px">
-<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">${escapeHtml(p.name)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.perWeek}× na teden · ${p.weeks} t. cikel</span></div>
-${small(escapeHtml(p.origin), 'var(--accentText)')}${small(escapeHtml(p.desc))}
+      const benchExp = lift === 'bench' && experimentOf(data).active;
+      const row = p => `<div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line)">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">${escapeHtml(LEVEL_LABEL[p.level] || p.level)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.open ? 'brez konca' : `${p.weeks} t. cikel`}</span></div>
+${small(escapeHtml(p.desc))}
 <div>${btn('startLift', 'Začni', false, `data-key="${p.key}"`)}</div>
-</div>`).join('')}
 </div>`;
+      const byFreq = [1, 2, 3].map(f => progs.filter(p => p.perWeek === f)).filter(g => g.length);
+      return `<details style="border-top: 1px solid var(--line); padding-top: 10px">
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 15px; font-weight: 700">${LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
+${benchExp ? small('Bench trenutno teče v bench eksperimentu; program po dvigih bi ga prekinil.', 'var(--mood)') : ''}
+${small(escapeHtml(progs[0].origin), 'var(--accentText)')}
+${byFreq.map(g => `<div style="margin-top: 8px"><div style="font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em">${g[0].perWeek}× na teden</div>${g.map(row).join('')}</div>`).join('')}
+</details>`;
     }
     const prog = liftProgramByKey(entry.key);
     const n = nextLiftSession(data, lift);
@@ -165,10 +170,10 @@ ${small(escapeHtml(p.origin), 'var(--accentText)')}${small(escapeHtml(p.desc))}
     const days = liftDays(data, lift);
     return `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 15px; font-weight: 700">${LIFTS[lift].label} · ${escapeHtml(prog ? prog.name : entry.key)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">od ${fmtDateShort(fromIso(entry.startISO))}</span></div>
-${small(`Cikel ${n ? n.cycle : '—'} · teden ${n ? n.week : '—'}, dan ${n ? n.day : '—'} · max ${fmtKg(n ? liftPrescription(data, entry, n.idx).max : entry.oneRm)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
+${small(`${n ? n.where[0].toUpperCase() + n.where.slice(1) : '—'} · max ${fmtKg(n ? liftPrescription(data, entry, n.idx).max : entry.oneRm)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
 ${n && n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 ${pr ? `<div style="background: var(--fill); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">${small(`Naslednji trening${n.test ? ' · test 1RM' : ''}`)}${pr.exercises.map(e => `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 600">${escapeHtml(e.name)}</span><span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span></div>`).join('')}</div>` : ''}
-${res.length ? `<div style="display: flex; flex-direction: column; gap: 2px">${res.map(r => small(`Cikel ${r.cycle} (${fmtDateShort(fromIso(r.startISO))}–${fmtDateShort(fromIso(r.endISO))}): ${r.complete ? `${fmtKg(r.before)} → ${fmtKg(r.after)} kg (${signedKg(r.after - r.before)})` : `max ${fmtKg(r.before)} kg, ${r.sessions} od 8 treningov`}`, r.complete && r.after > r.before ? 'var(--good)' : 'var(--text2)')).join('')}</div>` : ''}
+${resultsLines(prog, res)}
 <div style="display: flex; gap: 14px">${link('liftDaysEdit', 'Dnevi v planu', 'var(--accentText)').replace('data-action="liftDaysEdit"', 'data-action="liftDaysEdit" data-lift="' + lift + '"')}${link('stopLift', 'Ustavi program', 'var(--danger)').replace('data-action="stopLift"', 'data-action="stopLift" data-lift="' + lift + '"')}</div>
 </div>`;
   }).join('');
@@ -185,14 +190,38 @@ ${blocks}
 ${hist ? `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px">${small('Končani programi po dvigih')}${hist}</div>` : ''}`);
 }
 
+const LEVEL_LABEL = { beg: 'Začetnik', int: 'Srednji', adv: 'Napreden', 'int-med': 'Srednji · manj volumna', 'int-high': 'Srednji · več volumna', hard: 'Zahtevnejši (low bar, front, olimpijski)' };
+
+// Results of a lift program per cycle; open-ended programs show the weight on day 1 instead.
+function resultsLines(prog, res) {
+  if (!res.length) return '';
+  if (prog && prog.open) {
+    const w = res.filter(r => r.firstKg);
+    if (!w.length) return '';
+    const a = w[0], b = w[w.length - 1];
+    return small(`Dan 1: ${fmtKg(a.firstKg)} kg (teden ${a.cycle})${w.length > 1 ? ` → ${fmtKg(b.firstKg)} kg (teden ${b.cycle}), ${signedKg(b.firstKg - a.firstKg)}` : ''}`, w.length > 1 && b.firstKg > a.firstKg ? 'var(--good)' : 'var(--text2)');
+  }
+  return `<div style="display: flex; flex-direction: column; gap: 2px">${res.map(r => small(`Cikel ${r.cycle} (${fmtDateShort(fromIso(r.startISO))}–${fmtDateShort(fromIso(r.endISO))}): ${r.complete ? `${fmtKg(r.before)} → ${fmtKg(r.after)} kg (${signedKg(r.after - r.before)})` : `max ${fmtKg(r.before)} kg, ${r.sessions} od ${r.per} treningov`}`, r.complete && r.after > r.before ? 'var(--good)' : 'var(--text2)')).join('')}</div>`;
+}
+
+// Default weekdays (0 = Monday) by lift and sessions per week, following the usual split.
+const DEFAULT_DAYS = {
+  bench: { 1: [4], 2: [1, 4], 3: [0, 2, 4] },
+  squat: { 1: [1], 2: [1, 4], 3: [0, 2, 4] },
+  deadlift: { 1: [2], 2: [2, 5], 3: [0, 2, 4] }
+};
+
 // Start a lift program: its 1RM, stance (deadlift) and the days in the weekly plan.
 function openLiftStart(prog) {
   const data = store.data;
   const known = getOneRm(data, prog.lift), est = known ? null : estimateOneRm(data, prog.lift);
   let stance = 'conv';
   let days = liftDays(data, prog.lift);
-  if (!days.length) days = prog.perWeek >= 2 ? [2, 5] : [2];
+  if (days.length !== prog.perWeek) days = [...((DEFAULT_DAYS[prog.lift] || {})[prog.perWeek] || [2])];
   const full = programsOf(data).active;
+  const benchExp = prog.lift === 'bench' && experimentOf(data).active;
+  const running = liftProgramsOf(data).active[prog.lift];
+  const runningProg = running && liftProgramByKey(running.key);
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
   const chip = (attr, v, label, on) => `<button type="button" ${attr}="${v}" aria-pressed="${on}" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text);'}">${label}</button>`;
@@ -204,9 +233,12 @@ function openLiftStart(prog) {
 <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">1RM ${LIFTS[prog.lift].label}</span><span style="font-size: 12px; color: var(--text2)">${known ? 'zadnji 1RM' : est ? 'ocena iz treningov' : 'vpiši'}</span></span>
 <span style="display: flex; align-items: center; gap: 6px"><input type="text" inputmode="decimal" data-one-rm value="${known || est ? fmtKg(known || est) : ''}" placeholder="kg" style="width: 84px; height: 40px; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 16px; font-weight: 600; color: var(--text)"><span style="color: var(--text2)">kg</span></span>
 </label>
-${prog.stance ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Glavna stoja (dan 2 je nasprotna)</span><div style="display: flex; gap: 8px">${chip('data-stance', 'conv', 'Klasična', stance === 'conv')}${chip('data-stance', 'sumo', 'Sumo', stance === 'sumo')}</div></div>` : ''}
+${prog.stance ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Glavna stoja (nasprotna je druga)</span><div style="display: flex; gap: 8px">${chip('data-stance', 'conv', 'Klasična', stance === 'conv')}${chip('data-stance', 'sumo', 'Sumo', stance === 'sumo')}</div></div>` : ''}
 <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Dnevi v tednu (${prog.perWeek}× na teden; vsaj dan premora vmes)</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div></div>
 ${full ? '<div style="font-size: 13px; color: var(--mood)">Celoten program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
+${benchExp ? '<div style="font-size: 13px; color: var(--mood)">Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
+${runningProg ? `<div style="font-size: 13px; color: var(--mood)">${escapeHtml(runningProg.name)} se bo končal in shranil med končane.</div>` : ''}
+${small(escapeHtml(prog.desc))}
 <button type="button" data-go style="height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Začni program</button>
 <button type="button" data-cancel style="height: 40px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Prekliči</button>
 </div></div>`;
@@ -224,6 +256,7 @@ ${full ? '<div style="font-size: 13px; color: var(--mood)">Celoten program se bo
       const num = parseFloat(String(overlay.querySelector('[data-one-rm]').value).replace(',', '.'));
       if (!(num >= 20 && num <= 500)) { alert(`Vpiši 1RM za ${LIFTS[prog.lift].label} (kg).`); return; }
       if (full) stopFullProgram(store.data);
+      if (benchExp) stopBenchProgram(store.data);
       startLiftProgram(store.data, prog.key, Math.round(num * 2) / 2, prog.stance ? { stance } : {});
       setLiftDays(store.data, prog.lift, days);
       store.save();

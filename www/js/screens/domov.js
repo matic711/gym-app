@@ -316,7 +316,7 @@ function todayHtml() {
     }
     const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
     const main = pr ? pr.exercises[0] : null;
-    return `<div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${LIFTS[p.lift].label} · ${p.n.prog.name.split(' · ')[0]} · cikel ${p.n.cycle}, teden ${p.n.week}, dan ${p.n.day}${p.n.test ? ' · test' : ''}</span><span style="font-size: 13px; color: ${p.blocked ? 'var(--mood)' : 'var(--text2)'}">${p.blocked || (main ? `${main.name}: ${main.title}` : '')}</span></div>`;
+    return `<div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${LIFTS[p.lift].label} · ${p.n.prog.short} · ${p.n.where}${p.n.test ? ' · test' : ''}</span><span style="font-size: 13px; color: ${p.blocked ? 'var(--mood)' : 'var(--text2)'}">${p.blocked || (main ? `${main.name}: ${main.title}` : '')}</span></div>`;
   }).join('');
   const can = !tp.rest && (tp.tpl || tp.parts.some(p => !p.blocked));
   const doneToday = data.workouts.some(w => w.dateISO === isoDate(new Date()));

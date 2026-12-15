@@ -3,7 +3,7 @@
 // Domov builds today's workout from it: program lifts first, then the template.
 import { dowMon } from './util.js';
 import { LIFTS } from './programs.js';
-import { liftProgramsOf, nextLiftSession, liftWorkoutExercises } from './liftPrograms.js';
+import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises } from './liftPrograms.js';
 import { experimentOf, nextSession as nextBenchSession } from './experiment.js';
 
 export const DAY_NAMES = ['Ponedeljek', 'Torek', 'Sreda', 'Četrtek', 'Petek', 'Sobota', 'Nedelja'];
@@ -21,13 +21,15 @@ export function planConfigured(data) {
   return weekPlanOf(data).days.some(d => d.templateId || d.lifts.length);
 }
 
-// Lifts that can be put on days: the bench experiment and running lift programs.
+// Lifts that can be put on days: running lift programs and the bench experiment
+// (bench has one slot: a bench lift program and the experiment never run together).
 export function plannableLifts(data) {
   const out = [];
-  if (experimentOf(data).active) out.push({ lift: 'bench', label: 'Bench (eksperiment)', perWeek: 2 });
   for (const e of Object.values(liftProgramsOf(data).active)) {
-    if (e) out.push({ lift: e.lift, label: `${LIFTS[e.lift].label} (program)`, perWeek: 2 });
+    const p = e && liftProgramByKey(e.key);
+    if (p) out.push({ lift: e.lift, label: `${LIFTS[e.lift].label} (${p.short})`, perWeek: p.perWeek });
   }
+  if (experimentOf(data).active && !out.some(l => l.lift === 'bench')) out.unshift({ lift: 'bench', label: 'Bench (eksperiment)', perWeek: 2 });
   return out;
 }
 
@@ -50,7 +52,7 @@ export function todayPlan(data, now = new Date()) {
   const tpl = day.templateId ? data.templates.find(t => t.id === day.templateId) || null : null;
   const parts = [];
   for (const lift of day.lifts) {
-    if (lift === 'bench') {
+    if (lift === 'bench' && !liftProgramsOf(data).active.bench) {
       const n = experimentOf(data).active ? nextBenchSession(data, now) : null;
       if (n) parts.push({ lift, kind: 'bench', n, blocked: n.blocked });
       continue;

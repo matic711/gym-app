@@ -2,6 +2,7 @@ import { store, uid } from '../state.js';
 import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { programsOf, stopFullProgram } from '../programs.js';
+import { liftProgramsOf, liftProgramByKey, stopLiftProgram } from '../liftPrograms.js';
 import {
   PROGRAMS, PER_WEEK, BENCH, programByKey, experimentOf, nextSession, sessionPlan, doneSessions,
   computeResult, resultText, startProgram, stopProgram, suggestedNext, fmtKg, repsTestKg,
@@ -231,11 +232,16 @@ ${resultsHtml(data)}
 </main>`;
 }
 
-// Only one program runs at a time: a bench program replaces a full one.
+// Only one program runs at a time: a bench program replaces a full one and a
+// bench program from "Programi po dvigih".
 function okToStopFull() {
-  if (!programsOf(store.data).active) return true;
-  if (!confirm('Teče celoten program (Programi). Ga prekinem in začnem bench program?')) return false;
-  stopFullProgram(store.data);
+  const full = programsOf(store.data).active;
+  const lp = liftProgramsOf(store.data).active.bench;
+  if (!full && !lp) return true;
+  const what = full ? 'celoten program (Programi)' : `bench program po dvigih (${(liftProgramByKey(lp.key) || {}).name || lp.key})`;
+  if (!confirm(`Teče ${what}. Ga prekinem in začnem bench eksperiment?`)) return false;
+  if (full) stopFullProgram(store.data);
+  if (lp) stopLiftProgram(store.data, 'bench');
   return true;
 }
 

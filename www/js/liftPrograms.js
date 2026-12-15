@@ -1,11 +1,11 @@
-// Programs for a single lift (deadlift, squat, overhead press) that run next
-// to each other and next to the bench program. A program is a cycle of a few
-// weeks that ends with a 1RM test; it then repeats with the new max until
-// stopped. Results per cycle: max before → after.
+// Programs for a single lift (bench, squat, deadlift, overhead press) that run
+// next to each other. A program is a cycle of a few weeks, usually ending with
+// a new max; it repeats with that max until stopped. Results per cycle.
 // Exercises of a lift session are tagged with ex.liftProgram = { id, idx }.
-import { isoDate, fromIso, addDays, startOfWeek } from './util.js';
+import { isoDate, addDays, startOfWeek } from './util.js';
 import { exerciseHistory } from './stats.js';
 import { LIFTS, getOneRm, setOneRm, muscleOf, fmtKg } from './programs.js';
+import { NUCKOLS } from './liftProgramsData.js';
 
 const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
 const r25 = kg => Math.round(kg / 2.5) * 2.5;
@@ -27,48 +27,17 @@ export function rpePct(reps, rpe) {
   const row = RPE_CHART[rpe] || RPE_CHART[8];
   return row[Math.min(12, Math.max(1, Math.round(reps))) - 1];
 }
-
-// ---- building blocks -------------------------------------------------------------
-// Percent work on the lift: rows [pct, sets, reps].
-const P = rows => ({ kind: 'pct', rows });
-// Sets of a variation at an RPE; later weeks repeat the weight used in week `sameAs`.
-const V = (variant, sets, reps, rpe, sameAs = null) => ({ kind: 'rpe', variant, sets, reps, rpe, sameAs });
-// Accessory: sets × reps, weight by feel (starts from the last time it was done).
-const A = (name, sets, reps, note = '') => ({ kind: 'acc', name, sets, reps, note });
-const TEST = { kind: 'test' };
-
-// The other deadlift stance for "opposite stance" days.
-function variantName(lift, variant, stance) {
-  if (variant === 'opposite' && lift === 'deadlift') return stance === 'sumo' ? 'Deadlift (klasični)' : 'Sumo Deadlift';
-  return LIFTS[lift].name;
+// Reps one can expect at pct % of the max (to pre-fill AMAP sets).
+function repsAt(pct) {
+  const row = RPE_CHART[10];
+  let n = 1;
+  while (n < 12 && row[n] >= pct) n++;
+  return n;
 }
 
-// ---- programs --------------------------------------------------------------------
-// Greg Nuckols (Strengtheory, "28 programs"): Deadlift 2× per week, intermediate.
-// From the original sheet: day 1 primary stance at 75/80/85/65 % with RDLs and
-// rows; day 2 opposite stance 3–5 × 6 (first set RPE 8, then the same weight);
-// week 4 day 2 a new 1RM. Loads rounded down to 2.5 kg like the sheet.
-function nuckolsDl2Int() {
-  return [
-    { week: 1, day: 1, ex: [P([[75, 8, 3]]), A('Romanian Deadlift', 3, 8), A('Barbell Row', 4, 8, 'ali veslanje z ročko')] },
-    { week: 1, day: 2, ex: [V('opposite', 3, 6, 8)] },
-    { week: 2, day: 1, ex: [P([[80, 6, 3]]), A('Romanian Deadlift', 4, 8), A('Barbell Row', 4, 10, 'ali veslanje z ročko')] },
-    { week: 2, day: 2, ex: [V('opposite', 4, 6, 8, 1)] },
-    { week: 3, day: 1, ex: [P([[85, 4, 3]]), A('Romanian Deadlift', 5, 8), A('Barbell Row', 4, 12, 'ali veslanje z ročko')] },
-    { week: 3, day: 2, ex: [V('opposite', 5, 6, 8, 1)] },
-    { week: 4, day: 1, ex: [P([[65, 4, 3]]), A('Romanian Deadlift', 2, 8), A('Barbell Row', 2, 8, 'ali veslanje z ročko')] },
-    { week: 4, day: 2, test: true, ex: [TEST] }
-  ];
-}
-
-export const LIFT_PROGRAMS = [
-  { key: 'nuckols-dl-2x-int', lift: 'deadlift', name: 'Nuckols · mrtvi dvig 2× (srednji nivo)', perWeek: 2, weeks: 4, build: nuckolsDl2Int,
-    origin: 'Greg Nuckols · Strengtheory »28 programov«',
-    desc: 'Dan 1: glavna stoja 8 × 3 → 6 × 3 → 4 × 3 pri 75–85 % + RDL in veslanje. Dan 2: nasprotna stoja 3–5 × 6 (prva serija RPE 8). 4. teden lažje in nov 1RM; nato nov cikel z novim maksom.',
-    stance: true }
-];
+export const LIFT_PROGRAMS = NUCKOLS;
 export function liftProgramByKey(key) { return LIFT_PROGRAMS.find(p => p.key === key) || null; }
-export const PROGRAM_LIFTS = ['deadlift', 'squat', 'ohp'];
+export const PROGRAM_LIFTS = ['bench', 'squat', 'deadlift'];
 
 // ---- state -----------------------------------------------------------------------
 
@@ -76,18 +45,17 @@ export function liftProgramsOf(data) {
   if (!data.liftPrograms) data.liftPrograms = { active: {}, history: [] };
   return data.liftPrograms;
 }
+export function activeLiftPrograms(data) { return Object.values(liftProgramsOf(data).active).filter(Boolean); }
 
-export function activeLiftPrograms(data) {
-  return Object.values(liftProgramsOf(data).active).filter(Boolean);
-}
-
+const cache = new WeakMap();
 function sessionsOf(entry) {
   const p = liftProgramByKey(entry.key);
-  return p ? p.build() : [];
+  if (!p) return [];
+  if (!cache.has(p)) cache.set(p, p.build());
+  return cache.get(p);
 }
 
-// Sessions done: [{ idx, workout }] in order (one per session, though a session
-// tags several exercises).
+// Sessions done: [{ idx, workout }] in order (a session tags several exercises).
 export function liftDone(data, id) {
   const byIdx = new Map();
   for (const w of data.workouts) {
@@ -100,38 +68,155 @@ export function liftDone(data, id) {
 
 function setsOf(ex) { return ex ? ex.sets.map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0) : []; }
 function exIn(workout, name) { return (workout.exercises || []).find(e => same(e.name, name)); }
-
-// Max a cycle runs from: the start max, then each cycle's tested 1RM.
-function cycleMax(data, entry, c, memo = new Map()) {
-  if (c <= 0) return entry.oneRm;
-  if (memo.has(c)) return memo.get(c);
-  const all = sessionsOf(entry);
-  const per = all.length;
-  const prev = cycleMax(data, entry, c - 1, memo);
-  const test = liftDone(data, entry.id).find(d => d.idx === c * per - 1);
-  let kg = prev;
-  if (test && all[per - 1].test) {
-    const best = Math.max(0, ...setsOf(exIn(test.workout, LIFTS[entry.lift].name)).map(s => s.kg));
-    if (best > 0) kg = best;
-  }
-  memo.set(c, kg);
-  return kg;
+function lastTop(data, name) {
+  const h = exerciseHistory(data, name);
+  return h.length ? h[h.length - 1].topKg || null : null;
 }
 
-// Per cycle: { cycle, before, after, startISO, endISO } (after only once tested).
-export function liftResults(data, entry) {
-  const all = sessionsOf(entry);
-  const per = all.length;
-  const done = liftDone(data, entry.id);
-  const cycles = done.length ? Math.floor(done[done.length - 1].idx / per) + 1 : 0;
-  const out = [];
-  for (let c = 0; c < cycles; c++) {
-    const inC = done.filter(d => Math.floor(d.idx / per) === c);
-    const tested = inC.some(d => d.idx === c * per + per - 1);
-    out.push({ cycle: c + 1, before: cycleMax(data, entry, c), after: tested ? cycleMax(data, entry, c + 1) : null,
-      startISO: inC[0].workout.dateISO, endISO: inC[inC.length - 1].workout.dateISO, sessions: inC.length, complete: tested });
+// Names of the exercises a program uses; "opposite" is the other deadlift stance.
+function exName(entry, n) {
+  if (n === 'main') return LIFTS[entry.lift].name;
+  if (n === 'opposite') return entry.stance === 'sumo' ? 'Deadlift (klasični)' : 'Sumo Deadlift';
+  return n;
+}
+
+// ---- the engine ------------------------------------------------------------------
+// One context per prescription: memoised maxes and weights of earlier sessions.
+function engine(data, entry) {
+  const S = sessionsOf(entry);
+  const per = S.length;
+  const prog = liftProgramByKey(entry.key);
+  const done = new Map(liftDone(data, entry.id).map(d => [d.idx, d.workout]));
+  const memo = new Map();
+  const remember = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
+  const tier = (tiers, reps) => tiers.reduce((a, [min, add]) => (reps >= min ? add : a), 0);
+
+  // Logged best weight of an exercise in a done session.
+  const loggedTop = (idx, name) => {
+    const w = done.get(idx);
+    const s = w ? setsOf(exIn(w, name)) : [];
+    return s.length ? Math.max(...s.map(x => x.kg)) : null;
+  };
+  // Reps of the AMAP set (most reps at the prescribed weight).
+  const loggedAmap = (idx, name, kg) => {
+    const w = done.get(idx);
+    const s = w ? setsOf(exIn(w, name)).filter(x => Math.abs(x.kg - kg) < 0.01) : [];
+    return s.length ? Math.max(...s.map(x => x.reps)) : null;
+  };
+  const idxOf = (c, week, day) => { const i = S.findIndex(s => s.week === week && s.day === day); return i < 0 ? -1 : c * per + i; };
+
+  // The max a week runs on: the cycle's start, plus what AMAP sets earned.
+  function weekMax(c, week) {
+    return remember(`m${c}:${week}`, () => (week <= 1 ? startMax(c) : weekMax(c, week - 1) + weekAdds(c, week - 1)));
   }
-  return out;
+  function weekAdds(c, week) {
+    return remember(`a${c}:${week}`, () => {
+      let add = 0;
+      S.forEach((s, i) => {
+        if (s.week !== week || !done.has(c * per + i)) return;
+        s.ex.forEach((e, ei) => e.rows.forEach((r, ri) => {
+          if (!r.rule) return;
+          const rows = weights(c, i);
+          const kg = rows[ei][ri];
+          const reps = loggedAmap(c * per + i, exName(entry, e.n), kg);
+          if (reps != null) add += tier(r.rule, reps);
+        }));
+      });
+      return add;
+    });
+  }
+  // The max a cycle starts from: the start, then each cycle's test, else what AMAP sets earned.
+  function startMax(c) {
+    return remember(`s${c}`, () => {
+      if (c <= 0) return entry.oneRm;
+      const t = testResult(c - 1);
+      if (t) return t;
+      const lastWeek = Math.max(...S.map(s => s.week));
+      return weekMax(c - 1, lastWeek) + weekAdds(c - 1, lastWeek);
+    });
+  }
+  function testResult(c) {
+    for (let i = 0; i < per; i++) {
+      const s = S[i];
+      const tr = s.ex.find(e => e.n === 'main' && e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));
+      if (!tr || !done.has(c * per + i)) continue;
+      const row = tr.rows.find(r => r.w && (r.w.test || r.w.rmtest));
+      const sets = setsOf(exIn(done.get(c * per + i), exName(entry, 'main')));
+      if (row.w.rmtest) {
+        const ok = sets.filter(x => x.reps >= row.w.rmtest);
+        if (ok.length) return r25(Math.max(...ok.map(x => x.kg)) / (rpePct(row.w.rmtest, 10) / 100));
+      } else {
+        const best = Math.max(0, ...sets.map(x => x.kg));
+        if (best > 0) return best;
+      }
+    }
+    return null;
+  }
+
+  // Weight of every row of session i in cycle c: [exercise][row] → kg (or null).
+  function weights(c, i) {
+    return remember(`w${c}:${i}`, () => {
+      const s = S[i];
+      const max = weekMax(c, s.week);
+      const idx = c * per + i;
+      return s.ex.map(e => {
+        const name = exName(entry, e.n);
+        let prev = null;
+        return e.rows.map(r => {
+          const w = r.w;
+          let kg = null;
+          if (typeof w === 'number') kg = f25(max * w / 100);
+          else if (w === 'same') kg = prev;
+          else if (w === 'feel') kg = lastTop(data, name);
+          else if (w === 'bw') kg = 0;
+          else if (w === 'w1') {
+            const j = S.findIndex(x => x.week === 1 && x.ex.some(y => y.n === e.n));
+            kg = (j >= 0 && loggedTop(c * per + j, name)) || (j >= 0 && j !== i ? (weights(c, j)[S[j].ex.findIndex(y => y.n === e.n)] || [])[0] : null) || lastTop(data, name);
+          } else if (w === 'heavier') {
+            const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
+            const last = j >= 0 ? loggedTop(c * per + j, name) : null;
+            kg = last != null ? last + 2.5 : lastTop(data, name);
+          } else if (w.rm) {
+            if (w.f) kg = f25(max * w.f * rpePct(w.rm, 10) / 100);
+            else {
+              // xRM by feel: last week's weight on this day; light high-rep work (20RM+) has no other guess.
+              const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
+              kg = (j >= 0 ? loggedTop(c * per + j, name) : null) ?? (w.rm < 20 ? lastTop(data, name) : null);
+            }
+          } else if (w.rpe) {
+            kg = f25(max * (w.f || 1) * rpePct(typeof r.r === 'number' ? r.r : 6, w.rpe) / 100);
+          } else if (w.top) {
+            // Heavy set by feel: a bit more than the same session last cycle, else from the RPE chart.
+            const last = c > 0 ? loggedTop((c - 1) * per + i, name) : null;
+            kg = last ? last + 2.5 : f25(max * (w.f || 1) * rpePct(r.r, w.top) / 100);
+          } else if (w.plus) {
+            const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
+            const last = j >= 0 ? loggedTop(c * per + j, name) : null;
+            kg = last ? last + w.plus : (j >= 0 ? (weights(c, j)[0] || [])[0] + w.plus : null);
+          } else if (w.lastweek) {
+            const j = S.findIndex(x => x.week === s.week - 1 && x.ex.some(y => y.n === e.n));
+            const last = j >= 0 ? (loggedTop(c * per + j, name) || (weights(c, j)[S[j].ex.findIndex(y => y.n === e.n)] || [])[0]) : null;
+            kg = last ? f25(last * w.lastweek / 100) : null;
+          } else if (w.lp) {
+            // Linear progression per day: last week's weight, more after a good AMAP set.
+            const prevIdx = idx - per;
+            if (prevIdx >= 0) {
+              const pc = Math.floor(prevIdx / per), pi = prevIdx - pc * per;
+              const planned = weights(pc, pi)[0][0];
+              if (done.has(prevIdx)) {
+                const got = loggedTop(prevIdx, name) ?? planned;
+                const reps = loggedAmap(prevIdx, name, got);
+                kg = got + (reps != null ? tier(w.lp, reps) : 0);
+              } else kg = planned;
+            } else kg = f25(max * w.p / 100);
+          } else if (w.test || w.rmtest) kg = null;
+          prev = kg;
+          return kg;
+        });
+      });
+    });
+  }
+  return { S, per, prog, done, weekMax, startMax, weights, testResult, loggedTop };
 }
 
 // ---- prescription ----------------------------------------------------------------
@@ -147,71 +232,89 @@ function warmups(firstKg) {
   return out.map(o => ({ ...o, working: false, label: 'ogrevanje' }));
 }
 
-function lastTop(data, name, beforeIso) {
-  const hist = exerciseHistory(data, name).filter(h => !beforeIso || h.dateISO <= beforeIso);
-  return hist.length ? hist[hist.length - 1].topKg || null : null;
-}
+const guessMuscle = name => muscleOf(name) || (/squat/i.test(name) ? 'Quads' : /pull|row/i.test(name) ? 'Back' : /triceps/i.test(name) ? 'Triceps' : /press|push|dip/i.test(name) ? 'Chest' : '');
 
-const title = (rows) => {
+const title = rows => {
   const work = rows.filter(r => r.working);
   if (!work.length) return '';
-  if (work.every(r => r.kg == null)) return `${work.length} × ${work[0].reps} · izberi težo`;
+  const bw = work.every(r => r.kg === 0);
+  if (bw || work.every(r => r.kg == null)) {
+    const g = [];
+    for (const r of work) { const l = g[g.length - 1]; if (l && l.reps === r.reps && l.label === r.label) l.n++; else g.push({ reps: r.reps, label: r.label, n: 1 }); }
+    return g.map(x => `${x.n} × ${x.label && /AMAP|–/.test(x.label) ? x.label : x.reps}`).join(', ') + (bw ? ' · lastna teža' : ' · izberi težo');
+  }
   const g = [];
   for (const r of work) {
     const l = g[g.length - 1];
-    if (l && l.kg === r.kg && l.reps === r.reps && !r.confirm) l.n++;
-    else g.push({ kg: r.kg, reps: r.reps, n: 1 });
+    const rep = r.label && /AMAP|–|RM/.test(r.label) ? r.label : String(r.reps);
+    if (l && l.kg === r.kg && l.rep === rep) l.n++;
+    else g.push({ kg: r.kg, rep, n: 1 });
   }
-  return g.map(x => (x.n > 1 ? `${x.n} × ${x.reps} @ ${fmtKg(x.kg)}` : `${fmtKg(x.kg)} × ${x.reps}`)).join(', ') + ' kg';
+  return g.map(x => `${x.n > 1 ? `${x.n} × ` : ''}${x.rep}${x.kg != null ? ` @ ${fmtKg(x.kg)}` : ''}`).join(', ') + ' kg';
 };
 
-// Exercises of session idx (absolute: cycles × sessions per cycle).
+const tierText = tiers => tiers.map(([min, add], k) => `${min}${tiers[k + 1] ? `–${tiers[k + 1][0] - 1}` : '+'} pon. → +${fmtKg(add)} kg`).join(', ');
+
+// Exercises of session idx (absolute: cycle × sessions per cycle + session).
 export function liftPrescription(data, entry, idx) {
-  const prog = liftProgramByKey(entry.key);
-  const all = sessionsOf(entry);
-  if (!prog || !all.length) return null;
-  const per = all.length, cycle = Math.floor(idx / per), sess = all[idx % per];
-  const max = cycleMax(data, entry, cycle);
-  const lift = entry.lift, liftName = LIFTS[lift].name;
-  const exercises = sess.ex.map(e => {
-    if (e.kind === 'pct') {
-      const work = [];
-      for (const [p, n, r] of e.rows) { const kg = f25(max * p / 100); for (let i = 0; i < n; i++) work.push({ kg, reps: r, working: true }); }
-      const rows = [...warmups(work[0].kg), ...work];
-      return { name: liftName, rows, title: title(rows), desc: `${e.rows.map(([p]) => `${p} %`).join(', ')} od maksa ${fmtKg(max)} kg.` };
-    }
-    if (e.kind === 'rpe') {
-      const name = variantName(lift, e.variant, entry.stance);
-      let kg = null, desc;
-      if (e.sameAs) {
-        // "Same weight as week 1": the weight used that week in this cycle.
-        const ref = all.findIndex(s => s.week === e.sameAs && s.ex.some(x => x.kind === 'rpe'));
-        const d = liftDone(data, entry.id).find(x => x.idx === cycle * per + ref);
-        const sets = d ? setsOf(exIn(d.workout, name)) : [];
-        if (sets.length) kg = Math.max(...sets.map(s => s.kg));
-        desc = kg ? `Ista teža kot ${e.sameAs}. teden (${fmtKg(kg)} kg).` : `Ista teža kot ${e.sameAs}. teden.`;
+  const E = engine(data, entry);
+  if (!E.prog || !E.per) return null;
+  const c = Math.floor(idx / E.per), i = idx % E.per, sess = E.S[i];
+  const max = E.weekMax(c, sess.week);
+  const ws = E.weights(c, i);
+  const exercises = sess.ex.map((e, ei) => {
+    const name = exName(entry, e.n);
+    const rows = [];
+    const notes = [];
+    e.rows.forEach((r, ri) => {
+      const kg = ws[ei][ri];
+      if (r.w && (r.w.test || r.w.rmtest)) {
+        if (r.w.rmtest) {
+          const k = r25(max * rpePct(r.w.rmtest, 10) / 100);
+          rows.push({ kg: k, reps: r.w.rmtest, working: true, label: `${r.w.rmtest}RM`, confirm: true });
+          notes.push(`Poišči ${r.w.rmtest}RM — iz njega se izračuna nov max.`);
+        } else {
+          const at = r.w.attempts || [95, 100, 103];
+          let last = 0;
+          at.forEach((p, k) => { const kgA = Math.max(last + 2.5, r25(max * p / 100)); last = kgA; rows.push({ kg: kgA, reps: 1, working: true, label: `${k + 1}. poskus`, confirm: true }); });
+          notes.push('Nov 1RM brez odstopanj v tehniki. Počitek 3–5 min; zadnji poskus samo, če je prejšnji šel gladko.');
+        }
+        return;
       }
-      if (!kg) {
-        // Suggestion: the variation ~90 % of the main stance, RPE chart for reps @ RPE.
-        kg = f25(max * 0.9 * rpePct(e.reps, e.rpe) / 100);
-        desc = desc || `Prva serija naj bo RPE ${e.rpe} (še ${10 - e.rpe} ponovitvi v rezervi). Predlog ${fmtKg(kg)} kg — prilagodi po občutku, ostale serije z isto težo.`;
+      for (let k = 0; k < r.s; k++) {
+        let reps = r.r, label = r.lbl || '', confirm = false;
+        if (r.r === 'AMAP' || r.r === 'AMAP-2') {
+          const onMax = e.n === 'main' || e.basedOnMax;
+          const guess = r.target || (typeof r.w === 'number' ? repsAt(r.w) : onMax && kg > 0 && max > 0 ? repsAt(kg / max * 100) : 8);
+          reps = r.r === 'AMAP' ? guess : Math.max(1, guess - 2);
+          label = label || (r.r === 'AMAP' ? 'AMAP' : 'AMAP − 2');
+          confirm = true;
+        } else if (typeof r.r === 'string' && r.r.includes('-')) {
+          const [a, b] = r.r.split('-').map(Number);
+          reps = a; label = label || `${a}–${b}`;
+        }
+        if (r.emom && !label) label = 'EMOM';
+        if (r.w && r.w.rm && !label) label = `${r.w.rm}RM`;
+        rows.push({ kg, reps, working: true, label, confirm });
       }
-      const work = Array.from({ length: e.sets }, () => ({ kg, reps: e.reps, working: true }));
-      const rows = [...warmups(kg), ...work];
-      return { name, rows, title: title(rows), desc };
-    }
-    if (e.kind === 'acc') {
-      const kg = lastTop(data, e.name);
-      const rows = Array.from({ length: e.sets }, () => ({ kg, reps: e.reps, working: true }));
-      return { name: e.name, rows, title: title(rows), desc: `Teža po občutku (~2 ponovitvi v rezervi)${e.note ? ` · ${e.note}` : ''}.` };
-    }
-    // 1RM test at the end of the cycle.
-    const a1 = r25(max * 0.95), a2 = Math.max(a1 + 2.5, r25(max)), a3 = Math.max(a2 + 2.5, r25(max * 1.03));
-    const rows = [...[[20, 8], [0.5, 5], [0.65, 3], [0.75, 2], [0.85, 1]].map(([f, reps]) => ({ kg: f > 1 ? f : r25(max * f), reps, working: false, label: 'ogrevanje' })),
-      ...[a1, a2, a3].map((kg, i) => ({ kg, reps: 1, working: true, label: `${i + 1}. poskus`, confirm: true }))];
-    return { name: liftName, rows, title: `Nov 1RM: ${fmtKg(a1)} → ${fmtKg(a2)} → ${fmtKg(a3)} kg`, desc: 'Brez odstopanj v tehniki. Počitek med poskusi 3–5 min; 3. poskus samo, če je 2. šel gladko.' };
+      if (r.rule) notes.push(`AMAP: ${tierText(r.rule)} na max za naslednji teden.`);
+      if (r.w && r.w.lp) notes.push(`Naslednji teden: ${tierText(r.w.lp)} (glede na AMAP).`);
+    });
+    if (e.note) notes.unshift(e.note);
+    const work = rows.filter(r => r.working);
+    const pctRows = e.rows.filter(r => typeof r.w === 'number');
+    if (pctRows.length && (e.n === 'main' || e.basedOnMax)) notes.push(`Od maksa ${fmtKg(max)} kg.`);
+    const first = work[0];
+    const needsWarm = (e.n === 'main' || e.n === 'opposite' || e.warm) && first && first.kg > 0 && !(typeof e.rows[0].w === 'number' && e.rows[0].w <= 55);
+    const all = [...(needsWarm ? warmups(first.kg) : []), ...rows];
+    return { name, muscle: guessMuscle(name), rows: all, title: title(all), desc: notes.join(' ') };
   });
-  return { prog, sess, cycle: cycle + 1, max, exercises: exercises.map(e => ({ ...e, muscle: muscleOf(e.name) || (e.name.includes('Deadlift') ? 'Back' : '') })) };
+  return { prog: E.prog, sess, cycle: c + 1, max, exercises };
+}
+
+// "cikel 2, teden 3, dan 1" — programs without a fixed cycle count weeks only.
+export function whereText(prog, cycle, week, day) {
+  return prog && prog.open ? `teden ${cycle}, dan ${day}` : `cikel ${cycle}, teden ${week}, dan ${day}`;
 }
 
 // Next session of a lift's program and whether it can be done today.
@@ -220,31 +323,51 @@ export function nextLiftSession(data, lift, now = new Date()) {
   if (!entry) return null;
   const prog = liftProgramByKey(entry.key);
   if (!prog) return null;
-  const per = sessionsOf(entry).length;
+  const S = sessionsOf(entry), per = S.length;
   const done = liftDone(data, entry.id);
   const idx = done.length ? done[done.length - 1].idx + 1 : 0;
-  const sess = sessionsOf(entry)[idx % per];
+  const sess = S[idx % per];
   const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6)), today = isoDate(now);
   const thisWeek = done.filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to).length;
   let blocked = null;
   if (done.some(d => d.workout.dateISO === today)) blocked = 'Današnji trening programa je že opravljen.';
   else if (thisWeek >= prog.perWeek) blocked = `Ta teden opravljeno (${prog.perWeek}/${prog.perWeek}).`;
-  return { entry, prog, idx, cycle: Math.floor(idx / per) + 1, week: sess.week, day: sess.day, test: !!sess.test, thisWeek, blocked };
+  const test = sess.ex.some(e => e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));
+  const cycle = Math.floor(idx / per) + 1;
+  return { entry, prog, idx, cycle, week: sess.week, day: sess.day, where: whereText(prog, cycle, sess.week, sess.day), test, thisWeek, blocked };
+}
+
+// Per cycle: { cycle, before, after, ... } — after once the cycle is complete.
+export function liftResults(data, entry) {
+  const E = engine(data, entry);
+  if (!E.per) return [];
+  const done = liftDone(data, entry.id);
+  const cycles = done.length ? Math.floor(done[done.length - 1].idx / E.per) + 1 : 0;
+  const out = [];
+  for (let c = 0; c < cycles; c++) {
+    const inC = done.filter(d => Math.floor(d.idx / E.per) === c);
+    const complete = inC.some(d => d.idx === c * E.per + E.per - 1);
+    const firstKg = E.loggedTop(c * E.per, exName(entry, E.S[0].ex[0].n));
+    out.push({
+      cycle: c + 1, before: E.startMax(c), after: complete ? E.startMax(c + 1) : null, tested: !!E.testResult(c),
+      startISO: inC[0].workout.dateISO, endISO: inC[inC.length - 1].workout.dateISO, sessions: inC.length, per: E.per, complete, firstKg
+    });
+  }
+  return out;
 }
 
 // Suggestion card for an exercise that belongs to a lift session of this workout.
-export function liftRec(data, workout, exName) {
-  const list = (workout && workout.liftSessions) || [];
-  for (const ls of list) {
+export function liftRec(data, workout, name) {
+  for (const ls of (workout && workout.liftSessions) || []) {
     const entry = liftProgramsOf(data).active[ls.lift];
     if (!entry || entry.id !== ls.id) continue;
     const pr = liftPrescription(data, entry, ls.idx);
-    const e = pr && pr.exercises.find(x => same(x.name, exName));
+    const e = pr && pr.exercises.find(x => same(x.name, name));
     if (!e) continue;
     const work = e.rows.filter(r => r.working);
     return {
       type: 'program', program: true, title: e.title, reason: e.desc, link: '#/programi',
-      head: `${pr.prog.name} · cikel ${pr.cycle} · teden ${pr.sess.week}, dan ${pr.sess.day}`, last: '',
+      head: `${pr.prog.short} · ${whereText(pr.prog, pr.cycle, pr.sess.week, pr.sess.day)}`, last: '',
       plan: e.rows, kg: work.length ? work[0].kg : null, reps: work.map(r => r.reps)
     };
   }
@@ -288,8 +411,8 @@ export function stopLiftProgram(data, lift, now = new Date()) {
   delete st.active[lift];
 }
 
-// Called when a workout is finished: tags the exercises of each lift session
-// it contained; a finished test takes the new 1RM as the lift's max.
+// Called when a workout is finished: tags the exercises of each lift session it
+// contained; a finished test (or a new max from AMAP sets) becomes the lift's 1RM.
 export function tagLiftWorkout(data, workout, sessions) {
   const st = liftProgramsOf(data);
   for (const ls of sessions || []) {
@@ -302,9 +425,11 @@ export function tagLiftWorkout(data, workout, sessions) {
       const ex = exIn(workout, e.name);
       if (ex && ex.sets.length) { ex.liftProgram = { id: entry.id, idx: ls.idx }; tagged = true; }
     }
-    if (tagged && pr.sess.test) {
-      const best = Math.max(0, ...setsOf(exIn(workout, LIFTS[entry.lift].name)).map(s => s.kg));
-      if (best > 0) setOneRm(data, entry.lift, best);
+    if (tagged) {
+      const E = engine(data, entry);
+      const c = Math.floor(ls.idx / E.per);
+      const t = E.testResult(c);
+      if (t) setOneRm(data, entry.lift, t);
     }
   }
 }
