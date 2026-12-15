@@ -4,6 +4,10 @@ import { formReport } from '../analysis.js';
 import { pendingReport } from '../reports.js';
 import { nutritionEnabled, dayTotals, goalsOf } from '../nutrition.js';
 import { nextSession } from '../experiment.js';
+import { uid } from '../state.js';
+import { todayPlan, planConfigured, buildTodayWorkout } from '../weekPlan.js';
+import { liftPrescription, activeLiftPrograms } from '../liftPrograms.js';
+import { LIFTS } from '../programs.js';
 import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, workoutSetCount } from '../util.js';
 
 const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
@@ -65,6 +69,8 @@ function computeViewModel() {
       cta: 'Nadaljuj',
       target: 'nov'
     };
+  } else if (planConfigured(data)) {
+    nextCard = null; // the "Danes" card from the weekly plan takes its place
   } else {
     const tpl = data.templates[0];
     nextCard = tpl ? {
@@ -186,6 +192,8 @@ ${streakHtml}
 <a href="#/nastavitve" aria-label="Profil in nastavitve" style="width: 44px; height: 44px; border-radius: 22px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px; font-weight: 700">${vm.userInitial}</a>
 </header>
 
+${todayHtml()}
+
 ${remindersHtml}
 
 ${vm.report ? `
@@ -294,10 +302,49 @@ ${lastWorkoutHtml}
 </main>`;
 }
 
+// "Danes": what the weekly plan holds for today, ready to start.
+function todayHtml() {
+  const data = store.data;
+  if (!planConfigured(data)) {
+    if (!activeLiftPrograms(data).length) return '';
+    return `<a href="#/plan" style="background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-decoration: none; color: var(--text); box-shadow: var(--shadow)"><span style="font-size: 15px; font-weight: 600">Nastavi tedenski plan</span><span style="font-size: 13px; color: var(--text2)">kateri dan kaj treniraš ›</span></a>`;
+  }
+  const tp = todayPlan(data);
+  const lines = tp.parts.map(p => {
+    if (p.kind === 'bench') {
+      return `<div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">Bench · ${p.n.prog.name}</span><span style="font-size: 13px; color: ${p.blocked ? 'var(--mood)' : 'var(--text2)'}">${p.blocked || `${p.n.sess.name} · teden ${p.n.week}/${p.n.weeks}`}</span></div>`;
+    }
+    const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
+    const main = pr ? pr.exercises[0] : null;
+    return `<div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${LIFTS[p.lift].label} · ${p.n.prog.name.split(' · ')[0]} · cikel ${p.n.cycle}, teden ${p.n.week}, dan ${p.n.day}${p.n.test ? ' · test' : ''}</span><span style="font-size: 13px; color: ${p.blocked ? 'var(--mood)' : 'var(--text2)'}">${p.blocked || (main ? `${main.name}: ${main.title}` : '')}</span></div>`;
+  }).join('');
+  const can = !tp.rest && (tp.tpl || tp.parts.some(p => !p.blocked));
+  const doneToday = data.workouts.some(w => w.dateISO === isoDate(new Date()));
+  const btn = doneToday && !data.activeWorkout
+    ? `<a href="#/koledar" style="font-size: 14px; font-weight: 600; color: var(--good); text-decoration: none">Današnji trening je opravljen ✓</a>`
+    : data.activeWorkout
+    ? `<a href="#/nov" style="height: 44px; border-radius: 12px; background: var(--accent); color: var(--onAccent); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 15px; font-weight: 600">Nadaljuj trening</a>`
+    : can ? `<button type="button" data-action="startToday" style="height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Začni današnji trening</button>` : '';
+  return `<section style="background: var(--card); border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes · ${tp.dayName}</span><a href="#/plan" style="font-size: 13px; font-weight: 600; color: var(--accentText); text-decoration: none">Plan ›</a></div>
+<div style="font-size: 18px; font-weight: 700">${tp.tpl ? tp.tpl.name.replace(/</g, '&lt;') : tp.parts.length ? 'Program' : 'Počitek'}</div>
+${tp.tpl ? `<div style="font-size: 13px; color: var(--text2)">${tp.tpl.exercises.map(e => e.name).join(', ').replace(/</g, '&lt;')}</div>` : ''}
+${lines}
+${btn}
+</section>`;
+}
+
 export function mount(root, ctx) {
   function render() {
     const vm = computeViewModel();
     root.innerHTML = template(vm);
+    root.querySelector('[data-action="startToday"]')?.addEventListener('click', () => {
+      const data = store.data;
+      if (data.activeWorkout) { ctx.navigate('nov'); return; }
+      data.activeWorkout = buildTodayWorkout(data, new Date(), uid);
+      store.save();
+      ctx.navigate('nov');
+    });
     root.querySelector('[data-action="startNext"]')?.addEventListener('click', (e) => {
       e.preventDefault();
       const data = store.data;

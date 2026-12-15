@@ -117,6 +117,11 @@ ${(() => {
 </a>`;
   })()}
 
+<a href="#/plan" style="background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: var(--text); box-shadow: var(--shadow)">
+<div style="display: flex; flex-direction: column; gap: 3px"><div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Tedenski plan</div><div style="font-size: 14px; color: var(--text2)">Kateri dan kaj treniraš · programi po dvigih</div></div>
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--text2); flex-shrink: 0"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+
 <h2 style="margin: 6px 2px 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Zgodovina</h2>
 <section style="background: var(--card); border-radius: 22px; overflow: hidden; box-shadow: var(--shadow)">
 ${historyHtml}

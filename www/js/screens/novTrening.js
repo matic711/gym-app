@@ -5,6 +5,7 @@ import { recommend, lockRanges, setDp, effectiveRule } from '../progression.js';
 import { plateauFor } from '../plateau.js';
 import { isBench, experimentRec, experimentOf, tagWorkout } from '../experiment.js';
 import { programRec, tagFullWorkout } from '../programs.js';
+import { liftRec, tagLiftWorkout } from '../liftPrograms.js';
 
 const REC_COLORS = { up: 'var(--good)', reps: 'var(--accentText)', hold: 'var(--mood)', deload: 'var(--danger)', calib: 'var(--accentText)', program: 'var(--accentText)' };
 const REC_ICONS = { up: '↑', reps: '+1', hold: '=', deload: '↓', calib: '≈', program: '' };
@@ -14,6 +15,8 @@ const REC_ICONS = { up: '↑', reps: '+1', hold: '=', deload: '↓', calib: '≈
 function recFor(data, name) {
   const pr = programRec(data, data.activeWorkout, name);
   if (pr) return pr;
+  const lr = liftRec(data, data.activeWorkout, name);
+  if (lr) return lr;
   if (isBench(name) && experimentOf(data).active && !(data.activeWorkout && data.activeWorkout.programSession)) return experimentRec(data);
   return recommend(data, name);
 }
@@ -442,7 +445,10 @@ export function mount(root, ctx) {
       };
       store.data.workouts.push(saved);
       if (w.programSession) tagFullWorkout(store.data, saved, w.programSession);
-      else tagWorkout(store.data, saved);
+      else {
+        tagWorkout(store.data, saved);
+        if (w.liftSessions) tagLiftWorkout(store.data, saved, w.liftSessions);
+      }
       store.data.activeWorkout = null;
       lockRanges(store.data);
       store.save();

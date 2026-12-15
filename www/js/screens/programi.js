@@ -8,6 +8,8 @@ import {
 } from '../programs.js';
 import { experimentOf, stopProgram as stopBenchProgram } from '../experiment.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
+import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLiftSession, liftPrescription, liftResults, startLiftProgram, stopLiftProgram, activeLiftPrograms } from '../liftPrograms.js';
+import { DAY_SHORT, liftDays, setLiftDays } from '../weekPlan.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;
 const h2 = t => `<h2 style="margin: 0; font-size: 15px; font-weight: 600">${t}</h2>`;
@@ -137,6 +139,103 @@ ${corr.length ? `<div style="font-size: 14px; display: flex; flex-direction: col
 ${small('Programi si sledijo, zato vsak gradi na prejšnjem; 2,5 kg razlike je v okviru dnevnega nihanja. Zanesljivejša slika pride z več programi.')}`);
 }
 
+const signedKg = v => `${v >= 0 ? '+' : '−'}${fmtKg(Math.abs(v))} kg`;
+
+// Programs for single lifts: they run next to each other and next to the bench program.
+function liftHtml(data) {
+  const st = liftProgramsOf(data);
+  const blocks = PROGRAM_LIFTS.map(lift => {
+    const entry = st.active[lift];
+    const progs = LIFT_PROGRAMS.filter(p => p.lift === lift);
+    if (!entry && !progs.length) return '';
+    if (!entry) {
+      return `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 15px; font-weight: 700">${LIFTS[lift].label}</div>
+${progs.map(p => `<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">${escapeHtml(p.name)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.perWeek}× na teden · ${p.weeks} t. cikel</span></div>
+${small(escapeHtml(p.origin), 'var(--accentText)')}${small(escapeHtml(p.desc))}
+<div>${btn('startLift', 'Začni', false, `data-key="${p.key}"`)}</div>
+</div>`).join('')}
+</div>`;
+    }
+    const prog = liftProgramByKey(entry.key);
+    const n = nextLiftSession(data, lift);
+    const pr = n && !n.blocked ? liftPrescription(data, entry, n.idx) : null;
+    const res = liftResults(data, entry);
+    const days = liftDays(data, lift);
+    return `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 15px; font-weight: 700">${LIFTS[lift].label} · ${escapeHtml(prog ? prog.name : entry.key)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">od ${fmtDateShort(fromIso(entry.startISO))}</span></div>
+${small(`Cikel ${n ? n.cycle : '—'} · teden ${n ? n.week : '—'}, dan ${n ? n.day : '—'} · max ${fmtKg(n ? liftPrescription(data, entry, n.idx).max : entry.oneRm)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
+${n && n.blocked ? small(n.blocked, 'var(--mood)') : ''}
+${pr ? `<div style="background: var(--fill); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">${small(`Naslednji trening${n.test ? ' · test 1RM' : ''}`)}${pr.exercises.map(e => `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 600">${escapeHtml(e.name)}</span><span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span></div>`).join('')}</div>` : ''}
+${res.length ? `<div style="display: flex; flex-direction: column; gap: 2px">${res.map(r => small(`Cikel ${r.cycle} (${fmtDateShort(fromIso(r.startISO))}–${fmtDateShort(fromIso(r.endISO))}): ${r.complete ? `${fmtKg(r.before)} → ${fmtKg(r.after)} kg (${signedKg(r.after - r.before)})` : `max ${fmtKg(r.before)} kg, ${r.sessions} od 8 treningov`}`, r.complete && r.after > r.before ? 'var(--good)' : 'var(--text2)')).join('')}</div>` : ''}
+<div style="display: flex; gap: 14px">${link('liftDaysEdit', 'Dnevi v planu', 'var(--accentText)').replace('data-action="liftDaysEdit"', 'data-action="liftDaysEdit" data-lift="' + lift + '"')}${link('stopLift', 'Ustavi program', 'var(--danger)').replace('data-action="stopLift"', 'data-action="stopLift" data-lift="' + lift + '"')}</div>
+</div>`;
+  }).join('');
+  const hist = st.history.map(h => {
+    const p = liftProgramByKey(h.key);
+    const res = liftResults(data, h).filter(r => r.complete);
+    const gain = res.length ? res[res.length - 1].after - res[0].before : null;
+    return small(`${LIFTS[h.lift].label} · ${escapeHtml(p ? p.name : h.key)} · ${fmtDateShort(fromIso(h.startISO))}–${fmtDateShort(fromIso(h.endISO))}: ${res.length} ${res.length === 1 ? 'cikel' : 'ciklov'}${gain != null ? `, ${signedKg(gain)}` : ''}`, 'var(--text)');
+  }).join('');
+  return card(`${h2('Programi po dvigih')}
+${small('Tečejo vzporedno: vsak dvig ima lahko svoj program, poleg bench eksperimenta. Razporediš jih v tedenski plan.')}
+<div style="display: flex; gap: 14px"><a href="#/plan" style="font-size: 14px; font-weight: 600; color: var(--accentText); text-decoration: none">Tedenski plan ›</a><a href="#/eksperiment" style="font-size: 14px; font-weight: 600; color: var(--accentText); text-decoration: none">Bench eksperiment ›</a></div>
+${blocks}
+${hist ? `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px">${small('Končani programi po dvigih')}${hist}</div>` : ''}`);
+}
+
+// Start a lift program: its 1RM, stance (deadlift) and the days in the weekly plan.
+function openLiftStart(prog) {
+  const data = store.data;
+  const known = getOneRm(data, prog.lift), est = known ? null : estimateOneRm(data, prog.lift);
+  let stance = 'conv';
+  let days = liftDays(data, prog.lift);
+  if (!days.length) days = prog.perWeek >= 2 ? [2, 5] : [2];
+  const full = programsOf(data).active;
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
+  const chip = (attr, v, label, on) => `<button type="button" ${attr}="${v}" aria-pressed="${on}" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text);'}">${label}</button>`;
+  function body() {
+    return `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: 88vh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 16px 20px 8px; font-size: 19px; font-weight: 700">${escapeHtml(prog.name)}</div>
+<div style="overflow-y: auto; padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: flex; flex-direction: column; gap: 12px">
+<label style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">1RM ${LIFTS[prog.lift].label}</span><span style="font-size: 12px; color: var(--text2)">${known ? 'zadnji 1RM' : est ? 'ocena iz treningov' : 'vpiši'}</span></span>
+<span style="display: flex; align-items: center; gap: 6px"><input type="text" inputmode="decimal" data-one-rm value="${known || est ? fmtKg(known || est) : ''}" placeholder="kg" style="width: 84px; height: 40px; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 16px; font-weight: 600; color: var(--text)"><span style="color: var(--text2)">kg</span></span>
+</label>
+${prog.stance ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Glavna stoja (dan 2 je nasprotna)</span><div style="display: flex; gap: 8px">${chip('data-stance', 'conv', 'Klasična', stance === 'conv')}${chip('data-stance', 'sumo', 'Sumo', stance === 'sumo')}</div></div>` : ''}
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Dnevi v tednu (${prog.perWeek}× na teden; vsaj dan premora vmes)</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div></div>
+${full ? '<div style="font-size: 13px; color: var(--mood)">Celoten program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
+<button type="button" data-go style="height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Začni program</button>
+<button type="button" data-cancel style="height: 40px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Prekliči</button>
+</div></div>`;
+  }
+  function wire() {
+    const rmInput = overlay.querySelector('[data-one-rm]');
+    overlay.querySelectorAll('[data-stance]').forEach(b => b.onclick = () => { const v = rmInput.value; stance = b.dataset.stance; overlay.innerHTML = body(); overlay.querySelector('[data-one-rm]').value = v; wire(); });
+    overlay.querySelectorAll('[data-wd]').forEach(b => b.onclick = () => {
+      const v = rmInput.value, i = Number(b.dataset.wd);
+      days = days.includes(i) ? days.filter(x => x !== i) : [...days, i].sort();
+      overlay.innerHTML = body(); overlay.querySelector('[data-one-rm]').value = v; wire();
+    });
+    overlay.querySelector('[data-cancel]').onclick = () => overlay.remove();
+    overlay.querySelector('[data-go]').onclick = () => {
+      const num = parseFloat(String(overlay.querySelector('[data-one-rm]').value).replace(',', '.'));
+      if (!(num >= 20 && num <= 500)) { alert(`Vpiši 1RM za ${LIFTS[prog.lift].label} (kg).`); return; }
+      if (full) stopFullProgram(store.data);
+      startLiftProgram(store.data, prog.key, Math.round(num * 2) / 2, prog.stance ? { stance } : {});
+      setLiftDays(store.data, prog.lift, days);
+      store.save();
+      overlay.remove();
+    };
+  }
+  overlay.innerHTML = body();
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
+  wire();
+}
+
 function template(data, showAll, showLib) {
   const n = nextFullSession(data);
   const st = programsOf(data);
@@ -153,6 +252,7 @@ Nazaj
 <div style="font-size: 14px; color: var(--text2)">Celotni programi za vse skupine. Vsak se konča s testom — čez leta se vidi, kaj ti najbolj prinese moč in rast.</div>
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">${small('1RM (tapni za urejanje)')}${oneRmTiles(data)}</div>
+${liftHtml(data)}
 ${n ? activeHtml(data, n, showAll) : ''}
 ${libraryHtml(data, showLib, !!st.active)}
 ${resultsHtml(data)}
@@ -176,6 +276,7 @@ function openStart(prog, onDone) {
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
   const bench = experimentOf(data).active;
   const other = programsOf(data).active;
+  const lifts = activeLiftPrograms(data);
   overlay.innerHTML = `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: 88vh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
 <div style="padding: 16px 20px 8px; font-size: 19px; font-weight: 700">${escapeHtml(prog.name)}</div>
 <div style="overflow-y: auto; padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: flex; flex-direction: column; gap: 12px">
@@ -183,6 +284,7 @@ function openStart(prog, onDone) {
 ${rowsHtml}
 ${bench ? '<div style="font-size: 13px; color: var(--mood)">Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${other ? '<div style="font-size: 13px; color: var(--mood)">Trenutni program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
+${lifts.length ? '<div style="font-size: 13px; color: var(--mood)">Programi po dvigih se bodo ustavili (opravljeni treningi ostanejo).</div>' : ''}
 <button type="button" data-go style="height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Začni program</button>
 <button type="button" data-cancel style="height: 40px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Prekliči</button>
 </div></div>`;
@@ -199,6 +301,7 @@ ${other ? '<div style="font-size: 13px; color: var(--mood)">Trenutni program se 
     }
     if (bench) stopBenchProgram(store.data);
     if (other) stopFullProgram(store.data);
+    for (const e of lifts) stopLiftProgram(store.data, e.lift);
     startFullProgram(store.data, prog.key, oneRm);
     store.save();
     close();
@@ -223,6 +326,13 @@ export function mount(root, ctx) {
       if (num >= 20 && num <= 500) { setOneRm(store.data, l, Math.round(num * 2) / 2); store.save(); }
     }));
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => openStart(fullProgramByKey(b.dataset.key))));
+    root.querySelectorAll('[data-action="startLift"]').forEach(b => b.addEventListener('click', () => openLiftStart(liftProgramByKey(b.dataset.key))));
+    root.querySelectorAll('[data-action="stopLift"]').forEach(b => b.addEventListener('click', () => {
+      if (!confirm('Ustavim program? Opravljeni treningi in rezultati ostanejo.')) return;
+      stopLiftProgram(store.data, b.dataset.lift);
+      store.save();
+    }));
+    root.querySelectorAll('[data-action="liftDaysEdit"]').forEach(b => b.addEventListener('click', () => ctx.navigate('plan')));
     root.querySelector('[data-action="toggleAll"]')?.addEventListener('click', () => { showAll = !showAll; render(); });
     root.querySelector('[data-action="toggleLib"]')?.addEventListener('click', () => { showLib = !showLib; render(); });
     root.querySelector('[data-action="stop"]')?.addEventListener('click', () => {
