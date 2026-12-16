@@ -3,7 +3,7 @@ import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
 import { hm } from '../analysis.js';
 import {
   LIFTS, CORE, FULL_PROGRAMS, GROUPS, fullProgramByKey, programsOf, getOneRm, setOneRm, estimateOneRm,
-  nextFullSession, sessionPrescription, sessionsOf, programWorkouts, workoutForSession, startFullProgram,
+  nextFullSession, sessionPrescription, sessionsOf, sessionWeek, programWorkouts, workoutForSession, startFullProgram,
   stopFullProgram, programResult, correlation, fmtKg
 } from '../programs.js';
 import { experimentOf, stopProgram as stopBenchProgram } from '../experiment.js';
@@ -37,7 +37,7 @@ function activeHtml(data, n, showAll) {
   const list = all.map((s, i) => {
     const d = done.find(x => x.idx === i);
     return `<div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; ${i ? 'border-top: 1px solid var(--line);' : ''} ${i === n.idx ? 'font-weight: 700;' : ''}">
-<span style="width: 52px; flex-shrink: 0; font-size: 12px; color: var(--text2)">${s.test ? 'test' : `${Math.floor(i / n.prog.days) + 1}. teden`}</span>
+<span style="width: 52px; flex-shrink: 0; font-size: 12px; color: var(--text2)">${s.test ? 'test' : `${sessionWeek(n.prog, all, i)}. teden`}</span>
 <span style="flex-grow: 1; min-width: 0; font-size: 14px">${escapeHtml(s.name)}</span>
 <span style="font-size: 12px; flex-shrink: 0; color: ${d ? 'var(--good)' : 'var(--text2)'}">${d ? fmtDateShort(fromIso(d.workout.dateISO)) : i === n.idx ? 'naslednji' : ''}</span>
 </div>`;
@@ -67,8 +67,10 @@ ${link('stop', 'Prekini program', 'var(--danger)')}`);
 function libraryHtml(data, showLib, hasActive) {
   const st = programsOf(data);
   const doneKeys = new Set(st.history.filter(h => !h.stopped).map(h => h.key));
-  const body = GROUPS.map(([g, label]) => `<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); padding-top: 4px">${label}</div>
-${FULL_PROGRAMS.filter(p => p.group === g).map(p => `<div style="border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px">
+  const body = GROUPS.map(([g, label]) => [label, FULL_PROGRAMS.filter(p => p.group === g)]).filter(([, list]) => list.length).map(([label, list]) => `<details style="border-top: 1px solid var(--line); padding-top: 10px">
+<summary style="cursor: pointer; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${label} (${list.length})</summary>
+<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px">
+${list.map(p => `<div style="border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
 <span style="font-size: 16px; font-weight: 700">${escapeHtml(p.name)}</span>
 <span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.days}× na teden · ${p.weeks} t.${doneKeys.has(p.key) ? ' · opravljen' : ''}</span>
@@ -76,7 +78,9 @@ ${FULL_PROGRAMS.filter(p => p.group === g).map(p => `<div style="border-top: 1px
 ${small(escapeHtml(p.origin), 'var(--accentText)')}
 ${small(escapeHtml(p.desc))}
 <div>${btn('start', 'Začni', false, `data-key="${p.key}"`)}</div>
-</div>`).join('')}`).join('');
+</div>`).join('')}
+</div>
+</details>`).join('');
   if (hasActive) {
     return card(`${h2('Knjižnica programov')}
 ${small(`${FULL_PROGRAMS.length} programov. Naslednjega izbereš, ko končaš trenutnega.`)}
@@ -84,7 +88,7 @@ ${link('toggleLib', showLib ? 'Skrij knjižnico' : 'Pokaži knjižnico')}
 ${showLib ? body : ''}`);
   }
   return card(`${h2('Izberi program')}
-${small('Vsak program se konča s testnim tednom (1RM na benchu, počepu, mrtvem in OHP), zato so rezultati primerljivi med programi — tudi čez leta.')}
+${small(`${FULL_PROGRAMS.length} programov. Vsak se konča s testom 1RM na glavnih dvigih, zato so rezultati primerljivi med programi — tudi čez leta.`)}
 ${body}`);
 }
 

@@ -10,6 +10,9 @@ import { recommend } from './progression.js';
 import { experimentOf } from './experiment.js';
 import { sleepMinutes } from './analysis.js';
 import { photoList } from './photos.js';
+import { parseLines } from './liftDsl.js';
+import { makeEngine, prescribe } from './programEngine.js';
+import { FULL_VAULT } from './fullProgramsVault.js';
 
 export const LIFTS = {
   bench: { name: 'Bench Press', label: 'Bench', upper: true },
@@ -46,6 +49,40 @@ const TEST_WEEK = [
   { name: 'Test: počep + OHP', test: true, ex: [T('squat'), T('ohp')] },
   { name: 'Test: bench + mrtvi dvig', test: true, ex: [T('bench'), T('deadlift')] }
 ];
+
+// Programs in the text notation of liftDsl.js (spreadsheets from LiftVault).
+// Exercises named after a lift load from its max; "D:" rows become double
+// progression. Without a test of their own, the usual test week follows.
+export function lvSessions(text, notes = {}, o = {}) {
+  const S = parseLines(text, notes);
+  const out = S.map(s => {
+    const ex = s.ex.map(e => {
+      if (e.n === 'main') throw new Error(`${s.week}.${s.day}: exercise without a name`);
+      const lift = e.lift || CORE.find(l => same(LIFTS[l].name, e.n)) || null;
+      if (e.rows.some(r => r.w === 'dp')) {
+        if (e.rows.length !== 1) throw new Error(`${s.week}.${s.day} ${e.n}: D with other rows`);
+        const r = e.rows[0];
+        const [min, max] = String(r.r).split('-').map(Number);
+        if (!(min > 0)) throw new Error(`${s.week}.${s.day} ${e.n}: D reps`);
+        return { ...D(e.n, r.s, min, max || min), ...(e.note ? { note: e.note } : {}) };
+      }
+      if (!lift && e.rows.some(r => typeof r.w === 'number' || (r.w && (r.w.pct != null || r.w.test || r.w.rmtest || r.w.rpe || r.w.lp || (r.w.rm && r.w.f))))) {
+        throw new Error(`${s.week}.${s.day} ${e.n}: % of which lift?`);
+      }
+      return { kind: 'lv', ...e, name: e.n, lift, ...(o.warm === false ? { nowarm: true } : {}) };
+    });
+    const names = ex.map(e => e.name.toLowerCase());
+    if (new Set(names).size !== names.length) throw new Error(`${s.week}.${s.day}: the same exercise twice`);
+    const lifts = [...new Set(ex.filter(e => e.lift).map(e => e.lift))];
+    const shown = lifts.length > 1 ? lifts.filter(l => l !== 'ohp') : lifts;
+    const name = s.name || (shown.length ? shown.map(l => LIFTS[l].label).join(', ') : ex.slice(0, 2).map(e => e.name).join(', '));
+    const test = ex.some(e => e.kind === 'lv' && e.rows.some(r => r.w && r.w.test));
+    return { week: s.week, day: s.day, name, ex, ...(s.note ? { note: s.note } : {}), ...(test ? { test: true } : {}) };
+  });
+  if (out.some(s => s.test)) return out;
+  const last = Math.max(...out.map(s => s.week));
+  return [...out, ...TEST_WEEK.map(t => ({ ...t, week: last + 1 }))];
+}
 
 // ---- programs ---------------------------------------------------------------------
 
@@ -262,8 +299,17 @@ export const FULL_PROGRAMS = [
     desc: 'Počep težko, volumen in tehnika (3× na teden, iz 1RM), plus pomožne za noge. Zgornji del 2× za vzdrževanje.' }
 ];
 
-export const GROUPS = [['full', 'Celotni programi'], ['power', 'Moč: počep, bench, mrtvi'], ['spec', 'Specializacije']];
+FULL_PROGRAMS.push(...FULL_VAULT.map(p => ({ ...p, lv: true, build: () => lvSessions(p.text, p.notes, p) })));
+
+export const GROUPS = [['full', 'Celotni programi'], ['pb', 'Powerbuilding: moč in mišice'], ['power', 'Moč: počep, bench, mrtvi'], ['spec', 'Specializacije']];
 export function fullProgramByKey(key) { return FULL_PROGRAMS.find(p => p.key === key) || null; }
+
+// Week of session idx (programs in the text notation number their weeks).
+export function sessionWeek(prog, all, idx) {
+  const s = all[idx];
+  if (s && s.week) return s.week;
+  return idx >= all.length - TEST_WEEK.length ? prog.weeks : Math.floor(idx / prog.days) + 1;
+}
 
 // ---- state ------------------------------------------------------------------------
 
@@ -454,9 +500,26 @@ function texasI(data, active, idx, lift) {
   return { kg, why };
 }
 
+const built = new WeakMap();
 export function sessionsOf(entry) {
   const prog = fullProgramByKey(entry.key);
-  return prog ? prog.build() : [];
+  if (!prog) return [];
+  if (!prog.lv) return prog.build();
+  if (!built.has(prog)) built.set(prog, prog.build());
+  return built.get(prog);
+}
+
+// Weights of the text-notation exercises: maxes per lift from the start 1RMs (× training max).
+function lvEngine(data, active, prog) {
+  const done = new Map(programWorkouts(data, active.id).map(d => [d.idx, d.workout]));
+  return makeEngine({
+    data, S: sessionsOf(active), done,
+    startOf: l => (active.oneRm[l] || 0) * (prog.tm || 1),
+    liftOf: e => (e.kind === 'lv' ? e.lift : null),
+    nameOf: e => e.name,
+    isMain: e => e.kind === 'lv' && !!e.lift && !e.mf && same(e.name, LIFTS[e.lift].name),
+    maxWord: prog.tm < 1 ? 'trening maksa' : 'maksa'
+  });
 }
 
 // Prescription of session idx: [{ name, muscle, rows, title, desc }].
@@ -465,9 +528,13 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
   const sess = sessionsOf(active)[idx];
   if (!prog || !sess) return null;
   const memo = new Map();
-  const exercises = sess.ex.map(e => {
+  const lvP = sess.ex.some(e => e.kind === 'lv') ? prescribe(lvEngine(data, active, prog), idx) : null;
+  const exercises = sess.ex.map((e, ei) => {
     let rows, desc = '', title;
-    if (e.kind === 'pct') {
+    if (e.kind === 'lv') {
+      const x = lvP.exercises[ei];
+      rows = x.rows; desc = x.desc; title = x.title;
+    } else if (e.kind === 'pct') {
       const tm = tmAt(data, active, prog, e.lift, idx, memo);
       const work = [];
       for (const r of e.rows) {
@@ -498,10 +565,10 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       } else {
         rows = Array.from({ length: e.sets }, () => ({ kg: null, reps: e.min, working: true }));
         desc = `Prvič: izberi težo, s katero narediš ~${e.min + 2} ponovitev.`;
-        title = `${e.sets} × ${e.min}–${e.max}`;
       }
-      title = title || `${e.sets} × ${e.min}–${e.max}`;
-      desc = `${e.sets} × ${e.min}–${e.max} · ${desc}`;
+      const range = e.min === e.max ? `${e.sets} × ${e.min}` : `${e.sets} × ${e.min}–${e.max}`;
+      title = title || range;
+      desc = `${range} · ${desc}${e.note ? ` ${e.note}` : ''}`;
     } else if (e.kind === 'test') {
       const base = active.oneRm[e.lift];
       if (base > 0) {
@@ -533,8 +600,7 @@ export function nextFullSession(data, now = new Date()) {
   const idx = done.length ? done[done.length - 1].idx + 1 : 0;
   if (idx >= all.length) return null;
   const sess = all[idx];
-  const trainingCount = all.length - TEST_WEEK.length;
-  const week = idx >= trainingCount ? prog.weeks : Math.floor(idx / prog.days) + 1;
+  const week = sessionWeek(prog, all, idx);
   const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6));
   const thisWeek = done.filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to).length;
   const todayIso = isoDate(now);
@@ -568,7 +634,7 @@ export function programRec(data, workout, exName, now = new Date()) {
   if (!e) return null;
   const working = e.rows.filter(r => r.working);
   const all = sessionsOf(st.active);
-  const week = ps.idx >= all.length - TEST_WEEK.length ? pr.prog.weeks : Math.floor(ps.idx / pr.prog.days) + 1;
+  const week = sessionWeek(pr.prog, all, ps.idx);
   return {
     type: 'program', program: true, title: e.title, reason: e.desc, link: '#/programi',
     head: `${pr.prog.name} · teden ${week}/${pr.prog.weeks}`, last: pr.sess.name,
@@ -626,7 +692,8 @@ export function programResult(data, entry) {
     let after = null;
     for (const d of done) {
       const sess = all[d.idx];
-      if (!sess || !sess.test || !sess.ex.some(x => x.lift === l)) continue;
+      // A lift counts only where it is tested (a test day can also hold light work of another lift).
+      if (!sess || !sess.test || !sess.ex.some(x => x.lift === l && (x.kind !== 'lv' || x.rows.some(r => r.w && r.w.test)))) continue;
       const kg = Math.max(0, ...setsOf(exOf(d.workout, LIFTS[l].name)).map(s => s.kg));
       if (kg > 0) after = kg;
     }

@@ -300,7 +300,36 @@ const SQUAT = [
 12.2 60:1x5 70:1x5 75:2x5 | Front Squat@0.78 : 60:1x5 70:1x5 75:1x5`, { notes: {
       '1.1': 'Izmenjuj: set počepa, nato set front squata.',
       'Front Squat': 'Odstotki od front squat maksa (privzeto 78 % maksa počepa).'
-    } })
+    } }),
+  V('coan-peak-sq', 'squat', 1, 12, 'Ed Coan peaking', 'Ed Coan · Peaking Program #1 (12 tednov)',
+    '12 tednov, 1× na teden: dve seriji, ponovitve padajo od 10 do 2, teža raste od 70 do 104 % trenutnega maksa. 12. teden nov max (cilj okoli +11 %).', `
+1.1 70.4:2x10
+2.1 70.4:2x10
+3.1 74.1:2x8
+4.1 77.7:2x8
+5.1 81.5:2x5
+6.1 85.2:2x5
+7.1 88.9:2x5
+8.1 92.6:2x3
+9.1 96.3:2x3
+10.1 100:2x2
+11.1 103.7:2x2
+12.1 T100/105/111`, { notes: { '1.1': WARM_OWN } }),
+  V('smolov-jr-sq', 'squat', 4, 4, 'Smolov Jr', 'Sergey Smolov · Smolov Jr (3 tedni)',
+    '3 tedni, 4× na teden: 6 × 6 @ 70 %, 7 × 5 @ 75 %, 8 × 4 @ 80 %, 10 × 3 @ 85 %; 2. teden +2,5 kg, 3. teden +5 kg na vse dni. Zelo zahtevno: ob njem le malo pomožnega dela. 4. teden nov max.', `
+1.1 70:6x6
+1.2 75:7x5
+1.3 80:8x4
+1.4 85:10x3
+2.1 70+2.5kg:6x6
+2.2 75+2.5kg:7x5
+2.3 80+2.5kg:8x4
+2.4 85+2.5kg:10x3
+3.1 70+5kg:6x6
+3.2 75+5kg:7x5
+3.3 80+5kg:8x4
+3.4 85+5kg:10x3
+4.1 T100/104/107`, { notes: { '1.1': 'Počitek 2–5 min med serijami. Če ponovitve niso več čiste, malo zmanjšaj težo.', '2.1': 'Teden 2: +2,5 kg glede na 1. teden.', '3.1': 'Teden 3: +5 kg glede na 1. teden.', '4.1': 'Test po 3–5 dneh počitka.' } }),
 ];
 
 // ---- bench ---------------------------------------------------------------------------
@@ -826,7 +855,36 @@ const BENCH = [
       '1.1': 'Sheiko: vsi odstotki od maksa bencha, tehnično čiste ponovitve, nič do odpovedi.',
       'Board Press': 'Bench na deski (2–3 deske na prsih).',
       'Wide Grip Bench Press': 'Čim širši prijem.'
-    } })
+    } }),
+  V('coan-peak-b', 'bench', 1, 12, 'Ed Coan peaking', 'Ed Coan · Peaking Program #1 (12 tednov)',
+    '12 tednov, 1× na teden: dve seriji, ponovitve padajo od 10 do 2, teža raste od 70 do 104 % trenutnega maksa. 12. teden nov max (cilj okoli +11 %).', `
+1.1 70.4:2x10
+2.1 70.4:2x10
+3.1 74.1:2x8
+4.1 77.7:2x8
+5.1 81.5:2x5
+6.1 85.2:2x5
+7.1 88.9:2x5
+8.1 92.6:2x3
+9.1 96.3:2x3
+10.1 100:2x2
+11.1 103.7:2x2
+12.1 T100/105/111`, { notes: { '1.1': WARM_OWN } }),
+  V('smolov-jr-b', 'bench', 4, 4, 'Smolov Jr', 'Sergey Smolov · Smolov Jr (3 tedni)',
+    '3 tedni, 4× na teden: 6 × 6 @ 70 %, 7 × 5 @ 75 %, 8 × 4 @ 80 %, 10 × 3 @ 85 %; 2. teden +2,5 kg, 3. teden +5 kg na vse dni. Zelo zahtevno: ob njem le malo pomožnega dela. 4. teden nov max.', `
+1.1 70:6x6
+1.2 75:7x5
+1.3 80:8x4
+1.4 85:10x3
+2.1 70+2.5kg:6x6
+2.2 75+2.5kg:7x5
+2.3 80+2.5kg:8x4
+2.4 85+2.5kg:10x3
+3.1 70+5kg:6x6
+3.2 75+5kg:7x5
+3.3 80+5kg:8x4
+3.4 85+5kg:10x3
+4.1 T100/104/107`, { notes: { '1.1': 'Počitek 2–5 min med serijami. Če ponovitve niso več čiste, malo zmanjšaj težo.', '2.1': 'Teden 2: +2,5 kg glede na 1. teden.', '3.1': 'Teden 3: +5 kg glede na 1. teden.', '4.1': 'Test po 3–5 dneh počitka.' } }),
 ];
 
 // ---- deadlift ------------------------------------------------------------------------
@@ -1044,7 +1102,21 @@ const DEADLIFT = [
       'Paused Deadlift': 'Mrtvi dvig s pavzo (brez pasu): bližnja varianta tekmovalnega.',
       'Snatch Grip Deadlift': 'Oddaljena varianta: široka stoja in širok (snatch) prijem. Odstotki so od cilja za 5RM; tekmovalni dvig z isto težo.',
       'Stiff Leg Deadlift': 'Teža za ~15 ponovitev (1. dan) oz. ~12 (2. teden); v zadnji fazi sumo stoja.'
-    } })
+    } }),
+  V('coan-peak-dl', 'deadlift', 1, 12, 'Ed Coan peaking', 'Ed Coan · Peaking Program #1 (12 tednov)',
+    '12 tednov, 1× na teden: dve seriji, ponovitve padajo od 10 do 2, teža raste od 70 do 104 % trenutnega maksa. 12. teden nov max (cilj okoli +11 %).', `
+1.1 70.4:2x10
+2.1 70.4:2x10
+3.1 74.1:2x8
+4.1 77.7:2x8
+5.1 81.5:2x5
+6.1 85.2:2x5
+7.1 88.9:2x5
+8.1 92.6:2x3
+9.1 96.3:2x3
+10.1 100:2x2
+11.1 103.7:2x2
+12.1 T100/105/111`, { notes: { '1.1': WARM_OWN } }),
 ];
 
 // Short names for the weekly plan and the "Danes" card.
