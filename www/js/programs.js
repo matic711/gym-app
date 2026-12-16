@@ -655,6 +655,12 @@ export function stopFullProgram(data, now = new Date()) {
   if (!st.active) return;
   st.history.push({ ...st.active, endISO: isoDate(now), stopped: true });
   st.active = null;
+  freeFullDays(data);
+}
+
+// The program's days in the weekly plan are free again.
+function freeFullDays(data) {
+  if (data.weekPlan && Array.isArray(data.weekPlan.days)) for (const d of data.weekPlan.days) d.lifts = (d.lifts || []).filter(l => l !== 'full');
 }
 
 // Called when a workout is finished: tags it with its program session; the
@@ -668,6 +674,7 @@ export function tagFullWorkout(data, workout, programSession, now = new Date()) 
     const entry = { ...st.active, endISO: isoDate(now) };
     st.history.push(entry);
     st.active = null;
+    freeFullDays(data);
     const r = programResult(data, entry);
     for (const l of CORE) if (r.lifts[l] && r.lifts[l].after > 0) setOneRm(data, l, r.lifts[l].after);
   }

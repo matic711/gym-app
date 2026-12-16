@@ -46,6 +46,7 @@ function activeHtml(data, n, showAll) {
 <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Trenutni program</div>
 <div style="font-size: 20px; font-weight: 700">${escapeHtml(n.prog.name)}</div>
 ${small(`${escapeHtml(n.prog.origin)} · ${n.prog.days}× na teden · začetek ${fmtDate(fromIso(n.active.startISO))}`)}
+<div style="display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap">${small(`Dnevi: ${liftDays(data, 'full').map(i => DAY_SHORT[i]).join(', ') || 'še niso izbrani'}`, liftDays(data, 'full').length ? undefined : 'var(--mood)')}${link('liftDaysEdit', 'Razpored po dnevih ›')}</div>
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Trening ${n.idx + 1} od ${n.total}</span><span style="color: var(--text2)">teden ${n.week} od ${n.weeks} · ta teden ${n.thisWeek}/${n.prog.days}</span></div>
@@ -223,6 +224,7 @@ const DEFAULT_DAYS = {
   deadlift: { 1: [2], 2: [2, 5], 3: [0, 2, 4] }
 };
 const MANY_DAYS = { 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
+const FULL_DAYS = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 
 // Start a lift program: its 1RM, stance (deadlift) and the days in the weekly plan.
 function openLiftStart(prog) {
@@ -331,6 +333,7 @@ ${rowsHtml}
 ${bench ? '<div style="font-size: 13px; color: var(--mood)">Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${other ? '<div style="font-size: 13px; color: var(--mood)">Trenutni program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${lifts.length ? '<div style="font-size: 13px; color: var(--mood)">Programi po dvigih se bodo ustavili (opravljeni treningi ostanejo).</div>' : ''}
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)" data-days-label>Dnevi treninga (${prog.days}× na teden) — iz njih nastane razpored v tedenskem planu</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => `<button type="button" data-fwd="${i}" aria-pressed="false" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">${d}</button>`).join('')}</div></div>
 <button type="button" data-go style="height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Začni program</button>
 <button type="button" data-cancel style="height: 40px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Prekliči</button>
 </div></div>`;
@@ -338,6 +341,19 @@ ${lifts.length ? '<div style="font-size: 13px; color: var(--mood)">Programi po d
   const close = () => overlay.remove();
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   overlay.querySelector('[data-cancel]').onclick = close;
+  let days = [...(FULL_DAYS[prog.days] || MANY_DAYS[prog.days] || [0, 2, 4])];
+  const paintDays = () => overlay.querySelectorAll('[data-fwd]').forEach(b => {
+    const on = days.includes(Number(b.dataset.fwd));
+    b.setAttribute('aria-pressed', String(on));
+    b.style.background = on ? 'var(--accent)' : 'var(--fill)';
+    b.style.color = on ? 'var(--onAccent)' : 'var(--text)';
+  });
+  overlay.querySelectorAll('[data-fwd]').forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.fwd);
+    days = days.includes(i) ? days.filter(x => x !== i) : [...days, i].sort();
+    paintDays();
+  });
+  paintDays();
   overlay.querySelector('[data-go]').onclick = () => {
     const oneRm = {};
     for (const l of CORE) {
@@ -345,10 +361,13 @@ ${lifts.length ? '<div style="font-size: 13px; color: var(--mood)">Programi po d
       if (!(num >= 20 && num <= 500)) { alert(`Vpiši 1RM za ${LIFTS[l].label} (kg).`); return; }
       oneRm[l] = Math.round(num * 2) / 2;
     }
-    if (bench) stopBenchProgram(store.data);
+    if (!days.length) { alert('Izberi dneve treninga.'); return; }
+    if (days.length !== prog.days && !confirm(`Program ima ${prog.days} treninge na teden, izbranih je ${days.length} dni. Vseeno začnem?`)) return;
+    if (bench) { stopBenchProgram(store.data); setLiftDays(store.data, 'bench', []); }
     if (other) stopFullProgram(store.data);
-    for (const e of lifts) stopLiftProgram(store.data, e.lift);
+    for (const e of lifts) { stopLiftProgram(store.data, e.lift); setLiftDays(store.data, e.lift, []); }
     startFullProgram(store.data, prog.key, oneRm);
+    setLiftDays(store.data, 'full', days);
     store.save();
     close();
     if (onDone) onDone();

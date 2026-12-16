@@ -1,10 +1,10 @@
 // Weekly plan: for every weekday a template (e.g. Pull) and the program
 // sessions of single lifts (deadlift program, bench experiment). "Danes" on
 // Domov builds today's workout from it: program lifts first, then the template.
-import { dowMon } from './util.js';
-import { LIFTS } from './programs.js';
-import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises } from './liftPrograms.js';
-import { experimentOf, nextSession as nextBenchSession } from './experiment.js';
+import { dowMon, addDays, isoDate, startOfWeek } from './util.js';
+import { LIFTS, programsOf, fullProgramByKey, nextFullSession, workoutForSession, sessionPrescription, sessionsOf as fullSessionsOf, sessionWeek } from './programs.js';
+import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises, liftPrescription, whereText } from './liftPrograms.js';
+import { experimentOf, nextSession as nextBenchSession, sessionPlan as benchSessionPlan } from './experiment.js';
 
 export const DAY_NAMES = ['Ponedeljek', 'Torek', 'Sreda', 'Četrtek', 'Petek', 'Sobota', 'Nedelja'];
 export const DAY_SHORT = ['Pon', 'Tor', 'Sre', 'Čet', 'Pet', 'Sob', 'Ned'];
@@ -22,9 +22,12 @@ export function planConfigured(data) {
 }
 
 // Lifts that can be put on days: running lift programs and the bench experiment
-// (bench has one slot: a bench lift program and the experiment never run together).
+// (bench has one slot: a bench lift program and the experiment never run together),
+// or the running full program (slot 'full'; it never runs beside lift programs).
 export function plannableLifts(data) {
   const out = [];
+  const fp = programsOf(data).active && fullProgramByKey(programsOf(data).active.key);
+  if (fp) out.push({ lift: 'full', label: fp.name, perWeek: fp.days });
   for (const e of Object.values(liftProgramsOf(data).active)) {
     const p = e && liftProgramByKey(e.key);
     if (p) out.push({ lift: e.lift, label: `${LIFTS[e.lift].label} (${p.short})`, perWeek: p.perWeek });
@@ -52,6 +55,11 @@ export function todayPlan(data, now = new Date()) {
   const tpl = day.templateId ? data.templates.find(t => t.id === day.templateId) || null : null;
   const parts = [];
   for (const lift of day.lifts) {
+    if (lift === 'full') {
+      const n = nextFullSession(data, now);
+      if (n) parts.push({ lift, kind: 'full', n, blocked: n.blocked });
+      continue;
+    }
     if (lift === 'bench' && !liftProgramsOf(data).active.bench) {
       const n = experimentOf(data).active ? nextBenchSession(data, now) : null;
       if (n) parts.push({ lift, kind: 'bench', n, blocked: n.blocked });
@@ -68,12 +76,86 @@ export function buildTodayWorkout(data, now, uid) {
   const tp = todayPlan(data, now);
   const liftSessions = tp.parts.filter(p => p.kind === 'lift' && !p.blocked).map(p => ({ lift: p.lift, id: p.n.entry.id, idx: p.n.idx }));
   const exercises = liftWorkoutExercises(data, liftSessions);
+  const full = tp.parts.find(p => p.kind === 'full' && !p.blocked);
+  const fw = full ? workoutForSession(data, full.n, uid) : null;
+  if (fw) exercises.unshift(...fw.exercises);
   if (tp.parts.some(p => p.kind === 'bench' && !p.blocked) && !exercises.some(e => same(e.name, 'Bench Press'))) {
     exercises.unshift({ name: 'Bench Press', muscle: 'Chest', sets: [{ kg: '', reps: '', done: false }] });
   }
   for (const ex of tp.tpl ? tp.tpl.exercises : []) {
     if (!exercises.some(e => same(e.name, ex.name))) exercises.push({ name: ex.name, muscle: ex.muscle, sets: [0, 1, 2].map(() => ({ kg: '', reps: '', done: false })) });
   }
-  const names = [tp.tpl ? tp.tpl.name : null, ...tp.parts.filter(p => !p.blocked).map(p => (p.kind === 'bench' ? 'bench' : LIFTS[p.lift].label.toLowerCase()))].filter(Boolean);
-  return { id: uid(), name: names.join(' + ') || 'Trening', startedAt: Date.now(), exercises, liftSessions };
+  const names = [fw ? fw.name : null, tp.tpl ? tp.tpl.name : null, ...tp.parts.filter(p => !p.blocked && p.kind !== 'full').map(p => (p.kind === 'bench' ? 'bench' : LIFTS[p.lift].label.toLowerCase()))].filter(Boolean);
+  return { id: uid(), name: names.join(' + ') || 'Trening', startedAt: Date.now(), exercises, liftSessions, ...(fw ? { programSession: fw.programSession } : {}) };
+}
+
+// ---- schedule ahead ---------------------------------------------------------------
+
+// The sessions of one program, put on its planned days from today on:
+// [{ iso, idx }]. The current week only gets what is still open in it.
+function placeSessions(data, n, days, perWeek, total, now, until) {
+  const out = [];
+  if (!days.length || !n) return out;
+  const today = isoDate(now), weekEnd = isoDate(addDays(startOfWeek(now), 6));
+  const doneToday = !!n.blocked && /Današnji|današnji/.test(n.blocked);
+  let idx = n.idx, left = Math.max(0, perWeek - n.thisWeek), week = null;
+  for (let d = new Date(now); isoDate(d) <= until && (total == null || idx < total); d = addDays(d, 1)) {
+    const iso = isoDate(d);
+    const wk = isoDate(startOfWeek(d));
+    if (wk !== week) { week = wk; if (iso > weekEnd) left = perWeek; }
+    if (!days.includes(dowMon(d)) || left <= 0) continue;
+    if (iso === today && doneToday) continue;
+    out.push({ iso, idx });
+    idx++; left--;
+  }
+  return out;
+}
+
+const exLines = exercises => exercises.map(e => ({ name: e.name, title: e.title || '' }));
+
+// What is planned day by day until `until` (ISO date): [{ iso, dayIndex, tpl, items }],
+// items = [{ kind, lift, head, where, test, exercises: [{ name, title }] }].
+// Weights come from today's maxes; AMAP sets and tests can still move them.
+export function planAhead(data, now = new Date(), until = isoDate(addDays(startOfWeek(now), 13))) {
+  const plan = weekPlanOf(data);
+  const byDay = new Map();
+  const add = (iso, item) => { if (!byDay.has(iso)) byDay.set(iso, []); byDay.get(iso).push(item); };
+  for (const l of plannableLifts(data)) {
+    const days = liftDays(data, l.lift);
+    if (l.lift === 'full') {
+      const n = nextFullSession(data, now);
+      if (!n) continue;
+      const all = fullSessionsOf(n.active);
+      for (const { iso, idx } of placeSessions(data, n, days, n.prog.days, all.length, now, until)) {
+        const pr = sessionPrescription(data, n.active, idx, now);
+        if (!pr) continue;
+        add(iso, { kind: 'full', lift: 'full', head: n.prog.name, where: `${pr.sess.name} · teden ${sessionWeek(n.prog, all, idx)}/${n.prog.weeks}`, test: !!pr.sess.test, exercises: exLines(pr.exercises) });
+      }
+    } else if (l.lift === 'bench' && !liftProgramsOf(data).active.bench) {
+      const n = nextBenchSession(data, now);
+      if (!n) continue;
+      for (const { iso, idx } of placeSessions(data, n, days, 2, n.total, now, until)) {
+        const sp = benchSessionPlan(data, n.active, idx);
+        if (!sp) continue;
+        add(iso, { kind: 'bench', lift: 'bench', head: `Bench · ${n.prog.name}`, where: `${sp.sess.name || ''} · teden ${Math.floor(idx / 2) + 1}/${n.weeks}`.replace(/^ · /, ''), test: !!sp.sess.test, exercises: [{ name: 'Bench Press', title: sp.title }] });
+      }
+    } else {
+      const n = nextLiftSession(data, l.lift, now);
+      if (!n) continue;
+      for (const { iso, idx } of placeSessions(data, n, days, n.prog.perWeek, null, now, until)) {
+        const pr = liftPrescription(data, n.entry, idx);
+        if (!pr) continue;
+        const test = pr.sess.ex.some(e => e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));
+        add(iso, { kind: 'lift', lift: l.lift, head: `${LIFTS[l.lift].label} · ${n.prog.short}`, where: whereText(n.prog, pr.cycle, pr.sess.week, pr.sess.day), test, exercises: exLines(pr.exercises) });
+      }
+    }
+  }
+  const out = [];
+  for (let d = startOfWeek(now); isoDate(d) <= until; d = addDays(d, 1)) {
+    const iso = isoDate(d), i = dowMon(d);
+    const day = plan.days[i];
+    const tpl = day.templateId ? data.templates.find(t => t.id === day.templateId) || null : null;
+    out.push({ iso, dayIndex: i, tpl, items: byDay.get(iso) || [] });
+  }
+  return out;
 }

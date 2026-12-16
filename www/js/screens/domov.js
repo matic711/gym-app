@@ -3,11 +3,11 @@ import { computeReminders, logStreak } from '../reminders.js';
 import { formReport } from '../analysis.js';
 import { pendingReport } from '../reports.js';
 import { nutritionEnabled, dayTotals, goalsOf } from '../nutrition.js';
-import { nextSession } from '../experiment.js';
+import { nextSession, sessionPlan as benchSessionPlan } from '../experiment.js';
 import { uid } from '../state.js';
 import { todayPlan, planConfigured, buildTodayWorkout } from '../weekPlan.js';
 import { liftPrescription, activeLiftPrograms } from '../liftPrograms.js';
-import { LIFTS } from '../programs.js';
+import { LIFTS, sessionPrescription } from '../programs.js';
 import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, workoutSetCount } from '../util.js';
 
 const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
@@ -310,13 +310,21 @@ function todayHtml() {
     return `<a href="#/plan" style="background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-decoration: none; color: var(--text); box-shadow: var(--shadow)"><span style="font-size: 15px; font-weight: 600">Nastavi tedenski plan</span><span style="font-size: 13px; color: var(--text2)">kateri dan kaj treniraš ›</span></a>`;
   }
   const tp = todayPlan(data);
+  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  // Every exercise of the session with its sets, reps and weight.
+  const exRows = exs => exs.map(e => `<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px"><span style="font-weight: 600; min-width: 0">${esc(e.name)}</span><span style="color: var(--text2); text-align: right">${esc(e.title)}</span></div>`).join('');
+  const part = (head, sub, blocked, exs) => `<div style="display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${head}</span>${sub ? `<span style="font-size: 13px; color: var(--text2)">${sub}</span>` : ''}${blocked ? `<span style="font-size: 13px; color: var(--mood)">${blocked}</span>` : exRows(exs)}</div>`;
   const lines = tp.parts.map(p => {
     if (p.kind === 'bench') {
-      return `<div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">Bench · ${p.n.prog.name}</span><span style="font-size: 13px; color: ${p.blocked ? 'var(--mood)' : 'var(--text2)'}">${p.blocked || `${p.n.sess.name} · teden ${p.n.week}/${p.n.weeks}`}</span></div>`;
+      const sp = p.blocked ? null : benchSessionPlan(data, p.n.active, p.n.idx);
+      return part(`Bench · ${esc(p.n.prog.name)}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, p.blocked, sp ? [{ name: 'Bench Press', title: sp.title }] : []);
+    }
+    if (p.kind === 'full') {
+      const pr = p.blocked ? null : sessionPrescription(data, p.n.active, p.n.idx);
+      return part(`${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, p.blocked, pr ? pr.exercises : []);
     }
     const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
-    const main = pr ? pr.exercises[0] : null;
-    return `<div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${LIFTS[p.lift].label} · ${p.n.prog.short} · ${p.n.where}${p.n.test ? ' · test' : ''}</span><span style="font-size: 13px; color: ${p.blocked ? 'var(--mood)' : 'var(--text2)'}">${p.blocked || (main ? `${main.name}: ${main.title}` : '')}</span></div>`;
+    return part(`${LIFTS[p.lift].label} · ${p.n.prog.short}${p.n.test ? ' · test' : ''}`, p.n.where, p.blocked, pr ? pr.exercises : []);
   }).join('');
   const can = !tp.rest && (tp.tpl || tp.parts.some(p => !p.blocked));
   const doneToday = data.workouts.some(w => w.dateISO === isoDate(new Date()));
@@ -327,7 +335,7 @@ function todayHtml() {
     : can ? `<button type="button" data-action="startToday" style="height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Začni današnji trening</button>` : '';
   return `<section style="background: var(--card); border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes · ${tp.dayName}</span><a href="#/plan" style="font-size: 13px; font-weight: 600; color: var(--accentText); text-decoration: none">Plan ›</a></div>
-<div style="font-size: 18px; font-weight: 700">${tp.tpl ? tp.tpl.name.replace(/</g, '&lt;') : tp.parts.length ? 'Program' : 'Počitek'}</div>
+<div style="font-size: 18px; font-weight: 700">${tp.tpl ? tp.tpl.name.replace(/</g, '&lt;') : tp.parts.length === 1 && tp.parts[0].kind === 'full' ? esc(tp.parts[0].n.sess.name) : tp.parts.length ? 'Program' : 'Počitek'}</div>
 ${tp.tpl ? `<div style="font-size: 13px; color: var(--text2)">${tp.tpl.exercises.map(e => e.name).join(', ').replace(/</g, '&lt;')}</div>` : ''}
 ${lines}
 ${btn}
