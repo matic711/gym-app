@@ -8,7 +8,7 @@ import {
 } from '../programs.js';
 import { experimentOf, stopProgram as stopBenchProgram } from '../experiment.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
-import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLiftSession, liftPrescription, liftResults, startLiftProgram, stopLiftProgram, activeLiftPrograms } from '../liftPrograms.js';
+import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLiftSession, liftPrescription, liftResults, startLiftProgram, stopLiftProgram, activeLiftPrograms, firstWeekDays } from '../liftPrograms.js';
 import { DAY_SHORT, liftDays, setLiftDays } from '../weekPlan.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;
@@ -186,6 +186,7 @@ ${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candi
 ${small(`${n ? n.where[0].toUpperCase() + n.where.slice(1) : '—'} · max ${fmtKg(n ? liftPrescription(data, entry, n.idx).max : entry.oneRm)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
 ${n && n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 ${pr ? `<div style="background: var(--fill); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">${small(`Naslednji trening${n.test ? ' · test 1RM' : ''}`)}${pr.exercises.map(e => `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 600">${escapeHtml(e.name)}</span><span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span></div>`).join('')}</div>` : ''}
+${prog && prog.perWeek >= 2 ? `<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="font-size: 13px; color: var(--text2)">Prvi v tednu:</span>${firstWeekDays(prog).map(x => `<button type="button" data-action="firstDay" data-lift="${lift}" data-day="${x.day}" aria-pressed="${(entry.firstDay || 1) === x.day}" style="height: 28px; padding: 0 10px; border: 0; border-radius: 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${(entry.firstDay || 1) === x.day ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${x.day}. dan</button>`).join('')}</div>` : ''}
 ${resultsLines(prog, res)}
 <div style="display: flex; gap: 14px">${link('liftDaysEdit', 'Dnevi v planu', 'var(--accentText)').replace('data-action="liftDaysEdit"', 'data-action="liftDaysEdit" data-lift="' + lift + '"')}${link('stopLift', 'Ustavi program', 'var(--danger)').replace('data-action="stopLift"', 'data-action="stopLift" data-lift="' + lift + '"')}</div>
 </div>`;
@@ -231,6 +232,13 @@ function openLiftStart(prog) {
   const data = store.data;
   const known = getOneRm(data, prog.lift), est = known ? null : estimateOneRm(data, prog.lift);
   let stance = 'conv';
+  let firstDay = 1;
+  // Week 1 day by day (main exercise and its sets) to choose which day comes first.
+  const week1 = prog.perWeek >= 2 ? firstWeekDays(prog).map(x => {
+    const pr = liftPrescription(data, { id: 'preview', key: prog.key, lift: prog.lift, oneRm: known || est || 0, stance: 'conv' }, x.idx);
+    const e = pr && pr.exercises[0];
+    return { day: x.day, text: e ? `${e.name}: ${(known || est) ? e.title : e.title.replace(/ @ .*$/, '')}` : '' };
+  }) : [];
   let days = liftDays(data, prog.lift);
   if (days.length !== prog.perWeek) days = [...((DEFAULT_DAYS[prog.lift] || {})[prog.perWeek] || MANY_DAYS[prog.perWeek] || [2])];
   const full = programsOf(data).active;
@@ -250,6 +258,7 @@ function openLiftStart(prog) {
 </label>
 ${prog.stance ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Glavna stoja (nasprotna je druga)</span><div style="display: flex; gap: 8px">${chip('data-stance', 'conv', 'Klasična', stance === 'conv')}${chip('data-stance', 'sumo', 'Sumo', stance === 'sumo')}</div></div>` : ''}
 <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Dnevi v tednu (${prog.perWeek}× na teden${prog.perWeek <= 3 ? '; vsaj dan premora vmes' : ''})</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div></div>
+${week1.length >= 2 ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Prvi trening v tednu</span><div style="display: flex; gap: 8px; flex-wrap: wrap">${week1.map(x => chip('data-first', x.day, `${x.day}. dan`, firstDay === x.day)).join('')}</div>${week1.map(x => `<div style="font-size: 12px; color: ${firstDay === x.day ? 'var(--text)' : 'var(--text2)'}">${x.day}. dan — ${escapeHtml(x.text)}</div>`).join('')}<div style="font-size: 12px; color: var(--text2)">Vrstni red velja za vse tedne razen testnega (tam je lažji dan pred testom).</div></div>` : ''}
 ${full ? '<div style="font-size: 13px; color: var(--mood)">Celoten program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${benchExp ? '<div style="font-size: 13px; color: var(--mood)">Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${runningProg ? `<div style="font-size: 13px; color: var(--mood)">${escapeHtml(runningProg.name)} se bo končal in shranil med končane.</div>` : ''}
@@ -261,6 +270,7 @@ ${small(escapeHtml(prog.desc))}
   function wire() {
     const rmInput = overlay.querySelector('[data-one-rm]');
     overlay.querySelectorAll('[data-stance]').forEach(b => b.onclick = () => { const v = rmInput.value; stance = b.dataset.stance; overlay.innerHTML = body(); overlay.querySelector('[data-one-rm]').value = v; wire(); });
+    overlay.querySelectorAll('[data-first]').forEach(b => b.onclick = () => { const v = rmInput.value; firstDay = Number(b.dataset.first); overlay.innerHTML = body(); overlay.querySelector('[data-one-rm]').value = v; wire(); });
     overlay.querySelectorAll('[data-wd]').forEach(b => b.onclick = () => {
       const v = rmInput.value, i = Number(b.dataset.wd);
       days = days.includes(i) ? days.filter(x => x !== i) : [...days, i].sort();
@@ -272,7 +282,7 @@ ${small(escapeHtml(prog.desc))}
       if (!(num >= 20 && num <= 500)) { alert(`Vpiši 1RM za ${LIFTS[prog.lift].label} (kg).`); return; }
       if (full) stopFullProgram(store.data);
       if (benchExp) stopBenchProgram(store.data);
-      startLiftProgram(store.data, prog.key, Math.round(num * 2) / 2, prog.stance ? { stance } : {});
+      startLiftProgram(store.data, prog.key, Math.round(num * 2) / 2, { ...(prog.stance ? { stance } : {}), firstDay });
       setLiftDays(store.data, prog.lift, days);
       store.save();
       overlay.remove();
@@ -398,6 +408,13 @@ export function mount(root, ctx) {
       store.save();
     }));
     root.querySelectorAll('[data-action="liftDaysEdit"]').forEach(b => b.addEventListener('click', () => ctx.navigate('plan')));
+    root.querySelectorAll('[data-action="firstDay"]').forEach(b => b.addEventListener('click', () => {
+      const e = liftProgramsOf(store.data).active[b.dataset.lift];
+      if (!e) return;
+      const d = Number(b.dataset.day);
+      if (d > 1) e.firstDay = d; else delete e.firstDay;
+      store.save();
+    }));
     root.querySelector('[data-action="toggleAll"]')?.addEventListener('click', () => { showAll = !showAll; render(); });
     root.querySelector('[data-action="toggleLib"]')?.addEventListener('click', () => { showLib = !showLib; render(); });
     root.querySelector('[data-action="stop"]')?.addEventListener('click', () => {

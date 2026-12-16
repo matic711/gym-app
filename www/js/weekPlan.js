@@ -3,7 +3,7 @@
 // Domov builds today's workout from it: program lifts first, then the template.
 import { dowMon, addDays, isoDate, startOfWeek } from './util.js';
 import { LIFTS, programsOf, fullProgramByKey, nextFullSession, workoutForSession, sessionPrescription, sessionsOf as fullSessionsOf, sessionWeek } from './programs.js';
-import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises, liftPrescription, whereText } from './liftPrograms.js';
+import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises, liftPrescription, whereText, upcomingLiftIdx } from './liftPrograms.js';
 import { experimentOf, nextSession as nextBenchSession, sessionPlan as benchSessionPlan } from './experiment.js';
 
 export const DAY_NAMES = ['Ponedeljek', 'Torek', 'Sreda', 'Četrtek', 'Petek', 'Sobota', 'Nedelja'];
@@ -91,26 +91,27 @@ export function buildTodayWorkout(data, now, uid) {
 
 // ---- schedule ahead ---------------------------------------------------------------
 
-// The sessions of one program, put on its planned days from today on:
-// [{ iso, idx }]. The current week only gets what is still open in it.
-function placeSessions(data, n, days, perWeek, total, now, until) {
+// The sessions of one program (next ones in order, `idxs`), put on its planned
+// days from today on: [{ iso, idx }]. The current week only gets what is still open in it.
+function placeSessions(n, days, perWeek, idxs, now, until) {
   const out = [];
   if (!days.length || !n) return out;
   const today = isoDate(now), weekEnd = isoDate(addDays(startOfWeek(now), 6));
   const doneToday = !!n.blocked && /Današnji|današnji/.test(n.blocked);
-  let idx = n.idx, left = Math.max(0, perWeek - n.thisWeek), week = null;
-  for (let d = new Date(now); isoDate(d) <= until && (total == null || idx < total); d = addDays(d, 1)) {
+  let k = 0, left = Math.max(0, perWeek - n.thisWeek), week = null;
+  for (let d = new Date(now); isoDate(d) <= until && k < idxs.length; d = addDays(d, 1)) {
     const iso = isoDate(d);
     const wk = isoDate(startOfWeek(d));
     if (wk !== week) { week = wk; if (iso > weekEnd) left = perWeek; }
     if (!days.includes(dowMon(d)) || left <= 0) continue;
     if (iso === today && doneToday) continue;
-    out.push({ iso, idx });
-    idx++; left--;
+    out.push({ iso, idx: idxs[k] });
+    k++; left--;
   }
   return out;
 }
 
+const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
 const exLines = exercises => exercises.map(e => ({ name: e.name, title: e.title || '' }));
 
 // What is planned day by day until `until` (ISO date): [{ iso, dayIndex, tpl, items }],
@@ -126,7 +127,7 @@ export function planAhead(data, now = new Date(), until = isoDate(addDays(startO
       const n = nextFullSession(data, now);
       if (!n) continue;
       const all = fullSessionsOf(n.active);
-      for (const { iso, idx } of placeSessions(data, n, days, n.prog.days, all.length, now, until)) {
+      for (const { iso, idx } of placeSessions(n, days, n.prog.days, range(n.idx, all.length), now, until)) {
         const pr = sessionPrescription(data, n.active, idx, now);
         if (!pr) continue;
         add(iso, { kind: 'full', lift: 'full', head: n.prog.name, where: `${pr.sess.name} · teden ${sessionWeek(n.prog, all, idx)}/${n.prog.weeks}`, test: !!pr.sess.test, exercises: exLines(pr.exercises) });
@@ -134,7 +135,7 @@ export function planAhead(data, now = new Date(), until = isoDate(addDays(startO
     } else if (l.lift === 'bench' && !liftProgramsOf(data).active.bench) {
       const n = nextBenchSession(data, now);
       if (!n) continue;
-      for (const { iso, idx } of placeSessions(data, n, days, 2, n.total, now, until)) {
+      for (const { iso, idx } of placeSessions(n, days, 2, range(n.idx, n.total), now, until)) {
         const sp = benchSessionPlan(data, n.active, idx);
         if (!sp) continue;
         add(iso, { kind: 'bench', lift: 'bench', head: `Bench · ${n.prog.name}`, where: `${sp.sess.name || ''} · teden ${Math.floor(idx / 2) + 1}/${n.weeks}`.replace(/^ · /, ''), test: !!sp.sess.test, exercises: [{ name: 'Bench Press', title: sp.title }] });
@@ -142,7 +143,7 @@ export function planAhead(data, now = new Date(), until = isoDate(addDays(startO
     } else {
       const n = nextLiftSession(data, l.lift, now);
       if (!n) continue;
-      for (const { iso, idx } of placeSessions(data, n, days, n.prog.perWeek, null, now, until)) {
+      for (const { iso, idx } of placeSessions(n, days, n.prog.perWeek, upcomingLiftIdx(data, n.entry, 120), now, until)) {
         const pr = liftPrescription(data, n.entry, idx);
         if (!pr) continue;
         const test = pr.sess.ex.some(e => e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));

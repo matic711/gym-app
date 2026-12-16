@@ -73,6 +73,51 @@ export function whereText(prog, cycle, week, day) {
   return prog && prog.open ? `teden ${cycle}, dan ${day}` : `cikel ${cycle}, teden ${week}, dan ${day}`;
 }
 
+// Order of the days within a week: programs go day 1, day 2, …; entry.firstDay
+// puts another day first (e.g. the light day). Test weeks keep their order
+// (the easy day comes before the test).
+const isTestSess = s => s.ex.some(e => e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));
+function orderOf(entry) {
+  const S = sessionsOf(entry);
+  const all = S.map((_, i) => i);
+  const first = entry.firstDay || 1;
+  if (first === 1) return all;
+  const out = [];
+  for (let i = 0; i < S.length;) {
+    let j = i;
+    while (j < S.length && S[j].week === S[i].week) j++;
+    const wk = all.slice(i, j);
+    const at = wk.findIndex(k => S[k].day === first);
+    out.push(...(at > 0 && !wk.some(k => isTestSess(S[k])) ? [...wk.slice(at), ...wk.slice(0, at)] : wk));
+    i = j;
+  }
+  return out;
+}
+
+// The next `count` sessions in order (absolute idx: cycle × sessions per cycle + session):
+// the first ones not done yet, from the cycle of the latest done session on.
+export function upcomingLiftIdx(data, entry, count = 1) {
+  const per = sessionsOf(entry).length;
+  if (!per) return [];
+  const ord = orderOf(entry);
+  const done = new Set(liftDone(data, entry.id).map(d => d.idx));
+  const last = done.size ? Math.max(...done) : -1;
+  const out = [];
+  for (let c = last < 0 ? 0 : Math.floor(last / per); out.length < count && c < 500; c++) {
+    for (const i of ord) {
+      if (!done.has(c * per + i)) out.push(c * per + i);
+      if (out.length >= count) break;
+    }
+  }
+  return out;
+}
+
+// Week 1 of a program day by day, for choosing which day comes first: [{ day, idx }].
+export function firstWeekDays(prog) {
+  const S = sessionsOf({ key: prog.key });
+  return S.map((s, idx) => ({ day: s.day, idx, week: s.week })).filter(x => x.week === S[0].week);
+}
+
 // Next session of a lift's program and whether it can be done today.
 export function nextLiftSession(data, lift, now = new Date()) {
   const entry = liftProgramsOf(data).active[lift];
@@ -81,7 +126,7 @@ export function nextLiftSession(data, lift, now = new Date()) {
   if (!prog) return null;
   const S = sessionsOf(entry), per = S.length;
   const done = liftDone(data, entry.id);
-  const idx = done.length ? done[done.length - 1].idx + 1 : 0;
+  const idx = upcomingLiftIdx(data, entry, 1)[0];
   const sess = S[idx % per];
   const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6)), today = isoDate(now);
   const thisWeek = done.filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to).length;
@@ -154,7 +199,7 @@ export function startLiftProgram(data, key, oneRm, opts = {}, now = new Date()) 
   if (oneRm > 0) setOneRm(data, prog.lift, oneRm);
   st.active[prog.lift] = {
     id: 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    key, lift: prog.lift, startISO: isoDate(now), oneRm: oneRm || getOneRm(data, prog.lift), ...(opts.stance ? { stance: opts.stance } : {})
+    key, lift: prog.lift, startISO: isoDate(now), oneRm: oneRm || getOneRm(data, prog.lift), ...(opts.stance ? { stance: opts.stance } : {}), ...(opts.firstDay > 1 ? { firstDay: opts.firstDay } : {})
   };
   return st.active[prog.lift];
 }
