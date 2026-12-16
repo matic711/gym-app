@@ -151,16 +151,24 @@ function liftHtml(data) {
     if (!entry) {
       const benchExp = lift === 'bench' && experimentOf(data).active;
       const row = p => `<div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line)">
-<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">${escapeHtml(LEVEL_LABEL[p.level] || p.level)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.open ? 'brez konca' : `${p.weeks} t. cikel`}</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">${escapeHtml(p.title || LEVEL_LABEL[p.level] || p.level)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.open ? 'brez konca' : `${p.weeks} t.${p.title ? '' : ' cikel'}`}</span></div>
+${p.title ? small(escapeHtml(p.origin), 'var(--accentText)') : ''}
 ${small(escapeHtml(p.desc))}
 <div>${btn('startLift', 'Začni', false, `data-key="${p.key}"`)}</div>
 </div>`;
-      const byFreq = [1, 2, 3].map(f => progs.filter(p => p.perWeek === f)).filter(g => g.length);
+      const byFreq = list => [...new Set(list.map(p => p.perWeek))].sort((a, b) => a - b)
+        .map(f => `<div style="margin-top: 8px"><div style="font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em">${f}× na teden</div>${list.filter(p => p.perWeek === f).map(row).join('')}</div>`).join('');
+      const nuck = progs.filter(p => !p.source), vault = progs.filter(p => p.source === 'liftvault');
+      const group = (title, list, sub) => list.length ? `<details style="margin-top: 8px">
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 14px; font-weight: 700">${title}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${list.length} ›</span></summary>
+${sub ? small(escapeHtml(sub), 'var(--accentText)') : ''}
+${byFreq(list)}
+</details>` : '';
       return `<details style="border-top: 1px solid var(--line); padding-top: 10px">
 <summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 15px; font-weight: 700">${LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
 ${benchExp ? small('Bench trenutno teče v bench eksperimentu; program po dvigih bi ga prekinil.', 'var(--mood)') : ''}
-${small(escapeHtml(progs[0].origin), 'var(--accentText)')}
-${byFreq.map(g => `<div style="margin-top: 8px"><div style="font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em">${g[0].perWeek}× na teden</div>${g.map(row).join('')}</div>`).join('')}
+${group('Greg Nuckols', nuck, nuck[0] && nuck[0].origin)}
+${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candito, Sheiko, Russian, Gillingham …).')}
 </details>`;
     }
     const prog = liftProgramByKey(entry.key);
@@ -210,6 +218,7 @@ const DEFAULT_DAYS = {
   squat: { 1: [1], 2: [1, 4], 3: [0, 2, 4] },
   deadlift: { 1: [2], 2: [2, 5], 3: [0, 2, 4] }
 };
+const MANY_DAYS = { 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
 
 // Start a lift program: its 1RM, stance (deadlift) and the days in the weekly plan.
 function openLiftStart(prog) {
@@ -217,7 +226,7 @@ function openLiftStart(prog) {
   const known = getOneRm(data, prog.lift), est = known ? null : estimateOneRm(data, prog.lift);
   let stance = 'conv';
   let days = liftDays(data, prog.lift);
-  if (days.length !== prog.perWeek) days = [...((DEFAULT_DAYS[prog.lift] || {})[prog.perWeek] || [2])];
+  if (days.length !== prog.perWeek) days = [...((DEFAULT_DAYS[prog.lift] || {})[prog.perWeek] || MANY_DAYS[prog.perWeek] || [2])];
   const full = programsOf(data).active;
   const benchExp = prog.lift === 'bench' && experimentOf(data).active;
   const running = liftProgramsOf(data).active[prog.lift];
@@ -227,14 +236,14 @@ function openLiftStart(prog) {
   const chip = (attr, v, label, on) => `<button type="button" ${attr}="${v}" aria-pressed="${on}" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text);'}">${label}</button>`;
   function body() {
     return `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: 88vh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
-<div style="padding: 16px 20px 8px; font-size: 19px; font-weight: 700">${escapeHtml(prog.name)}</div>
+<div style="padding: 16px 20px 8px; font-size: 19px; font-weight: 700">${escapeHtml(prog.name)}${prog.title ? `<div style="font-size: 13px; font-weight: 500; color: var(--text2); margin-top: 2px">${escapeHtml(prog.origin)}</div>` : ''}</div>
 <div style="overflow-y: auto; padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: flex; flex-direction: column; gap: 12px">
 <label style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
 <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">1RM ${LIFTS[prog.lift].label}</span><span style="font-size: 12px; color: var(--text2)">${known ? 'zadnji 1RM' : est ? 'ocena iz treningov' : 'vpiši'}</span></span>
 <span style="display: flex; align-items: center; gap: 6px"><input type="text" inputmode="decimal" data-one-rm value="${known || est ? fmtKg(known || est) : ''}" placeholder="kg" style="width: 84px; height: 40px; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 16px; font-weight: 600; color: var(--text)"><span style="color: var(--text2)">kg</span></span>
 </label>
 ${prog.stance ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Glavna stoja (nasprotna je druga)</span><div style="display: flex; gap: 8px">${chip('data-stance', 'conv', 'Klasična', stance === 'conv')}${chip('data-stance', 'sumo', 'Sumo', stance === 'sumo')}</div></div>` : ''}
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Dnevi v tednu (${prog.perWeek}× na teden; vsaj dan premora vmes)</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Dnevi v tednu (${prog.perWeek}× na teden${prog.perWeek <= 3 ? '; vsaj dan premora vmes' : ''})</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div></div>
 ${full ? '<div style="font-size: 13px; color: var(--mood)">Celoten program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${benchExp ? '<div style="font-size: 13px; color: var(--mood)">Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${runningProg ? `<div style="font-size: 13px; color: var(--mood)">${escapeHtml(runningProg.name)} se bo končal in shranil med končane.</div>` : ''}

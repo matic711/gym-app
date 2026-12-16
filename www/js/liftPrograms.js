@@ -6,6 +6,7 @@ import { isoDate, addDays, startOfWeek } from './util.js';
 import { exerciseHistory } from './stats.js';
 import { LIFTS, getOneRm, setOneRm, muscleOf, fmtKg } from './programs.js';
 import { NUCKOLS } from './liftProgramsData.js';
+import { LIFTVAULT } from './liftProgramsVault.js';
 
 const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
 const r25 = kg => Math.round(kg / 2.5) * 2.5;
@@ -35,7 +36,7 @@ function repsAt(pct) {
   return n;
 }
 
-export const LIFT_PROGRAMS = NUCKOLS;
+export const LIFT_PROGRAMS = [...NUCKOLS, ...LIFTVAULT];
 export function liftProgramByKey(key) { return LIFT_PROGRAMS.find(p => p.key === key) || null; }
 export const PROGRAM_LIFTS = ['bench', 'squat', 'deadlift'];
 
@@ -103,6 +104,11 @@ function engine(data, entry) {
     const s = w ? setsOf(exIn(w, name)).filter(x => Math.abs(x.kg - kg) < 0.01) : [];
     return s.length ? Math.max(...s.map(x => x.reps)) : null;
   };
+  const bestE1rm = (idx, name) => {
+    const w = done.get(idx);
+    const s = w ? setsOf(exIn(w, name)).filter(x => x.kg > 0 && x.reps >= 1 && x.reps <= 12) : [];
+    return s.length ? Math.max(...s.map(x => x.kg / (rpePct(x.reps, 10) / 100))) : null;
+  };
   const idxOf = (c, week, day) => { const i = S.findIndex(s => s.week === week && s.day === day); return i < 0 ? -1 : c * per + i; };
 
   // The max a week runs on: the cycle's start, plus what AMAP sets earned.
@@ -115,9 +121,14 @@ function engine(data, entry) {
       S.forEach((s, i) => {
         if (s.week !== week || !done.has(c * per + i)) return;
         s.ex.forEach((e, ei) => e.rows.forEach((r, ri) => {
+          if (r.e1rm) {
+            // The session's best estimated 1RM replaces the max from next week on.
+            const est = bestE1rm(c * per + i, exName(entry, e.n));
+            if (est) add = r25(est / (e.mf || 1)) - weekMax(c, week);
+            return;
+          }
           if (!r.rule) return;
-          const rows = weights(c, i);
-          const kg = rows[ei][ri];
+          const kg = weights(c, i)[ei][ri];
           const reps = loggedAmap(c * per + i, exName(entry, e.n), kg);
           if (reps != null) add += tier(r.rule, reps);
         }));
@@ -142,12 +153,15 @@ function engine(data, entry) {
       if (!tr || !done.has(c * per + i)) continue;
       const row = tr.rows.find(r => r.w && (r.w.test || r.w.rmtest));
       const sets = setsOf(exIn(done.get(c * per + i), exName(entry, 'main')));
+      // Far below the max means only warm-ups were logged (failed attempts have no reps): no result.
+      const floor = weekMax(c, s.week) * 0.9;
       if (row.w.rmtest) {
         const ok = sets.filter(x => x.reps >= row.w.rmtest);
-        if (ok.length) return r25(Math.max(...ok.map(x => x.kg)) / (rpePct(row.w.rmtest, 10) / 100));
+        const est = ok.length ? r25(Math.max(...ok.map(x => x.kg)) / (rpePct(row.w.rmtest, 10) / 100)) : 0;
+        if (est >= floor) return est;
       } else {
         const best = Math.max(0, ...sets.map(x => x.kg));
-        if (best > 0) return best;
+        if (best > 0 && best >= floor) return best;
       }
     }
     return null;
@@ -165,7 +179,8 @@ function engine(data, entry) {
         return e.rows.map(r => {
           const w = r.w;
           let kg = null;
-          if (typeof w === 'number') kg = f25(max * w / 100);
+          if (typeof w === 'number') kg = f25(max * (e.mf || 1) * w / 100);
+          else if (w.pct != null) kg = f25((max + (w.maxAdd || 0)) * (e.mf || 1) * w.pct / 100 + (w.add || 0));
           else if (w === 'same') kg = prev;
           else if (w === 'feel') kg = lastTop(data, name);
           else if (w === 'bw') kg = 0;
@@ -177,18 +192,18 @@ function engine(data, entry) {
             const last = j >= 0 ? loggedTop(c * per + j, name) : null;
             kg = last != null ? last + 2.5 : lastTop(data, name);
           } else if (w.rm) {
-            if (w.f) kg = f25(max * w.f * rpePct(w.rm, 10) / 100);
+            if (w.f) kg = f25(max * (e.mf || 1) * w.f * rpePct(w.rm, 10) / 100);
             else {
               // xRM by feel: last week's weight on this day; light high-rep work (20RM+) has no other guess.
               const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
               kg = (j >= 0 ? loggedTop(c * per + j, name) : null) ?? (w.rm < 20 ? lastTop(data, name) : null);
             }
           } else if (w.rpe) {
-            kg = f25(max * (w.f || 1) * rpePct(typeof r.r === 'number' ? r.r : 6, w.rpe) / 100);
+            kg = f25(max * (e.mf || 1) * (w.f || 1) * rpePct(typeof r.r === 'number' ? r.r : 6, w.rpe) / 100);
           } else if (w.top) {
             // Heavy set by feel: a bit more than the same session last cycle, else from the RPE chart.
             const last = c > 0 ? loggedTop((c - 1) * per + i, name) : null;
-            kg = last ? last + 2.5 : f25(max * (w.f || 1) * rpePct(r.r, w.top) / 100);
+            kg = last ? last + 2.5 : f25(max * (e.mf || 1) * (w.f || 1) * rpePct(r.r, w.top) / 100);
           } else if (w.plus) {
             const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
             const last = j >= 0 ? loggedTop(c * per + j, name) : null;
@@ -298,12 +313,14 @@ export function liftPrescription(data, entry, idx) {
         rows.push({ kg, reps, working: true, label, confirm });
       }
       if (r.rule) notes.push(`AMAP: ${tierText(r.rule)} na max za naslednji teden.`);
+      if (r.e1rm) notes.push('Ocena 1RM iz tega seta postane max za naprej.');
       if (r.w && r.w.lp) notes.push(`Naslednji teden: ${tierText(r.w.lp)} (glede na AMAP).`);
     });
     if (e.note) notes.unshift(e.note);
+    if (ei === 0 && sess.note) notes.unshift(sess.note);
     const work = rows.filter(r => r.working);
     const pctRows = e.rows.filter(r => typeof r.w === 'number');
-    if (pctRows.length && (e.n === 'main' || e.basedOnMax)) notes.push(`Od maksa ${fmtKg(max)} kg.`);
+    if (pctRows.length && (e.n === 'main' || e.basedOnMax)) notes.push(e.mf && e.mf !== 1 ? `Od ${fmtKg(f25(max * e.mf))} kg (${Math.round(e.mf * 100)} % maksa ${fmtKg(max)} kg).` : `Od maksa ${fmtKg(max)} kg.`);
     const first = work[0];
     const needsWarm = (e.n === 'main' || e.n === 'opposite' || e.warm) && first && first.kg > 0 && !(typeof e.rows[0].w === 'number' && e.rows[0].w <= 55);
     const all = [...(needsWarm ? warmups(first.kg) : []), ...rows];
