@@ -6,6 +6,8 @@ import { plateauFor } from '../plateau.js';
 import { isBench, experimentRec, experimentOf, tagWorkout } from '../experiment.js';
 import { programRec, tagFullWorkout } from '../programs.js';
 import { liftRec, tagLiftWorkout } from '../liftPrograms.js';
+import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.js';
+import { LIFTS } from '../programs.js';
 
 const REC_COLORS = { up: 'var(--good)', reps: 'var(--accentText)', hold: 'var(--mood)', deload: 'var(--danger)', calib: 'var(--accentText)', program: 'var(--accentText)' };
 const REC_ICONS = { up: '↑', reps: '+1', hold: '=', deload: '↓', calib: '≈', program: '' };
@@ -78,22 +80,27 @@ function findPrevSet(data, exerciseName, setIndex) {
 function ensureActiveWorkout(ctx) {
   const data = store.data;
   if (data.activeWorkout) return;
-
-  let exercises = [];
+  // A template, or blank — and on a program day the planned program sessions go first.
   const tplId = ctx.params.template;
-  let name = 'Nov trening';
-  if (tplId) {
-    const tpl = data.templates.find(t => t.id === tplId);
-    if (tpl) {
-      name = tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name;
-      exercises = tpl.exercises.map(ex => ({
-        name: ex.name, muscle: ex.muscle,
-        sets: [0, 1, 2].map(() => ({ kg: '', reps: '', done: false }))
-      }));
-    }
-  }
-  data.activeWorkout = { id: uid(), name, startedAt: Date.now(), exercises };
+  const tpl = tplId ? data.templates.find(t => t.id === tplId) || null : null;
+  data.activeWorkout = buildTodayWorkout(data, new Date(), uid, { template: tpl, fallbackName: 'Nov trening' });
   store.save();
+}
+
+// "Danes je v planu …" for a workout in progress that does not hold today's program yet.
+function missingHtml(data, w) {
+  if (w.planDismissed) return '';
+  const miss = missingToday(data, w);
+  if (!miss.length) return '';
+  const label = p => (p.kind === 'full' ? `${p.n.prog.name} · ${p.n.sess.name}` : p.kind === 'bench' ? `Bench · ${p.n.prog.name}` : `${LIFTS[p.lift].label} · ${p.n.prog.short} · ${p.n.where}`);
+  return `<section style="background: var(--accentSoft); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes je v planu</div>
+${miss.map(p => `<div style="font-size: 15px; font-weight: 600">${escapeHtml(label(p))}</div>`).join('')}
+<div style="display: flex; gap: 10px">
+<button type="button" data-action="addToday" style="height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Dodaj na vrh</button>
+<button type="button" data-action="dismissToday" style="height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ne danes</button>
+</div>
+</section>`;
 }
 
 function restSecToLabel(sec) {
@@ -259,6 +266,8 @@ Trening
 </div>
 </div>
 
+${missingHtml(store.data, w)}
+
 ${exercisesHtml}
 
 <button type="button" data-action="addExercise" style="height: 52px; border: 0; border-radius: 16px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px">
@@ -309,6 +318,13 @@ export function mount(root, ctx) {
   }
 
   function wire() {
+    root.querySelector('[data-action="addToday"]')?.addEventListener('click', () => {
+      mutate(w => { applyTodayProgram(store.data, w, new Date(), uid); });
+      if (fitRows(store.data)) store.persist(store.data);
+      render();
+      window.scrollTo(0, 0);
+    });
+    root.querySelector('[data-action="dismissToday"]')?.addEventListener('click', () => mutate(w => { w.planDismissed = true; }));
     root.querySelector('#ime-treninga').addEventListener('change', (e) => {
       mutate(w => { w.name = e.target.value; });
     });

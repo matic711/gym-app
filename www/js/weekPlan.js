@@ -71,23 +71,76 @@ export function todayPlan(data, now = new Date()) {
   return { dayIndex: i, dayName: DAY_NAMES[i], tpl, parts, rest: !tpl && !parts.length };
 }
 
-// Today's workout: lift program exercises, bench (its program fills it in), then the template.
-export function buildTodayWorkout(data, now, uid) {
-  const tp = todayPlan(data, now);
-  const liftSessions = tp.parts.filter(p => p.kind === 'lift' && !p.blocked).map(p => ({ lift: p.lift, id: p.n.entry.id, idx: p.n.idx }));
-  const exercises = liftWorkoutExercises(data, liftSessions);
-  const full = tp.parts.find(p => p.kind === 'full' && !p.blocked);
-  const fw = full ? workoutForSession(data, full.n, uid) : null;
-  if (fw) exercises.unshift(...fw.exercises);
-  if (tp.parts.some(p => p.kind === 'bench' && !p.blocked) && !exercises.some(e => same(e.name, 'Bench Press'))) {
-    exercises.unshift({ name: 'Bench Press', muscle: 'Chest', sets: [{ kg: '', reps: '', done: false }] });
-  }
-  for (const ex of tp.tpl ? tp.tpl.exercises : []) {
-    if (!exercises.some(e => same(e.name, ex.name))) exercises.push({ name: ex.name, muscle: ex.muscle, sets: [0, 1, 2].map(() => ({ kg: '', reps: '', done: false })) });
-  }
-  const names = [fw ? fw.name : null, tp.tpl ? tp.tpl.name : null, ...tp.parts.filter(p => !p.blocked && p.kind !== 'full').map(p => (p.kind === 'bench' ? 'bench' : LIFTS[p.lift].label.toLowerCase()))].filter(Boolean);
-  return { id: uid(), name: names.join(' + ') || 'Trening', startedAt: Date.now(), exercises, liftSessions, ...(fw ? { programSession: fw.programSession } : {}) };
+const tplName = tpl => (tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name);
+const untouched = ex => !ex.note && (ex.sets || []).every(st => !st.done && String(st.kg ?? '').trim() === '' && String(st.reps ?? '').trim() === '');
+const partLabel = p => (p.kind === 'full' ? p.n.prog.name : p.kind === 'bench' ? 'bench' : LIFTS[p.lift].label.toLowerCase());
+
+// Today's planned program sessions that workout w does not hold yet (not done today).
+export function missingToday(data, w, now = new Date()) {
+  if (!w) return [];
+  return todayPlan(data, now).parts.filter(p => {
+    if (p.blocked) return false;
+    if (p.kind === 'lift') return !(w.liftSessions || []).some(s => s.lift === p.lift);
+    if (p.kind === 'full') return !w.programSession;
+    return !(w.exercises || []).some(e => same(e.name, 'Bench Press'));
+  });
 }
+
+// Puts today's planned program sessions first in workout w and tags them, so
+// that any workout started on a program day begins with the program. Exercises
+// already in w move up (replaced by the program's rows while still untouched).
+// Returns the parts it added.
+export function applyTodayProgram(data, w, now = new Date(), uid = () => String(Date.now())) {
+  const tp = todayPlan(data, now);
+  const parts = tp.parts.filter(p => !p.blocked);
+  const added = [];
+  const top = [];
+  const liftSessions = [...(w.liftSessions || [])];
+  for (const p of parts) {
+    if (p.kind === 'lift') {
+      if (liftSessions.some(s => s.lift === p.lift)) continue;
+      const ls = { lift: p.lift, id: p.n.entry.id, idx: p.n.idx };
+      liftSessions.push(ls);
+      top.push(...liftWorkoutExercises(data, [ls]));
+    } else if (p.kind === 'full') {
+      if (w.programSession) continue;
+      const fw = workoutForSession(data, p.n, uid);
+      w.programSession = fw.programSession;
+      top.push(...fw.exercises);
+    } else {
+      top.push({ name: 'Bench Press', muscle: 'Chest', sets: [{ kg: '', reps: '', done: false }] });
+    }
+    added.push(p);
+  }
+  const first = [];
+  for (const ex of top) {
+    if (first.some(t => same(t.name, ex.name))) continue;
+    const i = w.exercises.findIndex(e => same(e.name, ex.name));
+    if (i >= 0) { const old = w.exercises.splice(i, 1)[0]; first.push(untouched(old) ? ex : old); } else first.push(ex);
+  }
+  w.exercises = [...first, ...w.exercises];
+  w.liftSessions = liftSessions;
+  return added;
+}
+
+// A new workout for today: the program sessions planned today first, then the
+// template (the day's template unless opts.template is given; null = none).
+export function buildTodayWorkout(data, now, uid, opts = {}) {
+  const tp = todayPlan(data, now);
+  const tpl = 'template' in opts ? opts.template : tp.tpl;
+  const w = {
+    id: uid(), name: '', startedAt: Date.now(),
+    exercises: tpl ? tpl.exercises.map(ex => ({ name: ex.name, muscle: ex.muscle, sets: [0, 1, 2].map(() => ({ kg: '', reps: '', done: false })) })) : [],
+    liftSessions: []
+  };
+  const added = applyTodayProgram(data, w, now, uid);
+  const full = added.find(p => p.kind === 'full');
+  const names = [full ? `${full.n.prog.name} · ${full.n.sess.name}` : null, tpl ? tplName(tpl) : null, ...added.filter(p => p.kind !== 'full').map(partLabel)].filter(Boolean);
+  w.name = names.join(' + ') || opts.fallbackName || 'Trening';
+  return w;
+}
+
+export { partLabel };
 
 // ---- schedule ahead ---------------------------------------------------------------
 
