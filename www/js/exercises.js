@@ -27,7 +27,8 @@ export const EXERCISE_LIBRARY = [
     exercises: [
       'Overhead Press', 'Dumbbell Shoulder Press', 'Arnold Press',
       'Lateral Raise', 'Front Raise', 'Rear Delt Fly',
-      'Upright Row', 'Machine Shoulder Press', 'Shrugs'
+      'Upright Row', 'Machine Shoulder Press', 'Shrugs',
+      'Seated Overhead Press', 'Push Press', 'Overhead Pin Press', 'Pike Push-ups'
     ]
   },
   {

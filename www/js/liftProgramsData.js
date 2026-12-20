@@ -130,6 +130,20 @@ const bench3IntHigh = (adv = false) => [
   D(4, 3, [X('main', [R(85, 1, 'AMAP', { rule: AMAP_W4 })]), ...day3Acc(2)])
 ];
 
+// ---- overhead press ------------------------------------------------------------------
+// Nuckols wrote no OHP programs. These are his bench programs with the same loads
+// and rules; exercises that only make sense for bench are swapped for overhead ones.
+const OHP_SWAP = {
+  [N.cgbp]: e => ({ n: 'Seated Overhead Press', note: e.basedOnMax ? 'Sedeč potisk nad glavo z drogom, % od maksa za OHP.' : 'Sedeč potisk nad glavo z drogom (hrbet ob naslonjalu).' }),
+  [N.pin]: e => ({ n: 'Overhead Pin Press', note: `Potisk nad glavo s klinov (drog v višini čela).${e.note ? ' ' + NOTE.emom : ''}` }),
+  [N.dips]: e => ({ n: 'Push Press', rows: e.rows.map(r => (r.w && r.w.rm ? { ...r, w: { ...r.w, f: 1.15 } } : r)), note: `Potisk z odrivom nog, zaklep nad glavo.${e.note === 'Teža 6RM, 3 × 3.' ? ' ' + e.note : ''}` }),
+  [N.pushups]: () => ({ n: 'Pike Push-ups', note: 'Sklece v piku (boki visoko, glava proti tlom), do odpovedi.' }),
+  [N.dbpress]: () => ({ n: 'Dumbbell Shoulder Press' }),
+  [N.fly]: () => ({ n: 'Lateral Raise', note: 'Odmiki v stran z ročkama ali na kablu.' })
+};
+const OHP_O = { origin: 'Greg Nuckols · bench programi iz »28 programov«, prilagojeni za OHP' };
+const ohp = build => () => build().map(d => ({ ...d, ex: d.ex.map(e => (OHP_SWAP[e.n] ? { ...e, ...OHP_SWAP[e.n](e) } : e)) }));
+
 // ---- squat ---------------------------------------------------------------------------
 const sq1Beg = () => [
   D(1, 1, [X('main', [R(75, 1, 'AMAP', { rule: [[11, 2.5], [13, 5]], target: 10 }), R('same', 3, 'AMAP-2', { target: 10 })])]),
@@ -242,13 +256,13 @@ const dl3IntB = (adv = false) => {
 
 // ---- the list ------------------------------------------------------------------------
 const LVL = { beg: 'začetnik', int: 'srednji', adv: 'napreden', 'int-med': 'srednji (manj volumna)', 'int-high': 'srednji (več volumna)', hard: 'zahtevnejši' };
-const LIFT_LABEL = { bench: 'bench', squat: 'počep', deadlift: 'mrtvi dvig' };
+const LIFT_LABEL = { bench: 'bench', squat: 'počep', deadlift: 'mrtvi dvig', ohp: 'OHP' };
 const P = (lift, freq, lvl, build, desc, extra = {}) => ({
   key: `nuckols-${lift === 'deadlift' ? 'dl' : lift}-${freq}x-${lvl}`, lift, freq, level: lvl, perWeek: extra.perWeek || freq,
   weeks: extra.weeks || 4, build, desc, stance: !!extra.stance, open: !!extra.open,
   short: `Nuckols ${freq}×`,
   name: `Nuckols · ${LIFT_LABEL[lift]} ${freq}× · ${LVL[lvl]}`,
-  origin: 'Greg Nuckols · Strengtheory »28 programov«'
+  origin: extra.origin || 'Greg Nuckols · Strengtheory »28 programov«'
 });
 
 export const NUCKOLS = [
@@ -262,6 +276,17 @@ export const NUCKOLS = [
   P('bench', 3, 'int-med', bench3IntMed, 'Dan 1 volumen, dan 2 piramida, dan 3 AMAP pri 80 %, ki tedensko dviguje max.'),
   P('bench', 3, 'int-high', () => bench3IntHigh(false), 'Kot »manj volumna«, plus ozek bench z AMAP in več pomožnih; dan 3 4. tedna AMAP pri 85 % za nov max.'),
   P('bench', 3, 'adv', () => bench3IntHigh(true), 'Kot »več volumna«, plus padajoča piramida na dan 2 (do 50 % × 10–12).'),
+
+  P('ohp', 1, 'beg', ohp(bench1Beg), 'Enkrat na teden: AMAP + serije pri 80/85/90 %, nato lažje serije; 4. teden nov 1RM.', OHP_O),
+  P('ohp', 1, 'int', ohp(bench1Int), 'Enkrat na teden: 3 × 5/3/1 pri 80/85/90 % in lažje serije, plus triceps, odmiki v stran in hrbet; 4. teden nov 1RM.', OHP_O),
+  P('ohp', 1, 'adv', ohp(bench1Adv), 'Kot srednji, plus potisk s klinov (xRM in EMOM serije); 4. teden nov 1RM in 3RM potisk s klinov.', OHP_O),
+  P('ohp', 2, 'beg', ohp(bench2Beg), 'Dan 1 OHP z AMAP serijo, ki dviguje max; dan 2 sedeč potisk z drogom (12/10/8RM). 4. teden nov 1RM.', OHP_O),
+  P('ohp', 2, 'int', ohp(bench2Int), 'Dan 1 OHP pri 80–90 % + pomožne; dan 2 sedeč potisk xRM in krog z omejitvijo pretoka krvi (BFR). 4. teden nov 1RM.', OHP_O),
+  P('ohp', 2, 'adv', ohp(bench2Adv), 'Kot srednji, plus push press (xRM) in sklece v piku. 4. teden nov 1RM.', OHP_O),
+  P('ohp', 3, 'beg', ohp(bench3Beg), 'Trikrat na teden 2 serije + AMAP (8/6/4 ponovitve); teža vsakega dne raste glede na AMAP. Teče, dokler napreduješ.', { ...OHP_O, weeks: 1, open: true }),
+  P('ohp', 3, 'int-med', ohp(bench3IntMed), 'Dan 1 volumen, dan 2 piramida, dan 3 AMAP pri 80 %, ki tedensko dviguje max.', OHP_O),
+  P('ohp', 3, 'int-high', ohp(() => bench3IntHigh(false)), 'Kot »manj volumna«, plus sedeč potisk z AMAP in več pomožnih; dan 3 4. tedna AMAP pri 85 % za nov max.', OHP_O),
+  P('ohp', 3, 'adv', ohp(() => bench3IntHigh(true)), 'Kot »več volumna«, plus padajoča piramida na dan 2 (do 50 % × 10–12).', OHP_O),
 
   P('squat', 1, 'beg', sq1Beg, 'Enkrat na teden: AMAP pri 75/80/85 %, nato 3 serije z 2 ponovitvama manj; AMAP dviguje max. 4. teden nov 1RM + 3 × 10.'),
   P('squat', 1, 'int', sq1Int, 'Kot začetnik s 5 serijami »AMAP − 2« in pomožnimi za noge (sprednje stegno, zadnjica).'),

@@ -73,7 +73,7 @@ export function todayPlan(data, now = new Date()) {
 
 const tplName = tpl => (tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name);
 const untouched = ex => !ex.note && (ex.sets || []).every(st => !st.done && String(st.kg ?? '').trim() === '' && String(st.reps ?? '').trim() === '');
-const partLabel = p => (p.kind === 'full' ? p.n.prog.name : p.kind === 'bench' ? 'bench' : LIFTS[p.lift].label.toLowerCase());
+const partLabel = p => (p.kind === 'full' ? p.n.prog.name : p.kind === 'bench' ? 'bench' : p.lift === 'ohp' ? 'OHP' : LIFTS[p.lift].label.toLowerCase());
 
 // Today's planned program sessions that workout w does not hold yet (not done today).
 export function missingToday(data, w, now = new Date()) {

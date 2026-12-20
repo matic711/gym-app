@@ -170,7 +170,7 @@ ${sub ? small(escapeHtml(sub), 'var(--accentText)') : ''}
 ${byFreq(list)}
 </details>` : '';
       return `<details style="border-top: 1px solid var(--line); padding-top: 10px">
-<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 15px; font-weight: 700">${LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 15px; font-weight: 700">${lift === 'ohp' ? 'OHP · rame' : LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
 ${benchExp ? small('Bench trenutno teče v bench eksperimentu; program po dvigih bi ga prekinil.', 'var(--mood)') : ''}
 ${group('Greg Nuckols', nuck, nuck[0] && nuck[0].origin)}
 ${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candito, Sheiko, Russian, Gillingham …).')}
@@ -222,7 +222,8 @@ function resultsLines(prog, res) {
 const DEFAULT_DAYS = {
   bench: { 1: [4], 2: [1, 4], 3: [0, 2, 4] },
   squat: { 1: [1], 2: [1, 4], 3: [0, 2, 4] },
-  deadlift: { 1: [2], 2: [2, 5], 3: [0, 2, 4] }
+  deadlift: { 1: [2], 2: [2, 5], 3: [0, 2, 4] },
+  ohp: { 1: [6], 2: [4, 6], 3: [0, 2, 4] }
 };
 const MANY_DAYS = { 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
 const FULL_DAYS = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };

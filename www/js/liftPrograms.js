@@ -12,7 +12,7 @@ export { rpePct };
 
 export const LIFT_PROGRAMS = [...NUCKOLS, ...LIFTVAULT];
 export function liftProgramByKey(key) { return LIFT_PROGRAMS.find(p => p.key === key) || null; }
-export const PROGRAM_LIFTS = ['bench', 'squat', 'deadlift'];
+export const PROGRAM_LIFTS = ['bench', 'squat', 'deadlift', 'ohp'];
 
 // ---- state -----------------------------------------------------------------------
 
