@@ -460,11 +460,10 @@ export function mount(root, ctx) {
         })).filter(ex => ex.sets.length)
       };
       store.data.workouts.push(saved);
+      // A full program and lift programs for other lifts can share a workout.
       if (w.programSession) tagFullWorkout(store.data, saved, w.programSession);
-      else {
-        tagWorkout(store.data, saved);
-        if (w.liftSessions) tagLiftWorkout(store.data, saved, w.liftSessions);
-      }
+      else tagWorkout(store.data, saved);
+      if (w.liftSessions && w.liftSessions.length) tagLiftWorkout(store.data, saved, w.liftSessions);
       store.data.activeWorkout = null;
       lockRanges(store.data);
       store.save();

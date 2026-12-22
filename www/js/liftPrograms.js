@@ -204,12 +204,36 @@ export function startLiftProgram(data, key, oneRm, opts = {}, now = new Date()) 
   return st.active[prog.lift];
 }
 
+// A stopped program keeps its days in the weekly plan, so it can be resumed as it was.
 export function stopLiftProgram(data, lift, now = new Date()) {
   const st = liftProgramsOf(data);
   const entry = st.active[lift];
   if (!entry) return;
-  if (liftDone(data, entry.id).length) st.history.push({ ...entry, endISO: isoDate(now) });
+  const days = ((data.weekPlan && data.weekPlan.days) || []).map((d, i) => ((d.lifts || []).includes(lift) ? i : -1)).filter(i => i >= 0);
+  if (liftDone(data, entry.id).length) st.history.push({ ...entry, endISO: isoDate(now), days });
   delete st.active[lift];
+}
+
+// Where a program (running or stopped) goes on: "cikel 1, teden 2, dan 1".
+export function liftNextWhere(data, entry) {
+  const S = sessionsOf(entry), prog = liftProgramByKey(entry.key);
+  const idx = upcomingLiftIdx(data, entry, 1)[0];
+  if (!S.length || idx == null) return '';
+  const sess = S[idx % S.length];
+  return whereText(prog, Math.floor(idx / S.length) + 1, sess.week, sess.day);
+}
+
+// Resumes a stopped program where it stopped: same id, so its done sessions count
+// again. A program running on the same lift is stopped. Returns { entry, days }.
+export function resumeLiftProgram(data, id, now = new Date()) {
+  const st = liftProgramsOf(data);
+  const h = st.history.find(x => x.id === id);
+  if (!h || !liftProgramByKey(h.key)) return null;
+  if (st.active[h.lift]) stopLiftProgram(data, h.lift, now);
+  st.history = st.history.filter(x => x.id !== id);
+  const { endISO, days, ...entry } = h;
+  st.active[h.lift] = entry;
+  return { entry, days: days || [] };
 }
 
 // Called when a workout is finished: tags the exercises of each lift session it

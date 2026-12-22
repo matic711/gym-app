@@ -23,7 +23,8 @@ export function planConfigured(data) {
 
 // Lifts that can be put on days: running lift programs and the bench experiment
 // (bench has one slot: a bench lift program and the experiment never run together),
-// or the running full program (slot 'full'; it never runs beside lift programs).
+// and the running full program (slot 'full'; beside it run only lift programs
+// for lifts it does not train).
 export function plannableLifts(data) {
   const out = [];
   const fp = programsOf(data).active && fullProgramByKey(programsOf(data).active.key);

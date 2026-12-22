@@ -653,9 +653,34 @@ export function startFullProgram(data, key, oneRm, now = new Date()) {
 export function stopFullProgram(data, now = new Date()) {
   const st = programsOf(data);
   if (!st.active) return;
-  st.history.push({ ...st.active, endISO: isoDate(now), stopped: true });
+  const days = ((data.weekPlan && data.weekPlan.days) || []).map((d, i) => ((d.lifts || []).includes('full') ? i : -1)).filter(i => i >= 0);
+  st.history.push({ ...st.active, endISO: isoDate(now), stopped: true, days });
   st.active = null;
   freeFullDays(data);
+}
+
+// Resumes a stopped program where it stopped (same id, so its done sessions count
+// again); a running program is stopped first. Returns { entry, days } or null.
+export function resumeFullProgram(data, id, now = new Date()) {
+  const st = programsOf(data);
+  const h = st.history.find(x => x.id === id && x.stopped);
+  if (!h || !fullProgramByKey(h.key)) return null;
+  if (st.active) stopFullProgram(data, now);
+  st.history = st.history.filter(x => x.id !== id);
+  const { endISO, stopped, days, ...entry } = h;
+  st.active = entry;
+  return { entry, days: days || [] };
+}
+
+// Main lifts a full program trains (test weeks aside): a lift program for any
+// other lift can run next to it.
+const liftsCache = new Map();
+export function fullProgramLifts(key) {
+  if (!liftsCache.has(key)) {
+    const S = sessionsOf({ key }).filter(s => !s.test);
+    liftsCache.set(key, CORE.filter(l => S.some(s => s.ex.some(e => e.lift === l || same(e.name || e.n, LIFTS[l].name)))));
+  }
+  return liftsCache.get(key);
 }
 
 // The program's days in the weekly plan are free again.
