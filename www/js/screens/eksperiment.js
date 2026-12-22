@@ -1,3 +1,4 @@
+import { toolsHtml, wireTools } from '../components/programTools.js';
 import { store, uid } from '../state.js';
 import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
 import { lineChartHtml } from '../components/lineChart.js';
@@ -72,6 +73,7 @@ ${n.blocked ? small(n.blocked, 'var(--mood)') : n.warn ? small(n.warn, 'var(--mo
 ${n.blocked ? '' : btn('startSession', 'Začni bench trening', true)}
 <button type="button" data-action="toggleAll" style="border: 0; background: transparent; padding: 0; color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${showAll ? 'Skrij program' : 'Pokaži ves program'}</button>
 ${showAll ? `<div>${list}</div>` : ''}
+${toolsHtml(data, 'bench')}
 <button type="button" data-action="stop" style="border: 0; background: transparent; padding: 0; color: var(--danger); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">Prekini program</button>`);
 }
 
@@ -305,6 +307,7 @@ export function mount(root, ctx) {
       const h = experimentOf(store.data).history.find(x => x.id === b.dataset.rate);
       if (h) { h.rating = Number(b.dataset.v); store.save(); }
     }));
+    wireTools(root);
     root.querySelector('[data-action="stop"]')?.addEventListener('click', () => {
       if (!confirm('Prekinem program? Opravljeni treningi ostanejo, program se shrani kot prekinjen.')) return;
       stopProgram(store.data);

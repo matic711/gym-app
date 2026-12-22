@@ -22,7 +22,7 @@ function sheet(title, bodyHtml) {
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
   overlay.innerHTML = `
-<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: 88vh; border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden">
+<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: calc(88vh / var(--text-scale)); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden">
 <div style="padding: 16px 20px 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0">
 <h2 style="margin: 0; font-size: 19px; font-weight: 700; min-width: 0">${title}</h2>
 <button type="button" data-sheet-close aria-label="Zapri" style="width: 40px; height: 40px; border: 0; border-radius: 20px; background: var(--fill); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">

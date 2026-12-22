@@ -12,6 +12,7 @@ import { sleepMinutes } from './analysis.js';
 import { photoList } from './photos.js';
 import { parseLines } from './liftDsl.js';
 import { makeEngine, prescribe } from './programEngine.js';
+import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep, emptyRow } from './programTweaks.js';
 import { FULL_VAULT } from './fullProgramsVault.js';
 
 export const LIFTS = {
@@ -336,7 +337,7 @@ export function estimateOneRm(data, lift, now = new Date()) {
   let best = 0;
   for (const h of exerciseHistory(data, LIFTS[lift].name)) {
     if (h.dateISO < from) continue;
-    for (const s of h.sets) {
+    for (const s of h.work) {
       const kg = Number(s.kg) || 0, reps = Number(s.reps) || 0;
       if (kg > 0 && reps >= 1 && reps <= 10) best = Math.max(best, reps === 1 ? kg : kg * (1 + reps / 30));
     }
@@ -352,7 +353,7 @@ export function programWorkouts(data, id) {
 }
 
 function exOf(workout, name) { return (workout.exercises || []).find(e => same(e.name, name)); }
-function setsOf(ex) { return ex ? ex.sets.map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0) : []; }
+function setsOf(ex) { return ex ? ex.sets.filter(s => !s.warm).map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0) : []; }
 const atLeast = (ex, kg) => setsOf(ex).filter(s => s.kg >= kg - 0.01);
 const inc = (lift, upper = 2.5, lower = 5) => (LIFTS[lift] && !LIFTS[lift].upper ? lower : upper);
 
@@ -388,7 +389,7 @@ const groupTitle = rows => {
 function tmAt(data, active, prog, lift, idx, memo = new Map()) {
   const key = lift + ':' + idx;
   if (memo.has(key)) return memo.get(key);
-  let tm = (active.oneRm[lift] || 0) * prog.tm;
+  let tm = ((active.oneRm[lift] || 0) + shift(active, lift, idx)) * prog.tm;
   if (prog.dynamic === 'nsuns') {
     const all = sessionsOf(active);
     for (const d of programWorkouts(data, active.id)) {
@@ -397,7 +398,7 @@ function tmAt(data, active, prog, lift, idx, memo = new Map()) {
       const e = sess && sess.ex.find(x => x.kind === 'pct' && x.lift === lift && x.rows.some(r => r.prog));
       if (!e) continue;
       const r = e.rows.find(x => x.prog);
-      const kg = r25(tmAt(data, active, prog, lift, d.idx, memo) * r.p / 100);
+      const kg = roundStep(tmAt(data, active, prog, lift, d.idx, memo) * r.p / 100, stepAt(active, d.idx));
       const reps = Math.max(0, ...atLeast(exOf(d.workout, e.name), kg).filter(s => s.kg <= kg + 0.01).map(s => s.reps));
       tm += reps >= 6 ? inc(lift, 5, 7.5) : reps >= 4 ? inc(lift, 2.5, 5) : reps >= 2 ? 2.5 : 0;
     }
@@ -420,29 +421,32 @@ const RULES = {
   // GZCLP T1: 5 × 3+ → 6 × 2+ → 10 × 1+ at the same weight on a miss, then 85 %.
   gz1(data, active, idx, e) {
     const SCH = [[5, 3], [6, 2], [10, 1]];
-    let kg = f25(fiveRm(active.oneRm[e.lift] || 0) * 0.85), st = 0, why = 'Začetek: ~85 % tvojega 5RM.';
-    for (const d of prevWith(data, active, idx, x => x.rule === 'gz1' && x.lift === e.lift)) {
+    let st = 0, why = 'Začetek: ~85 % tvojega 5RM.';
+    const { kg } = replay(active, e.lift, prevWith(data, active, idx, x => x.rule === 'gz1' && x.lift === e.lift), idx, { kg: fiveRm(active.oneRm[e.lift] || 0) * 0.85 }, (d, { kg }, round) => {
       const [n, r] = SCH[st];
       const sets = atLeast(exOf(d.workout, e.name), kg);
       const total = sets.reduce((a, x) => a + x.reps, 0);
       if (total >= n * r) { why = `Zadnjič ${n} × ${r}+ uspešno — +${fmtKg(inc(e.lift))} kg.`; kg += inc(e.lift); }
       else if (st < 2) { why = `Zadnjič ${n} × ${r} ni šlo — ista teža, ${SCH[st + 1][0]} × ${SCH[st + 1][1]}+.`; st++; }
-      else { kg = f25(kg * 0.85); st = 0; why = `10 × 1 ni šlo — nov začetek pri ${fmtKg(kg)} kg.`; }
-    }
+      else { kg = round(kg * 0.85); st = 0; why = `10 × 1 ni šlo — nov začetek pri ${fmtKg(kg)} kg.`; }
+      return { kg };
+    });
     const [n, r] = SCH[st];
     return { rows: [...warmups(kg), ...amrapRows(kg, n, r)], desc: `T1 · ${why}` };
   },
   // GZCLP T2: 3 × 10 → 3 × 8 → 3 × 6, then 3 × 10 slightly heavier than the last start.
   gz2(data, active, idx, e) {
     const SCH = [[3, 10], [3, 8], [3, 6]];
-    let kg = f25((active.oneRm[e.lift] || 0) * 0.6), start = kg, st = 0, why = 'Začetek: ~60 % 1RM.';
-    for (const d of prevWith(data, active, idx, x => x.rule === 'gz2' && x.lift === e.lift)) {
+    let st = 0, why = 'Začetek: ~60 % 1RM.';
+    const raw = (active.oneRm[e.lift] || 0) * 0.6;
+    const { kg } = replay(active, e.lift, prevWith(data, active, idx, x => x.rule === 'gz2' && x.lift === e.lift), idx, { kg: raw, start: raw }, (d, { kg, start }) => {
       const [n, r] = SCH[st];
       const total = atLeast(exOf(d.workout, e.name), kg).reduce((a, x) => a + x.reps, 0);
       if (total >= n * r) { why = `Zadnjič ${n} × ${r} uspešno — +${fmtKg(inc(e.lift))} kg.`; kg += inc(e.lift); }
       else if (st < 2) { why = `Zadnjič ${n} × ${r} ni šlo — ista teža, ${SCH[st + 1][0]} × ${SCH[st + 1][1]}.`; st++; }
       else { start += inc(e.lift); kg = start; st = 0; why = `3 × 6 ni šlo — spet 3 × 10 pri ${fmtKg(kg)} kg.`; }
-    }
+      return { kg, start };
+    });
     const [n, r] = SCH[st];
     return { rows: Array.from({ length: n }, () => ({ kg, reps: r, working: true })), desc: `T2 · ${why}` };
   },
@@ -465,13 +469,13 @@ const RULES = {
   // Texas Method: volume 5 × 5 at 90 % of the intensity weight.
   txV(data, active, idx, e) {
     const t = texasI(data, active, idx, e.lift);
-    const kg = r25(t.kg * 0.9);
+    const kg = roundStep(t.kg * 0.9, stepAt(active, idx));
     return { rows: [...warmups(kg), ...Array.from({ length: 5 }, () => ({ kg, reps: 5, working: true }))], desc: `90 % teže petka (${fmtKg(t.kg)} kg).` };
   },
   // Recovery day: squat 2 × 5 at 80 % of Monday, upper body 3 × 5 lighter.
   txR(data, active, idx, e) {
     const t = texasI(data, active, idx, e.lift);
-    const kg = r25(t.kg * (e.lift === 'squat' ? 0.72 : 0.81));
+    const kg = roundStep(t.kg * (e.lift === 'squat' ? 0.72 : 0.81), stepAt(active, idx));
     const n = e.lift === 'squat' ? 2 : 3;
     return { rows: [...warmups(kg), ...Array.from({ length: n }, () => ({ kg, reps: 5, working: true }))], desc: 'Lahek dan za regeneracijo.' };
   },
@@ -482,21 +486,23 @@ const RULES = {
   },
   // Deadlift 1 × 5 on the volume day, +2,5 kg after each success.
   txD(data, active, idx, e) {
-    let kg = f25(fiveRm(active.oneRm.deadlift || 0) * 0.9), why = 'Začetek: malo pod 5RM.';
-    for (const d of prevWith(data, active, idx, x => x.rule === 'txD')) {
+    let why = 'Začetek: malo pod 5RM.';
+    const { kg } = replay(active, 'deadlift', prevWith(data, active, idx, x => x.rule === 'txD'), idx, { kg: fiveRm(active.oneRm.deadlift || 0) * 0.9 }, (d, { kg }) => {
       const best = Math.max(0, ...atLeast(exOf(d.workout, e.name), kg).map(s => s.reps));
       if (best >= 5) { kg += 2.5; why = 'Zadnjič 1 × 5 uspešno — +2,5 kg.'; } else why = 'Zadnjič manj kot 5 — ista teža.';
-    }
+      return { kg };
+    });
     return { rows: [...warmups(kg), { kg, reps: 5, working: true, label: '1 × 5', confirm: true }], desc: why };
   }
 };
 
 function texasI(data, active, idx, lift) {
-  let kg = f25(fiveRm(active.oneRm[lift] || 0) * 0.95), why = 'Začetek: malo pod tvojim 5RM.';
-  for (const d of prevWith(data, active, idx, x => x.rule === 'txI' && x.lift === lift)) {
+  let why = 'Začetek: malo pod tvojim 5RM.';
+  const { kg } = replay(active, lift, prevWith(data, active, idx, x => x.rule === 'txI' && x.lift === lift), idx, { kg: fiveRm(active.oneRm[lift] || 0) * 0.95 }, (d, { kg }) => {
     const best = Math.max(0, ...atLeast(exOf(d.workout, LIFTS[lift].name), kg).map(s => s.reps));
     if (best >= 5) { why = `Zadnjič ${fmtKg(kg)} × 5 — +2,5 kg.`; kg += 2.5; } else why = `Zadnjič ${fmtKg(kg)} kg × ${best} — ista teža še enkrat.`;
-  }
+    return { kg };
+  });
   return { kg, why };
 }
 
@@ -513,7 +519,7 @@ export function sessionsOf(entry) {
 function lvEngine(data, active, prog) {
   const done = new Map(programWorkouts(data, active.id).map(d => [d.idx, d.workout]));
   return makeEngine({
-    data, S: sessionsOf(active), done,
+    data, S: sessionsOf(active), done, entry: active, unit: prog.tm || 1,
     startOf: l => (active.oneRm[l] || 0) * (prog.tm || 1),
     liftOf: e => (e.kind === 'lv' ? e.lift : null),
     nameOf: e => e.name,
@@ -528,6 +534,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
   const sess = sessionsOf(active)[idx];
   if (!prog || !sess) return null;
   const memo = new Map();
+  const step = stepAt(active, idx);
   const lvP = sess.ex.some(e => e.kind === 'lv') ? prescribe(lvEngine(data, active, prog), idx) : null;
   const exercises = sess.ex.map((e, ei) => {
     let rows, desc = '', title;
@@ -538,7 +545,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       const tm = tmAt(data, active, prog, e.lift, idx, memo);
       const work = [];
       for (const r of e.rows) {
-        const kg = r25(tm * r.p / 100 + (e.add || 0));
+        const kg = roundStep(tm * r.p / 100 + (e.add || 0), step);
         for (let i = 0; i < r.n; i++) {
           work.push(r.warm ? { kg, reps: r.r, working: false, label: 'ogrevanje' }
             : { kg, reps: r.r, working: true, label: r.amrap ? `${r.r}+ (do odpovedi)` : r.label || '', amrap: !!r.amrap, confirm: !!r.amrap });
@@ -547,7 +554,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       const firstWork = work.find(x => x.working);
       rows = [...(e.warm && firstWork ? warmups(firstWork.kg) : []), ...work];
       desc = e.rows.some(r => r.amrap) ? 'Serije »+« do tehnične odpovedi — vpiši, koliko si jih naredil.' : '';
-      if (prog.tm < 1) desc = `Trening maks ${fmtKg(r25(tm + (e.add || 0)))} kg. ${desc}`.trim();
+      if (prog.tm < 1) desc = `Trening maks ${fmtKg(roundStep(tm + (e.add || 0), step))} kg. ${desc}`.trim();
     } else if (e.kind === 'rule') {
       const t = RULES[e.rule](data, active, idx, e);
       rows = t.rows; desc = t.desc;
@@ -556,11 +563,19 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       const coreLift = CORE.find(l => same(LIFTS[l].name, e.name));
       if (rec && rec.plan) {
         rows = rec.plan; desc = rec.reason; title = `${rec.title}`;
+        // A main lift after a corrected max: the history is still from before it.
+        const last = coreLift ? prevWith(data, active, idx, x => same(x.name, e.name)).pop() : null;
+        const q = coreLift ? ratio(active, coreLift, last ? last.idx : null, idx) : 1;
+        if (q !== 1) {
+          rows = rows.map(r => (r.kg > 0 ? { ...r, kg: floorStep(r.kg * q, step) } : r));
+          desc = `Maks popravljen: teže × ${fmtKg(Math.round(q * 100) / 100)}.`; title = groupTitle(rows);
+        }
       } else if (coreLift && active.oneRm[coreLift] > 0) {
         // No history yet for a main lift: start from the 1RM, ~2 reps in reserve.
-        const kg = f25(active.oneRm[coreLift] / (1 + (e.min + 2) / 30));
+        const max = active.oneRm[coreLift] + shift(active, coreLift, idx);
+        const kg = floorStep(max / (1 + (e.min + 2) / 30), step);
         rows = [...warmups(kg), ...Array.from({ length: e.sets }, () => ({ kg, reps: e.min, working: true }))];
-        desc = `Začetek iz 1RM (${fmtKg(active.oneRm[coreLift])} kg).`;
+        desc = `Začetek iz 1RM (${fmtKg(max)} kg).`;
         title = `${e.sets} × ${e.min} @ ${fmtKg(kg)} kg`;
       } else {
         rows = Array.from({ length: e.sets }, () => ({ kg: null, reps: e.min, working: true }));
@@ -570,9 +585,9 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       title = title || range;
       desc = `${range} · ${desc}${e.note ? ` ${e.note}` : ''}`;
     } else if (e.kind === 'test') {
-      const base = active.oneRm[e.lift];
+      const base = active.oneRm[e.lift] > 0 ? active.oneRm[e.lift] + shift(active, e.lift, idx) : null;
       if (base > 0) {
-        const a1 = r25(base * 0.95), a2 = Math.max(a1 + 2.5, r25(base)), a3 = Math.max(a2 + 2.5, r25(base * 1.03));
+        const a1 = roundStep(base * 0.95, step), a2 = Math.max(a1 + 2.5, roundStep(base, step)), a3 = Math.max(a2 + 2.5, roundStep(base * 1.03, step));
         rows = [...[[20, 10], [0.5, 5], [0.65, 3], [0.75, 2], [0.85, 1]].map(([f, reps]) => ({ kg: f > 1 ? f : r25(base * f), reps, working: false, label: 'ogrevanje' })),
           ...[a1, a2, a3].map((kg, i) => ({ kg, reps: 1, working: true, label: `${i + 1}. poskus`, confirm: true }))];
         title = `Test 1RM: ${fmtKg(a1)} → ${fmtKg(a2)} → ${fmtKg(a3)} kg`;
@@ -597,7 +612,7 @@ export function nextFullSession(data, now = new Date()) {
   if (!prog) return null;
   const all = sessionsOf(active);
   const done = programWorkouts(data, active.id);
-  const idx = done.length ? done[done.length - 1].idx + 1 : 0;
+  const idx = Math.max(-1, ...done.map(d => d.idx), ...skippedIdx(active)) + 1;
   if (idx >= all.length) return null;
   const sess = all[idx];
   const week = sessionWeek(prog, all, idx);
@@ -616,7 +631,7 @@ export function workoutForSession(data, n, uid) {
   return {
     id: uid(), name: `${n.prog.name} · ${n.sess.name}`, startedAt: Date.now(),
     programSession: { id: n.active.id, idx: n.idx },
-    exercises: pr.exercises.map(e => ({ name: e.name, muscle: e.muscle, sets: e.rows.map(() => ({ kg: '', reps: '', done: false })) }))
+    exercises: pr.exercises.map(e => ({ name: e.name, muscle: e.muscle, sets: e.rows.map(emptyRow), fit: true }))
   };
 }
 
@@ -627,7 +642,7 @@ export function programRec(data, workout, exName, now = new Date()) {
   const st = programsOf(data);
   if (!ps || !st.active || st.active.id !== ps.id) return null;
   // One prescription per render, not one per exercise.
-  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}`;
+  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps])}`;
   if (recCache.key !== key) recCache = { key, pr: sessionPrescription(data, st.active, ps.idx, now) };
   const pr = recCache.pr;
   const e = pr && pr.exercises.find(x => same(x.name, exName));
@@ -647,7 +662,7 @@ export function programRec(data, workout, exName, now = new Date()) {
 export function startFullProgram(data, key, oneRm, now = new Date()) {
   const st = programsOf(data);
   for (const l of CORE) if (oneRm[l] > 0) setOneRm(data, l, oneRm[l]);
-  st.active = { id: 'fp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key, startISO: isoDate(now), oneRm: { ...oneRm } };
+  st.active = { id: 'fp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key, startISO: isoDate(now), oneRm: { ...oneRm }, ...startStep(data) };
 }
 
 export function stopFullProgram(data, now = new Date()) {
@@ -695,15 +710,34 @@ export function tagFullWorkout(data, workout, programSession, now = new Date()) 
   if (!programSession || !st.active || st.active.id !== programSession.id) return false;
   workout.program = { id: programSession.id, idx: programSession.idx };
   const all = sessionsOf(st.active);
-  if (programSession.idx >= all.length - 1) {
-    const entry = { ...st.active, endISO: isoDate(now) };
-    st.history.push(entry);
-    st.active = null;
-    freeFullDays(data);
-    const r = programResult(data, entry);
-    for (const l of CORE) if (r.lifts[l] && r.lifts[l].after > 0) setOneRm(data, l, r.lifts[l].after);
-  }
+  if (programSession.idx >= all.length - 1) closeFullProgram(data, now);
   return true;
+}
+
+// The last session is done (or skipped): the program ends, tested 1RMs count from now on.
+export function closeFullProgram(data, now = new Date()) {
+  const st = programsOf(data);
+  const entry = { ...st.active, endISO: isoDate(now) };
+  st.history.push(entry);
+  st.active = null;
+  freeFullDays(data);
+  const r = programResult(data, entry);
+  for (const l of CORE) if (r.lifts[l] && r.lifts[l].after > 0) setOneRm(data, l, r.lifts[l].after);
+}
+
+// What a lift's weights in a full program come from now: { kg } = the 1RM they
+// are calculated from, or { kg, pctOnly } when they follow the last workouts.
+export function fullMaxInfo(data, active, lift, idx) {
+  const prog = fullProgramByKey(active.key);
+  if (!prog || !(active.oneRm[lift] > 0)) return null;
+  const ex = sessionsOf(active).flatMap(s => s.ex).filter(e => e.lift === lift || same(e.name, LIFTS[lift].name));
+  if (!ex.length) return null;
+  if (ex.some(e => e.kind === 'lv')) {
+    const E = lvEngine(data, active, prog);
+    return { kg: E.maxFor(Math.floor(idx / E.per), idx % E.per, lift) / (prog.tm || 1) };
+  }
+  if (ex.some(e => e.kind === 'pct')) return { kg: tmAt(data, active, prog, lift, idx) / prog.tm };
+  return { kg: active.oneRm[lift] + shift(active, lift, idx), pctOnly: true };
 }
 
 function avg(xs) { const v = xs.filter(x => x != null && !Number.isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }

@@ -188,6 +188,11 @@ function computeViewModel(rangeKey) {
   const loggedWeights = Object.entries(data.wellness).filter(([iso, e]) => iso <= p.dataEndIso && e.weight).sort(([a], [b]) => a.localeCompare(b));
   const weightNow = loggedWeights.length ? loggedWeights[loggedWeights.length - 1][1].weight : null;
 
+  // waist: whole history up to the end of the period, it is measured rarely
+  const waist = Object.entries(data.wellness).filter(([iso, e]) => iso <= p.dataEndIso && e.waist).sort(([a], [b]) => a.localeCompare(b));
+  const waistIn = waist.filter(([iso]) => iso >= p.startIso);
+  const waistFrom = waistIn.length > 1 ? waistIn : waist.slice(-8);
+
   // sleep
   const sleepVals = buckets.map(b => (b.future ? null : mean(wellnessValues(data, b.from, b.to, sleepMinutes))));
   const sleepAll = wellnessValues(data, p.startIso, p.dataEndIso, sleepMinutes);
@@ -223,6 +228,8 @@ function computeViewModel(rangeKey) {
 
   return {
     p, labels, hasPrev, strength, strengthChart, lifts: lifts.slice(0, 3),
+    track: data.settings.toggles || {},
+    waistPoints: waistFrom.map(([iso, e]) => ({ v: e.waist, label: fmtDateShort(fromIso(iso)) })),
     weightPoints, weightNow, weightChange: weightPoints.length > 1 ? weightPoints[weightPoints.length - 1].v - weightPoints[0].v : null,
     weightAvg: weightOf(p.startIso, p.dataEndIso), weightPrevAvg: hasPrev ? weightOf(p.prevStartIso, p.prevEndIso) : null,
     sleepVals, sleepAvg: mean(sleepAll), sleepPrev, sleepMax: sleepAll.length ? Math.max(...sleepAll) : null, sleepMin: sleepAll.length ? Math.min(...sleepAll) : null, quality, qualityPrev,
@@ -271,6 +278,12 @@ function template(vm, rangeKey, showAllEx) {
     `${vm.weightChange != null ? `<span style="padding: 4px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--text)">${vm.weightChange > 0 ? '+' : vm.weightChange < 0 ? '−' : ''}${fmtNum1(Math.abs(vm.weightChange))} kg v obdobju</span>` : ''}
 `,
     vm.weightPoints.length > 1 ? lineChartHtml(vm.weightPoints, { fmt: v => fmtNum1(v), height: 110 }) : noData);
+
+  const wp = vm.waistPoints, wChange = wp.length > 1 ? wp[wp.length - 1].v - wp[0].v : null;
+  const waistCard = card('a-pas', 'Obseg pasu', 'var(--good)',
+    big(wp.length ? fmtNum1(wp[wp.length - 1].v) : '—', 'cm'),
+    wChange != null ? `<span style="padding: 4px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--text)">${wChange > 0 ? '+' : wChange < 0 ? '−' : ''}${fmtNum1(Math.abs(wChange))} cm od ${wp[0].label}</span>` : '',
+    wp.length > 1 ? lineChartHtml(wp, { fmt: v => fmtNum1(v), height: 110 }) : '<div style="font-size: 14px; color: var(--text2); padding: 8px 0">Graf se pokaže po dveh meritvah. Obseg vpišeš pri dnevnem vpisu.</div>');
 
   const sleepCard = card('a-spanec', 'Spanec · povprečje', 'var(--sleep)',
     big(vm.sleepAvg != null ? hm(vm.sleepAvg).replace(' h ', ' h ').replace(' min', '') : '—', vm.sleepAvg != null ? 'min' : ''),
@@ -350,9 +363,10 @@ ${(() => {
 ${strengthCard}
 ${trainingCard}
 ${recordsCard}
-${weightCard}
-${sleepCard}
-${moodCard}
+${vm.track.trackWeight !== false ? weightCard : ''}
+${vm.track.trackWaist ? waistCard : ''}
+${vm.track.trackSleep !== false ? sleepCard : ''}
+${vm.track.trackMood !== false || vm.track.trackEnergy !== false || vm.track.trackStress !== false ? moodCard : ''}
 ${exercisesCard}
 </main>`;
 }

@@ -1,7 +1,12 @@
 import { store } from '../state.js';
-import { isoDate, addDays, startOfWeek, fromIso, DOW_SHORT, fmtDateShort, fmtNum, workoutVolume, escapeHtml } from '../util.js';
+import { MONTHS, isoDate, addDays, startOfWeek, fromIso, DOW_SHORT, fmtDateShort, fmtNum, workoutVolume, workoutSetCount, escapeHtml, plural } from '../util.js';
+import { breaksHtml, wireTools } from '../components/programTools.js';
+import { toast } from '../components/dialog.js';
 import { nextFullSession } from '../programs.js';
 import { nextSession as nextBenchSession } from '../experiment.js';
+
+const PAGE = 20;
+let shown = PAGE; // stays while going to a workout and back
 
 const DOW_ABBR = ['pon', 'tor', 'sre', 'čet', 'pet', 'sob', 'ned'];
 
@@ -25,21 +30,23 @@ function computeViewModel() {
   const monLabel = fmtDateShort(weekStart);
   const sunLabel = fmtDateShort(addDays(weekStart, 6));
 
-  const sorted = [...data.workouts].sort((a, b) => b.dateISO.localeCompare(a.dateISO)).slice(0, 12);
+  const sorted = [...data.workouts].sort((a, b) => b.dateISO.localeCompare(a.dateISO)).slice(0, shown);
+  let month = '';
   const history = sorted.map((w, i) => {
     const d = fromIso(w.dateISO);
-    const setCount = w.exercises.reduce((s, ex) => s + ex.sets.length, 0);
+    const m = w.dateISO.slice(0, 7), newMonth = m !== month;
+    month = m;
     return {
       id: w.id,
       dow: DOW_ABBR[(d.getDay() + 6) % 7], day: d.getDate(),
-      name: w.name,
-      meta: `${w.durationMin} min · ${w.exercises.length} vaj · ${setCount} serij`,
+      name: escapeHtml(w.name), month: newMonth ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : '',
+      meta: `${w.durationMin} min · ${plural(w.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ${plural(workoutSetCount(w), ['serija', 'seriji', 'serije', 'serij'])}`,
       vol: fmtNum(workoutVolume(w)) + ' kg',
-      border: i ? 'border-top: 1px solid var(--line);' : ''
+      border: i && !newMonth ? 'border-top: 1px solid var(--line);' : ''
     };
   });
 
-  return { week, monLabel, sunLabel, history };
+  return { week, monLabel, sunLabel, history, left: data.workouts.length - sorted.length };
 }
 
 function template(vm) {
@@ -49,7 +56,7 @@ function template(vm) {
 <div style="${d.style}">${d.n}</div>
 </div>`).join('');
 
-  const historyHtml = vm.history.length ? vm.history.map(h => `
+  const historyHtml = vm.history.length ? vm.history.map(h => `${h.month ? `<div style="padding: 12px 16px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text2); background: var(--fill)">${h.month}</div>` : ''}
 <div style="display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; color: var(--text); ${h.border}">
 <a href="#/uredi?id=${encodeURIComponent(h.id)}" aria-label="Uredi trening ${h.name}" style="display: flex; align-items: center; gap: 14px; padding: 14px 4px 14px 16px; flex-grow: 1; min-width: 0; color: inherit; text-decoration: none">
 <div style="width: 44px; height: 44px; border-radius: 14px; background: var(--fill); display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0">
@@ -103,6 +110,7 @@ Iz predloge
 </a>
 </div>
 
+${breaksHtml(store.data)}
 ${(() => {
     const n = nextFullSession(store.data);
     const b = n ? null : nextBenchSession(store.data);
@@ -126,15 +134,18 @@ ${(() => {
 <section style="background: var(--card); border-radius: 22px; overflow: hidden; box-shadow: var(--shadow)">
 ${historyHtml}
 </section>
+${vm.left > 0 ? `<button type="button" data-action="more" style="height: 48px; border: 0; border-radius: 16px; background: var(--card); color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow)">Pokaži starejše (${vm.left})</button>` : ''}
 </main>`;
 }
 
 export function mount(root, ctx) {
   function render() {
     root.innerHTML = template(computeViewModel());
+    wireTools(root);
+    root.querySelector('[data-action="more"]')?.addEventListener('click', () => { const y = window.scrollY; shown += 40; render(); window.scrollTo(0, y); });
     root.querySelectorAll('[data-action="newEmpty"]').forEach(el => el.addEventListener('click', (e) => {
       e.preventDefault();
-      if (store.data.activeWorkout) { ctx.navigate('nov'); return; }
+      if (store.data.activeWorkout) { ctx.navigate('nov'); toast(`Trening »${store.data.activeWorkout.name}« že teče. Najprej ga končaj ali zavrzi.`); return; }
       ctx.navigate('nov', { blank: '1' });
     }));
     root.querySelectorAll('[data-action="deleteWorkout"]').forEach(el => el.addEventListener('click', () => {

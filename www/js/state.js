@@ -1,7 +1,11 @@
 import { SL_TO_EN } from './exercises.js';
 import { lockRanges } from './progression.js';
+import { statsChanged } from './stats.js';
 
 const STORAGE_KEY = 'gymapp:v1';
+const DAILY_KEY = 'gymapp:v1:daily';     // last good copy, at most one a day
+const DAILY_DATE = 'gymapp:v1:dailyDate';
+const BROKEN_KEY = 'gymapp:v1:broken';   // unreadable data, kept for a rescue
 
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -23,10 +27,8 @@ function dowMon(d) {
   return (d.getDay() + 6) % 7;
 }
 
+// A brand-new install (nothing in localStorage yet).
 function seedData() {
-  const today = new Date();
-  const monday = addDays(today, -dowMon(today));
-
   const templates = [
     { id: uid(), name: 'Push', summary: 'prsa, rame, triceps', exercises: [
       { name: 'Bench Press', muscle: 'Chest' },
@@ -53,104 +55,28 @@ function seedData() {
     ] }
   ];
 
-  function mkSets(base, count) {
-    const sets = [];
-    for (let i = 0; i < count; i++) sets.push({ kg: base + i * 2.5, reps: 8 + (i === count - 1 ? -2 : 0) });
-    return sets;
-  }
-
-  const workouts = [
-    { offset: -8, name: 'Noge', min: 61, exercises: [
-      { name: 'Squat', muscle: 'Quads', sets: mkSets(100, 5) },
-      { name: 'Romanian Deadlift', muscle: 'Hamstrings & Glutes', sets: mkSets(80, 4) },
-      { name: 'Leg Press', muscle: 'Quads', sets: mkSets(140, 4) },
-      { name: 'Lunges', muscle: 'Quads', sets: mkSets(20, 3) },
-      { name: 'Standing Calf Raise', muscle: 'Calves', sets: mkSets(60, 4) }
-    ] },
-    { offset: -6, name: 'Full body', min: 47, exercises: [
-      { name: 'Squat', muscle: 'Quads', sets: mkSets(90, 3) },
-      { name: 'Bench Press', muscle: 'Chest', sets: mkSets(60, 4) },
-      { name: 'Barbell Row', muscle: 'Back', sets: mkSets(55, 3) },
-      { name: 'Overhead Press', muscle: 'Shoulders', sets: mkSets(35, 3) },
-      { name: 'Dumbbell Curl', muscle: 'Biceps', sets: mkSets(15, 3) }
-    ] },
-    { offset: -3, name: 'Push · prsa, rame, triceps', min: 55, exercises: [
-      { name: 'Bench Press', muscle: 'Chest', sets: mkSets(62.5, 4) },
-      { name: 'Incline Bench Press', muscle: 'Chest', sets: mkSets(50, 3) },
-      { name: 'Overhead Press', muscle: 'Shoulders', sets: mkSets(40, 3) },
-      { name: 'Lateral Raise', muscle: 'Shoulders', sets: mkSets(12, 3) },
-      { name: 'Triceps Pushdown', muscle: 'Triceps', sets: mkSets(25, 3) },
-      { name: 'Skullcrusher', muscle: 'Triceps', sets: mkSets(20, 3) }
-    ] },
-    { offset: -2, name: 'Pull · hrbet, biceps', min: 52, exercises: [
-      { name: 'Deadlift', muscle: 'Back', sets: mkSets(120, 3) },
-      { name: 'Pull-ups', muscle: 'Back', sets: mkSets(0, 4) },
-      { name: 'Barbell Row', muscle: 'Back', sets: mkSets(57.5, 4) },
-      { name: 'Face Pull', muscle: 'Back', sets: mkSets(20, 3) },
-      { name: 'Dumbbell Curl', muscle: 'Biceps', sets: mkSets(16, 3) },
-      { name: 'Concentration Curl', muscle: 'Biceps', sets: mkSets(10, 3) }
-    ] },
-    { offset: -1, name: 'Noge', min: 58, exercises: [
-      { name: 'Squat', muscle: 'Quads', sets: mkSets(120, 5) },
-      { name: 'Romanian Deadlift', muscle: 'Hamstrings & Glutes', sets: mkSets(85, 4) },
-      { name: 'Leg Press', muscle: 'Quads', sets: mkSets(150, 4) },
-      { name: 'Lunges', muscle: 'Quads', sets: mkSets(22, 3) },
-      { name: 'Standing Calf Raise', muscle: 'Calves', sets: mkSets(65, 4) }
-    ] }
-  ].map(w => {
-    const date = addDays(today, w.offset);
-    const exercises = w.exercises.map(ex => ({
-      name: ex.name, muscle: ex.muscle,
-      sets: ex.sets.map(s => ({ kg: s.kg, reps: s.reps, done: true }))
-    }));
-    return { id: uid(), dateISO: isoDate(date), name: w.name, durationMin: w.min, exercises };
-  });
-
-  const wellness = {};
-  let w = 80.5;
-  for (let i = 30; i >= 0; i--) {
-    const date = addDays(today, -i);
-    w -= (Math.sin(i * 0.7) * 0.15 + 0.07);
-    const bedH = 22 + Math.round(Math.sin(i) * 1);
-    const sleepQuality = 3 + Math.round(Math.sin(i * 0.9));
-    wellness[isoDate(date)] = {
-      weight: Math.round(w * 10) / 10,
-      bed: `${String(23).padStart(2, '0')}:${String(10 + (i % 3) * 10).padStart(2, '0')}`,
-      wake: `06:${String(30 + (i % 4) * 10).padStart(2, '0')}`,
-      quality: Math.min(5, Math.max(1, sleepQuality)),
-      mood: Math.min(4, Math.max(0, 2 + Math.round(Math.sin(i * 0.5)))),
-      energy: Math.min(10, Math.max(1, 6 + Math.round(Math.sin(i * 0.6) * 3))),
-      stress: Math.min(10, Math.max(1, 4 + Math.round(Math.cos(i * 0.4) * 2))),
-      note: ''
-    };
-  }
-
-  return {
-    settings: defaultSettings(),
-    templates,
-    workouts,
-    wellness,
-    activeWorkout: null,
-    meta: { englishExerciseNames: true }
-  };
+  // Only the example templates: made-up workouts and check-ins would end up in
+  // the user's own statistics.
+  return { ...emptyData(), templates, meta: { englishExerciseNames: true } };
 }
 
 function defaultSettings() {
   return {
-    userName: 'M',
+    userName: '',
     themePick: null,
     accent: '#1F63E8',
     textSize: 'M',
-    weightUnit: 'kg', heightUnit: 'cm', distUnit: 'km', clock: '24 h',
     goalPerWeek: 4,
-    heightCm: 182,
-    goalWeightKg: 76.0,
+    goalWeightKg: null,
     defaultRestSec: 90,
+    restByExercise: {},            // exercise (lower case) → seconds
+    loadStep: 2.5,                 // smallest weight step of program weights
+    barKg: 20,
+    plates: [25, 20, 15, 10, 5, 2.5, 1.25],
     morningTime: '07:30',
     plateauWeeks: 4,
-    firstDayMonday: true,
     toggles: {
-      sound: true, vibe: true, prevValues: true,
+      sound: true, vibe: true, prevValues: true, rpe: true, keepAwake: true,
       trackWeight: true, trackSleep: true, trackMood: true, trackEnergy: true, trackStress: true, trackWaist: false,
       remindMood: true, remindWeigh: false, remindTraining: true,
       remindMorning: true, morningGate: true, morningAlarm: true, morningSkip: true,
@@ -158,12 +84,12 @@ function defaultSettings() {
       nutrition: false,
       autoBackup: true
     },
-    lastBackupAt: null
+    lastBackupAt: null,
+    lastAutoBackupAt: null
   };
 }
 
 // A true blank slate — used when the user explicitly deletes all data.
-// seedData() is only ever for a brand-new install (nothing in localStorage yet).
 function emptyData() {
   return {
     settings: defaultSettings(),
@@ -178,7 +104,11 @@ function emptyData() {
 function migrate(data) {
   const def = defaultSettings();
   data.settings = { ...def, ...data.settings, toggles: { ...def.toggles, ...(data.settings && data.settings.toggles) } };
+  // Options that never did anything: lb, miles, feet, 12-hour clock.
+  for (const k of ['weightUnit', 'distUnit', 'heightUnit', 'heightCm', 'clock', 'firstDayMonday']) delete data.settings[k];
   data.meta = data.meta || {};
+  if (!data.wellness) data.wellness = {};
+  if (!data.templates) data.templates = [];
   if (!data.meta.englishExerciseNames) {
     const rename = ex => {
       const hit = SL_TO_EN[String(ex.name || '').trim().toLowerCase()];
@@ -193,42 +123,89 @@ function migrate(data) {
   return data;
 }
 
+const usable = d => !!d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.workouts);
+
 class Store {
   constructor() {
-    this.data = this.load();
     this.listeners = new Set();
+    this.recovery = null;   // { from: 'daily' | 'none', dateISO } after unreadable data was found
+    this.saveError = null;  // the last save failed (storage full)
+    this.onSaveState = null; // called when saving starts or stops failing
+    this.data = this.load();
+    // The recovered data becomes the saved one, once the unreadable text is kept.
+    if (this.recovery && this.recovery.kept) this.persist(this.data);
   }
   load() {
-    let parsed = null;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) parsed = JSON.parse(raw);
-    } catch (e) { /* corrupt storage, fall through to reseed */ }
-    if (parsed) {
-      // A failed migration must never fall through to reseeding real data.
-      try { return migrate(parsed); } catch (e) { console.warn('Migracija ni uspela:', e); return parsed; }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      const seeded = seedData();
+      this.persist(seeded);
+      return seeded;
     }
-    const seeded = seedData();
-    this.persist(seeded);
-    return seeded;
+    let parsed = this.parse(raw);
+    if (!parsed) {
+      // Unreadable data is never thrown away or replaced silently: the raw text
+      // is kept, and the last daily copy takes over.
+      const dateISO = localStorage.getItem(DAILY_DATE) || '';
+      parsed = this.parse(localStorage.getItem(DAILY_KEY));
+      this.recovery = { from: parsed ? 'daily' : 'none', dateISO, kept: false };
+      if (!parsed) localStorage.removeItem(DAILY_KEY);
+      try { localStorage.setItem(BROKEN_KEY, raw); this.recovery.kept = true; } catch (e) { console.warn('Poškodovanih podatkov ni bilo mogoče shraniti posebej:', e); }
+      if (!parsed) parsed = emptyData();
+    }
+    // A failed migration must never fall through to reseeding real data.
+    try { return migrate(parsed); } catch (e) { console.warn('Migracija ni uspela:', e); return parsed; }
   }
+  parse(raw) {
+    if (!raw) return null;
+    try { const d = JSON.parse(raw); return usable(d) ? d : null; } catch (e) { return null; }
+  }
+  // Writes the data. A full storage must not stop the app: the error is shown
+  // and the data stays in memory until a later save works.
   persist(data) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    statsChanged();
+    let error = null;
+    try {
+      const json = JSON.stringify(data);
+      try {
+        localStorage.setItem(STORAGE_KEY, json);
+      } catch (e) {
+        // Make room by dropping the daily copy, then try once more.
+        localStorage.removeItem(DAILY_KEY);
+        localStorage.removeItem(DAILY_DATE);
+        localStorage.setItem(STORAGE_KEY, json);
+      }
+      this.keepDailyCopy(json);
+    } catch (e) { error = e; console.warn('Shranjevanje ni uspelo:', e); }
+    const changed = !!error !== !!this.saveError;
+    this.saveError = error;
+    if (changed && this.onSaveState) this.onSaveState(error);
+    return !error;
   }
+  keepDailyCopy(json) {
+    const today = isoDate(new Date());
+    if (localStorage.getItem(DAILY_DATE) === today) return;
+    try {
+      localStorage.setItem(DAILY_KEY, json);
+      localStorage.setItem(DAILY_DATE, today);
+    } catch (e) { localStorage.removeItem(DAILY_KEY); localStorage.removeItem(DAILY_DATE); } // no room for a copy
+  }
+  brokenRaw() { return localStorage.getItem(BROKEN_KEY); }
   save() {
-    this.persist(this.data);
-    for (const fn of this.listeners) fn(this.data);
+    const ok = this.persist(this.data);
+    for (const fn of [...this.listeners]) fn(this.data);
+    return ok;
   }
   subscribe(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
   reset() {
-    localStorage.removeItem(STORAGE_KEY);
+    for (const k of [STORAGE_KEY, DAILY_KEY, DAILY_DATE, BROKEN_KEY]) localStorage.removeItem(k);
     this.data = emptyData();
     this.save();
   }
 }
 
 export const store = new Store();
-export { uid, isoDate, addDays, dowMon, migrate };
+export { uid, isoDate, addDays, dowMon, migrate, usable };

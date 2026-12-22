@@ -22,7 +22,11 @@ export function applyTheme(settings) {
   const p = palette(dark, settings.accent);
   const root = document.documentElement.style;
   for (const [k, v] of Object.entries(p)) root.setProperty('--' + k, v);
-  root.setProperty('--text-scale', String(TEXT_SCALE[settings.textSize] || 1));
+  // Sizes in the app are fixed pixels, so the whole page is scaled, not only the text.
+  const scale = TEXT_SCALE[settings.textSize] || 1;
+  root.setProperty('--text-scale', String(scale));
+  if (document.body) document.body.style.zoom = scale === 1 ? '' : String(scale);
+  root.setProperty('color-scheme', dark ? 'dark' : 'light'); // native date and time pickers
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', p.bg);

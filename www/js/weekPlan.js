@@ -131,7 +131,7 @@ export function buildTodayWorkout(data, now, uid, opts = {}) {
   const tpl = 'template' in opts ? opts.template : tp.tpl;
   const w = {
     id: uid(), name: '', startedAt: Date.now(),
-    exercises: tpl ? tpl.exercises.map(ex => ({ name: ex.name, muscle: ex.muscle, sets: [0, 1, 2].map(() => ({ kg: '', reps: '', done: false })) })) : [],
+    exercises: tpl ? tpl.exercises.map(ex => ({ name: ex.name, muscle: ex.muscle, sets: Array.from({ length: ex.sets || 3 }, () => ({ kg: '', reps: '', done: false })), ...(ex.sets ? { setsWanted: ex.sets } : {}) })) : [],
     liftSessions: []
   };
   const added = applyTodayProgram(data, w, now, uid);

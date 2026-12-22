@@ -17,16 +17,21 @@ export function plateauWeeks(settings) {
 }
 
 const VARIATIONS = {
-  'bench press': ['Incline Bench Press', 'Dumbbell Bench Press', 'Close-grip Bench Press'],
+  'bench press': ['Pause Bench Press', 'Spoto Press', 'Close-grip Bench Press'],
+  'pause bench press': ['Spoto Press', 'Tempo Bench Press', 'Bench Press'],
+  'close-grip bench press': ['Bench Press', 'Incline Bench Press'],
   'incline bench press': ['Incline Dumbbell Press', 'Bench Press'],
   'dumbbell bench press': ['Bench Press', 'Incline Dumbbell Press'],
-  'squat': ['Front Squat', 'Hack Squat', 'Bulgarian Split Squat'],
-  'front squat': ['Squat', 'Hack Squat'],
-  'deadlift': ['Romanian Deadlift', 'Hip Thrust'],
-  'romanian deadlift': ['Deadlift', 'Single-leg Deadlift'],
-  'overhead press': ['Dumbbell Shoulder Press', 'Arnold Press'],
+  'squat': ['Pause Squat', 'Front Squat', 'High Bar Squat'],
+  'high bar squat': ['Pause Squat', 'Front Squat'],
+  'front squat': ['Squat', 'Pause Squat'],
+  'deadlift': ['Pause Deadlift', 'Deficit Deadlift', 'Romanian Deadlift'],
+  'sumo deadlift': ['Pause Deadlift', 'Block Pull', 'Romanian Deadlift'],
+  'romanian deadlift': ['Stiff-leg Deadlift', 'Good Morning'],
+  'overhead press': ['Push Press', 'Seated Overhead Press', 'Pause Overhead Press'],
+  'seated overhead press': ['Overhead Press', 'Dumbbell Shoulder Press'],
   'dumbbell shoulder press': ['Overhead Press', 'Machine Shoulder Press'],
-  'barbell row': ['T-Bar Row', 'Seated Cable Row', 'One-arm Dumbbell Row'],
+  'barbell row': ['Pendlay Row', 'Seal Row', 'T-Bar Row'],
   'lat pulldown': ['Pull-ups', 'Close-grip Lat Pulldown'],
   'pull-ups': ['Chin-ups', 'Lat Pulldown'],
   'leg press': ['Hack Squat', 'Bulgarian Split Squat']
@@ -82,7 +87,7 @@ export function plateauFor(data, name, now = new Date()) {
   const weeks = plateauWeeks(data.settings);
   if (since < MIN_SESSIONS_SINCE || days < weeks * 7) return null;
 
-  const best = hist.filter(h => h.dateISO <= lastProgress).map(h => sessionScore(h, rule)).reduce((a, s) => (s.top > a.top ? s : a), { top: 0, maxReps: 0 });
+  const best = hist.filter(h => h.dateISO <= lastProgress).map(h => sessionScore(h, rule)).reduce((a, s) => (s.top > a.top || (s.top === a.top && s.maxReps > a.maxReps) ? s : a), { top: 0, maxReps: 0 });
   const lastScore = sessionScore(last, rule);
 
   // On a cut, flat strength while bodyweight drops is not a plateau to fix.

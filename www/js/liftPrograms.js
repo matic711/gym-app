@@ -6,7 +6,8 @@ import { isoDate, addDays, startOfWeek } from './util.js';
 import { LIFTS, getOneRm, setOneRm } from './programs.js';
 import { NUCKOLS } from './liftProgramsData.js';
 import { LIFTVAULT } from './liftProgramsVault.js';
-import { makeEngine, prescribe, rpePct, setsOf, exIn, same } from './programEngine.js';
+import { makeEngine, prescribe, rpePct, exIn, same } from './programEngine.js';
+import { skippedIdx, startStep, emptyRow } from './programTweaks.js';
 
 export { rpePct };
 
@@ -54,7 +55,7 @@ function engine(data, entry) {
   const prog = liftProgramByKey(entry.key);
   const done = new Map(liftDone(data, entry.id).map(d => [d.idx, d.workout]));
   const E = makeEngine({
-    data, S: sessionsOf(entry), done,
+    data, S: sessionsOf(entry), done, entry,
     startOf: () => entry.oneRm, liftOf: () => entry.lift, nameOf: e => exName(entry, e.n), isMain: e => e.n === 'main'
   });
   return { ...E, prog };
@@ -65,7 +66,7 @@ export function liftPrescription(data, entry, idx) {
   const E = engine(data, entry);
   if (!E.prog || !E.per) return null;
   const p = prescribe(E, idx);
-  return { prog: E.prog, sess: p.sess, cycle: p.c + 1, max: E.weekMax(p.c, p.sess.week, entry.lift), exercises: p.exercises };
+  return { prog: E.prog, sess: p.sess, cycle: p.c + 1, max: E.maxFor(p.c, p.i, entry.lift), exercises: p.exercises };
 }
 
 // "cikel 2, teden 3, dan 1" — programs without a fixed cycle count weeks only.
@@ -95,12 +96,12 @@ function orderOf(entry) {
 }
 
 // The next `count` sessions in order (absolute idx: cycle × sessions per cycle + session):
-// the first ones not done yet, from the cycle of the latest done session on.
+// the first ones not done (or skipped) yet, from the cycle of the latest one on.
 export function upcomingLiftIdx(data, entry, count = 1) {
   const per = sessionsOf(entry).length;
   if (!per) return [];
   const ord = orderOf(entry);
-  const done = new Set(liftDone(data, entry.id).map(d => d.idx));
+  const done = new Set([...liftDone(data, entry.id).map(d => d.idx), ...skippedIdx(entry)]);
   const last = done.size ? Math.max(...done) : -1;
   const out = [];
   for (let c = last < 0 ? 0 : Math.floor(last / per); out.length < count && c < 500; c++) {
@@ -144,13 +145,15 @@ export function liftResults(data, entry) {
   if (!E.per) return [];
   const done = liftDone(data, entry.id);
   const cycles = done.length ? Math.floor(done[done.length - 1].idx / E.per) + 1 : 0;
+  const skipped = skippedIdx(entry);
   const out = [];
   for (let c = 0; c < cycles; c++) {
     const inC = done.filter(d => Math.floor(d.idx / E.per) === c);
-    const complete = inC.some(d => d.idx === c * E.per + E.per - 1);
+    if (!inC.length) continue; // skipped as a whole
+    const complete = inC.some(d => d.idx === c * E.per + E.per - 1) || skipped.includes(c * E.per + E.per - 1);
     const firstKg = E.loggedTop(c * E.per, exName(entry, E.S[0].ex[0].n));
     out.push({
-      cycle: c + 1, before: E.startMax(c, entry.lift), after: complete ? E.startMax(c + 1, entry.lift) : null, tested: !!E.testResult(c, entry.lift),
+      cycle: c + 1, before: E.maxFor(c, 0, entry.lift), after: complete ? E.maxFor(c + 1, 0, entry.lift) : null, tested: !!E.testResult(c, entry.lift),
       startISO: inC[0].workout.dateISO, endISO: inC[inC.length - 1].workout.dateISO, sessions: inC.length, per: E.per, complete, firstKg
     });
   }
@@ -184,7 +187,7 @@ export function liftWorkoutExercises(data, sessions) {
     if (!pr) continue;
     for (const e of pr.exercises) {
       if (out.some(o => same(o.name, e.name))) continue;
-      out.push({ name: e.name, muscle: e.muscle, sets: e.rows.map(() => ({ kg: '', reps: '', done: false })) });
+      out.push({ name: e.name, muscle: e.muscle, sets: e.rows.map(emptyRow), fit: true });
     }
   }
   return out;
@@ -199,7 +202,7 @@ export function startLiftProgram(data, key, oneRm, opts = {}, now = new Date()) 
   if (oneRm > 0) setOneRm(data, prog.lift, oneRm);
   st.active[prog.lift] = {
     id: 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    key, lift: prog.lift, startISO: isoDate(now), oneRm: oneRm || getOneRm(data, prog.lift), ...(opts.stance ? { stance: opts.stance } : {}), ...(opts.firstDay > 1 ? { firstDay: opts.firstDay } : {})
+    key, lift: prog.lift, startISO: isoDate(now), oneRm: oneRm || getOneRm(data, prog.lift), ...startStep(data), ...(opts.stance ? { stance: opts.stance } : {}), ...(opts.firstDay > 1 ? { firstDay: opts.firstDay } : {})
   };
   return st.active[prog.lift];
 }
@@ -221,6 +224,12 @@ export function liftNextWhere(data, entry) {
   if (!S.length || idx == null) return '';
   const sess = S[idx % S.length];
   return whereText(prog, Math.floor(idx / S.length) + 1, sess.week, sess.day);
+}
+
+// The same for any session: "cikel 1, teden 2, dan 1".
+export function liftWhere(entry, idx) {
+  const S = sessionsOf(entry), sess = S[idx % S.length];
+  return whereText(liftProgramByKey(entry.key), Math.floor(idx / S.length) + 1, sess.week, sess.day);
 }
 
 // Resumes a stopped program where it stopped: same id, so its done sessions count
@@ -248,7 +257,7 @@ export function tagLiftWorkout(data, workout, sessions) {
     let tagged = false;
     for (const e of pr.exercises) {
       const ex = exIn(workout, e.name);
-      if (ex && ex.sets.length) { ex.liftProgram = { id: entry.id, idx: ls.idx }; tagged = true; }
+      if (ex && ex.sets.some(s => !s.warm)) { ex.liftProgram = { id: entry.id, idx: ls.idx }; tagged = true; }
     }
     if (tagged) {
       const E = engine(data, entry);

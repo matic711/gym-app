@@ -9,6 +9,7 @@ import {
 import { experimentOf, stopProgram as stopBenchProgram } from '../experiment.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
 import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLiftSession, liftPrescription, liftResults, startLiftProgram, stopLiftProgram, resumeLiftProgram, liftNextWhere, liftDone, activeLiftPrograms, firstWeekDays } from '../liftPrograms.js';
+import { toolsHtml, wireTools } from '../components/programTools.js';
 import { DAY_SHORT, liftDays, setLiftDays, applyTodayProgram, partLabel } from '../weekPlan.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;
@@ -39,7 +40,7 @@ function activeHtml(data, n, showAll) {
     return `<div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; ${i ? 'border-top: 1px solid var(--line);' : ''} ${i === n.idx ? 'font-weight: 700;' : ''}">
 <span style="width: 52px; flex-shrink: 0; font-size: 12px; color: var(--text2)">${s.test ? 'test' : `${sessionWeek(n.prog, all, i)}. teden`}</span>
 <span style="flex-grow: 1; min-width: 0; font-size: 14px">${escapeHtml(s.name)}</span>
-<span style="font-size: 12px; flex-shrink: 0; color: ${d ? 'var(--good)' : 'var(--text2)'}">${d ? fmtDateShort(fromIso(d.workout.dateISO)) : i === n.idx ? 'naslednji' : ''}</span>
+<span style="font-size: 12px; flex-shrink: 0; color: ${d ? 'var(--good)' : 'var(--text2)'}">${d ? fmtDateShort(fromIso(d.workout.dateISO)) : i === n.idx ? 'naslednji' : (n.active.skipped || []).some(x => x.idx === i) ? 'preskočen' : ''}</span>
 </div>`;
   }).join('');
   return card(`<div style="display: flex; flex-direction: column; gap: 4px">
@@ -62,6 +63,7 @@ ${n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 ${n.blocked ? '' : btn('startSession', 'Začni trening', true)}
 ${link('toggleAll', showAll ? 'Skrij program' : 'Pokaži ves program')}
 ${showAll ? `<div>${list}</div>` : ''}
+${toolsHtml(data, 'full')}
 ${link('stop', 'Prekini program', 'var(--danger)')}`);
 }
 
@@ -184,11 +186,12 @@ ${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candi
     const days = liftDays(data, lift);
     return `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 15px; font-weight: 700">${LIFTS[lift].label} · ${escapeHtml(prog ? prog.name : entry.key)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">od ${fmtDateShort(fromIso(entry.startISO))}</span></div>
-${small(`${n ? n.where[0].toUpperCase() + n.where.slice(1) : '—'} · max ${fmtKg(n ? liftPrescription(data, entry, n.idx).max : entry.oneRm)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
+${small(`${n ? n.where[0].toUpperCase() + n.where.slice(1) : '—'} · max ${fmtKg(Math.round((n ? liftPrescription(data, entry, n.idx).max : entry.oneRm) * 10) / 10)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
 ${n && n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 ${pr ? `<div style="background: var(--fill); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">${small(`Naslednji trening${n.test ? ' · test 1RM' : ''}`)}${pr.exercises.map(e => `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 600">${escapeHtml(e.name)}</span><span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span></div>`).join('')}</div>` : ''}
 ${prog && prog.perWeek >= 2 ? `<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="font-size: 13px; color: var(--text2)">Prvi v tednu:</span>${firstWeekDays(prog).map(x => `<button type="button" data-action="firstDay" data-lift="${lift}" data-day="${x.day}" aria-pressed="${(entry.firstDay || 1) === x.day}" style="height: 28px; padding: 0 10px; border: 0; border-radius: 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${(entry.firstDay || 1) === x.day ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${x.day}. dan</button>`).join('')}</div>` : ''}
 ${resultsLines(prog, res)}
+${toolsHtml(data, 'lift:' + lift)}
 <div style="display: flex; gap: 14px">${link('liftDaysEdit', 'Dnevi v planu', 'var(--accentText)').replace('data-action="liftDaysEdit"', 'data-action="liftDaysEdit" data-lift="' + lift + '"')}${link('stopLift', 'Ustavi program', 'var(--danger)').replace('data-action="stopLift"', 'data-action="stopLift" data-lift="' + lift + '"')}</div>
 </div>`;
   }).join('');
@@ -256,7 +259,7 @@ function openLiftStart(prog) {
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
   const chip = (attr, v, label, on) => `<button type="button" ${attr}="${v}" aria-pressed="${on}" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text);'}">${label}</button>`;
   function body() {
-    return `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: 88vh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
+    return `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: calc(88vh / var(--text-scale)); border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
 <div style="padding: 16px 20px 8px; font-size: 19px; font-weight: 700">${escapeHtml(prog.name)}${prog.title ? `<div style="font-size: 13px; font-weight: 500; color: var(--text2); margin-top: 2px">${escapeHtml(prog.origin)}</div>` : ''}</div>
 <div style="overflow-y: auto; padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: flex; flex-direction: column; gap: 12px">
 <label style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
@@ -344,7 +347,7 @@ function openStart(prog, onDone) {
   const other = programsOf(data).active;
   const lifts = activeLiftPrograms(data).filter(e => uses.includes(e.lift));
   const keep = activeLiftPrograms(data).filter(e => !uses.includes(e.lift));
-  overlay.innerHTML = `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: 88vh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
+  overlay.innerHTML = `<div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: calc(88vh / var(--text-scale)); border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
 <div style="padding: 16px 20px 8px; font-size: 19px; font-weight: 700">${escapeHtml(prog.name)}</div>
 <div style="overflow-y: auto; padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: flex; flex-direction: column; gap: 12px">
 <div style="font-size: 13px; color: var(--text2)">Teže programa in testi na koncu izhajajo iz 1RM. Popravi, če ne drži.</div>
@@ -410,6 +413,7 @@ export function mount(root, ctx) {
       const num = parseFloat(String(val || '').replace(',', '.'));
       if (num >= 20 && num <= 500) { setOneRm(store.data, l, Math.round(num * 2) / 2); store.save(); }
     }));
+    wireTools(root);
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => openStart(fullProgramByKey(b.dataset.key))));
     root.querySelectorAll('[data-action="startLift"]').forEach(b => b.addEventListener('click', () => openLiftStart(liftProgramByKey(b.dataset.key))));
     root.querySelectorAll('[data-action="stopLift"]').forEach(b => b.addEventListener('click', () => {
@@ -448,7 +452,7 @@ export function mount(root, ctx) {
       const stopLifts = activeLiftPrograms(d).filter(e => uses.includes(e.lift));
       const exp = uses.includes('bench') && experimentOf(d).active;
       const msg = [
-        `Nadaljujem ${prog.name}? Nadaljuje se pri treningu ${programWorkouts(d, h.id).length + 1} od ${sessionsOf(h).length}.`,
+        `Nadaljujem ${prog.name}? Nadaljuje se pri treningu ${Math.max(-1, ...programWorkouts(d, h.id).map(x => x.idx), ...(h.skipped || []).map(x => x.idx)) + 2} od ${sessionsOf(h).length}.`,
         st.active ? `${(fullProgramByKey(st.active.key) || {}).name || 'Trenutni program'} se bo prekinil.` : '',
         stopLifts.length ? `Ustavili se bodo programi po dvigih za ${stopLifts.map(e => LIFTS[e.lift].label).join(', ')}.` : '',
         exp ? 'Bench eksperiment se bo prekinil.' : ''

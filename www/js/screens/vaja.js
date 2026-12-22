@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml } from '../util.js';
+import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml, setsHtml } from '../util.js';
 import { exerciseHistory } from '../stats.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { recommend, ruleFor, effectiveRule, setRule, setDp } from '../progression.js';
@@ -76,15 +76,16 @@ function computeViewModel(name, metricIdx, rangeIdx) {
   for (const h of all) {
     if (!pr || h.topKg > pr.kg || (h.topKg === pr.kg && h.topReps > pr.reps)) pr = { kg: h.topKg, reps: h.topReps, dateISO: h.dateISO };
   }
-  const gain = all.length > 1 ? all[all.length - 1].topKg - all[0].topKg : null;
+  const bodyweight = all.length > 0 && all.every(h => !h.topKg), key = bodyweight ? 'topReps' : 'topKg';
+  const gain = all.length > 1 ? all[all.length - 1][key] - all[0][key] : null;
 
   const sessions = [...all].reverse().map((h, i) => ({
     workoutId: h.workoutId,
     date: fmtDate(fromIso(h.dateISO)),
     workoutName: h.workoutName,
-    sets: h.sets.map(s => `${fmtKg(Number(s.kg) || 0)}×${s.reps}`).join(' · '),
+    sets: setsHtml(h.sets),
     notes: [h.note, ...h.sets.map((s, i) => (s.note ? `${i + 1}. serija: ${s.note}` : ''))].filter(Boolean),
-    top: `${fmtKg(h.topKg)} × ${h.topReps}`,
+    top: h.topKg ? `${fmtKg(h.topKg)} × ${h.topReps}` : `${h.topReps} pon.`,
     isPr: pr && h.dateISO === pr.dateISO && h.topKg === pr.kg,
     border: i ? 'border-top: 1px solid var(--line);' : ''
   }));
@@ -94,8 +95,8 @@ function computeViewModel(name, metricIdx, rangeIdx) {
     muscle: all.length ? all[all.length - 1].muscle : '',
     count: all.length,
     lastLabel: all.length ? fmtDate(fromIso(all[all.length - 1].dateISO)) : '—',
-    prLabel: pr ? `${fmtKg(pr.kg)} kg × ${pr.reps}` : '—',
-    gain: gain == null ? '—' : `${gain >= 0 ? '+' : '−'}${fmtKg(Math.abs(gain))} kg`,
+    prLabel: !pr ? '—' : pr.kg ? `${fmtKg(pr.kg)} kg × ${pr.reps}` : `${pr.reps} pon.`,
+    gain: gain == null ? '—' : `${gain >= 0 ? '+' : '−'}${fmtKg(Math.abs(gain))} ${bodyweight ? 'pon.' : 'kg'}`,
     metric, points,
     current: last ? metric.fmt(last[metric.key]) : '—',
     delta: delta == null ? null : { text: `${delta >= 0 ? '+' : '−'}${metric.fmt(Math.abs(delta))} ${metric.unit}`, good: delta >= 0 },
@@ -201,7 +202,9 @@ ${sessionsHtml}
 
 export function mount(root, ctx) {
   const name = ctx.params.name || '';
-  let metricIdx = 0, rangeIdx = 2;
+  // Without added weight the reps tell the story.
+  const logged = exerciseHistory(store.data, name);
+  let metricIdx = logged.length && logged.every(h => !h.topKg) ? 2 : 0, rangeIdx = 2;
   function render() {
     root.innerHTML = template(computeViewModel(name, metricIdx, rangeIdx), metricIdx, rangeIdx);
     root.querySelector('[data-action="back"]').addEventListener('click', (e) => {

@@ -27,11 +27,19 @@ export function morningDone(data, iso) {
   return !!data.wellness[iso] || !!skipOf(data, iso);
 }
 
-// The app stays locked on the morning check-in until today's entry exists.
+// Until when the check-in locks the app: a morning thing, so noon, or four
+// hours after the set time for late risers. Later it waits as a card on Domov.
+export function gateUntil(settings) {
+  const t = morningTime(settings);
+  return Math.min(24, Math.max(12, t.h + t.m / 60 + 4));
+}
+
+// In the morning the app stays locked on the check-in until today's entry exists.
 export function needsMorningCheckin(data, now = new Date()) {
   const t = data.settings.toggles || {};
   if (t.morningGate === false || !tracksWellness(t)) return false;
-  if (now.getHours() < 4) return false; // still "last night"
+  const hour = now.getHours() + now.getMinutes() / 60;
+  if (hour < 4 || hour >= gateUntil(data.settings)) return false; // before four it is still "last night"
   // Nothing logged yet (new phone, or after deleting everything): restoring a backup comes first.
   if (!Object.keys(data.wellness).length && !data.workouts.length) return false;
   return !morningDone(data, isoDate(now));

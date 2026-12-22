@@ -1,6 +1,7 @@
 import { store } from '../state.js';
 import { computeReminders, logStreak } from '../reminders.js';
-import { formReport } from '../analysis.js';
+import { formReport, sleepMinutes } from '../analysis.js';
+import { breaksHtml, wireTools } from '../components/programTools.js';
 import { pendingReport } from '../reports.js';
 import { nutritionEnabled, dayTotals, goalsOf } from '../nutrition.js';
 import { nextSession, sessionPlan as benchSessionPlan } from '../experiment.js';
@@ -8,9 +9,11 @@ import { uid } from '../state.js';
 import { todayPlan, planConfigured, buildTodayWorkout } from '../weekPlan.js';
 import { liftPrescription, activeLiftPrograms } from '../liftPrograms.js';
 import { LIFTS, sessionPrescription } from '../programs.js';
-import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, workoutSetCount } from '../util.js';
+import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, escapeHtml, plural, daysApart } from '../util.js';
 
 const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
+
+const VAJ = ['vaja', 'vaji', 'vaje', 'vaj'];
 
 function treningWord(n) {
   const m = n % 100;
@@ -21,20 +24,18 @@ function treningWord(n) {
 }
 
 function relDay(iso, today) {
-  const days = Math.round((startOfDay(today) - fromIso(iso)) / 86400000);
+  const days = daysApart(iso, isoDate(today));
   if (days <= 0) return 'Danes';
   if (days === 1) return 'Včeraj';
   return `Pred ${days} dnevi`;
 }
-
-function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 
 function findRecentWeight(data, todayIso) {
   let d = todayIso;
   for (let i = 0; i < 14; i++) {
     const entry = data.wellness[d];
     if (entry && entry.weight != null) return { iso: d, weight: entry.weight };
-    d = isoDate(addDays(new Date(d), -1));
+    d = isoDate(addDays(fromIso(d), -1));
   }
   return null;
 }
@@ -64,8 +65,8 @@ function computeViewModel() {
   if (data.activeWorkout) {
     nextCard = {
       label: 'Trening v teku',
-      title: data.activeWorkout.name,
-      meta: `${data.activeWorkout.exercises.length} vaj · v teku`,
+      title: escapeHtml(data.activeWorkout.name),
+      meta: `${plural(data.activeWorkout.exercises.length, VAJ)} · v teku`,
       cta: 'Nadaljuj',
       target: 'nov'
     };
@@ -75,8 +76,8 @@ function computeViewModel() {
     const tpl = data.templates[0];
     nextCard = tpl ? {
       label: 'Naslednji trening',
-      title: tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name,
-      meta: `${tpl.exercises.length} vaj · ~${Math.round(tpl.exercises.length * 9.2)} min · predloga`,
+      title: escapeHtml(tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name),
+      meta: `${plural(tpl.exercises.length, VAJ)} · ~${Math.round(tpl.exercises.length * 9.2)} min · predloga`,
       cta: 'Začni',
       target: 'nov',
       params: { template: tpl.id }
@@ -86,33 +87,27 @@ function computeViewModel() {
   const recentWeight = findRecentWeight(data, todayIso);
   const weekAgoIso = isoDate(addDays(today, -7));
   const weekAgoEntry = data.wellness[weekAgoIso];
-  const weightDelta = recentWeight && weekAgoEntry ? recentWeight.weight - weekAgoEntry.weight : null;
+  const weightDelta = recentWeight && weekAgoEntry && weekAgoEntry.weight != null ? recentWeight.weight - weekAgoEntry.weight : null;
 
   const todayWellness = data.wellness[todayIso];
-  const toMin = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + m; };
-  let sleepDur = null;
-  if (todayWellness) {
-    let dur = toMin(todayWellness.wake) - toMin(todayWellness.bed);
-    if (dur < 0) dur += 1440;
-    sleepDur = dur;
-  }
+  const sleepDur = sleepMinutes(todayWellness), tw = todayWellness || {};
 
   const weekVolume = weekWorkouts.reduce((sum, w) => sum + workoutVolume(w), 0);
 
   return {
     weekdayLabel: fmtWeekday(today), dateLabel: fmtDate(today),
-    userInitial: (data.settings.userName || 'M').slice(0, 1).toUpperCase(),
+    initial: escapeHtml((data.settings.userName || '').trim().slice(0, 1).toUpperCase()), track: data.settings.toggles || {},
     dash, circumference: circumference.toFixed(1), done, goal, goalMsg,
     nextCard,
     weight: recentWeight ? fmtNum1(recentWeight.weight) : '—',
-    weightDelta: weightDelta == null ? 'Ni dovolj podatkov' : `${weightDelta <= 0 ? '' : '+'}${fmtNum1(weightDelta)} kg ta teden`,
+    weightDelta: weightDelta == null ? 'Ni dovolj podatkov' : `${weightDelta < 0 ? '−' : '+'}${fmtNum1(Math.abs(weightDelta))} kg v 7 dneh`,
     sleepH: sleepDur == null ? '—' : Math.floor(sleepDur / 60), sleepM: sleepDur == null ? '' : sleepDur % 60,
-    sleepQuality: todayWellness ? `Kakovost ${todayWellness.quality}/5` : 'Ni vnosa za danes',
-    mood: todayWellness ? MOOD_LABELS[todayWellness.mood] : '—',
-    energy: todayWellness ? `Energija ${todayWellness.energy}/10` : 'Ni vnosa za danes',
+    sleepQuality: tw.quality != null ? `Kakovost ${tw.quality}/5` : sleepDur == null ? 'Ni vnosa za danes' : 'Kakovost ni vpisana',
+    mood: MOOD_LABELS[tw.mood] || '—',
+    energy: tw.energy != null ? `Energija ${tw.energy}/10` : tw.mood == null ? 'Ni vnosa za danes' : 'Energija ni vpisana',
     volume: fmtNum(weekVolume),
     volumeMeta: `Ta teden · ${done} ${treningWord(done)}`,
-    reminders: computeReminders(data, today),
+    reminders: computeReminders(data, today), canStart: planConfigured(data) && startable(todayPlan(data)),
     report: pendingReport(data, today),
     food: nutritionEnabled(data) ? { t: dayTotals(data, todayIso), g: goalsOf(data) } : null,
     formWarning: (() => {
@@ -124,8 +119,8 @@ function computeViewModel() {
     streak: logStreak(data, today),
     lastWorkout: lastWorkout ? {
       id: lastWorkout.id,
-      name: lastWorkout.name,
-      meta: `${relDay(lastWorkout.dateISO, today)} · ${lastWorkout.durationMin} min · ${lastWorkout.exercises.length} vaj`
+      name: escapeHtml(lastWorkout.name),
+      meta: `${relDay(lastWorkout.dateISO, today)} · ${lastWorkout.durationMin} min · ${plural(lastWorkout.exercises.length, VAJ)}`
     } : null
   };
 }
@@ -171,7 +166,7 @@ ${vm.reminders.map((r, i) => `
 <div style="font-size: 15px; font-weight: 600">${r.title}</div>
 <div style="font-size: 13px; color: var(--text2)">${r.sub}</div>
 </div>
-<a href="#/${r.route}${r.params ? '?' + new URLSearchParams(r.params) : ''}" style="height: 36px; padding: 0 14px; border-radius: 18px; flex-shrink: 0; display: flex; align-items: center; text-decoration: none; font-size: 14px; font-weight: 600; ${r.urgent ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--accentSoft); color: var(--accentText);'}">${r.cta}</a>
+${r.key === 'training' && vm.canStart ? `<button type="button" data-action="startToday" style="height: 36px; padding: 0 14px; border: 0; border-radius: 18px; flex-shrink: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--onAccent)">Začni</button>` : `<a href="#/${r.route}${r.params ? '?' + new URLSearchParams(r.params) : ''}" style="height: 36px; padding: 0 14px; border-radius: 18px; flex-shrink: 0; display: flex; align-items: center; text-decoration: none; font-size: 14px; font-weight: 600; ${r.urgent ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--accentSoft); color: var(--accentText);'}">${r.key === 'training' ? 'Izberi' : r.cta}</a>`}
 </div>`).join('')}
 </section>` : `
 <section style="background: var(--card); border-radius: 22px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow)">
@@ -189,9 +184,10 @@ ${streakHtml}
 <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${vm.weekdayLabel}, ${vm.dateLabel}</div>
 <h1 style="margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em">Domov</h1>
 </div>
-<a href="#/nastavitve" aria-label="Profil in nastavitve" style="width: 44px; height: 44px; border-radius: 22px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px; font-weight: 700">${vm.userInitial}</a>
+<a href="#/nastavitve" aria-label="Profil in nastavitve" style="width: 44px; height: 44px; border-radius: 22px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px; font-weight: 700">${vm.initial || '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>'}</a>
 </header>
 
+${breaksHtml(store.data)}
 ${todayHtml()}
 
 ${remindersHtml}
@@ -249,30 +245,30 @@ ${nextCardHtml}
 </div>
 
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
-<article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
+${vm.track.trackWeight !== false ? `<article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
 <div style="display: flex; align-items: center; gap: 6px; color: var(--accentText); font-size: 13px; font-weight: 600">
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"></rect><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.5-2"></path></svg>
 Teža
 </div>
-<div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">${vm.weight} <span style="font-size: 15px; font-weight: 500; color: var(--text2)">kg</span></div>
+<div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">${vm.weight}${vm.weight === '—' ? '' : ' <span style="font-size: 15px; font-weight: 500; color: var(--text2)">kg</span>'}</div>
 <div style="font-size: 12px; color: var(--text2)">${vm.weightDelta}</div>
-</article>
-<article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
+</article>` : ''}
+${vm.track.trackSleep !== false ? `<article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
 <div style="display: flex; align-items: center; gap: 6px; color: var(--sleep); font-size: 13px; font-weight: 600">
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
 Spanec
 </div>
-<div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">${vm.sleepH} <span style="font-size: 15px; font-weight: 500; color: var(--text2)">h</span> ${vm.sleepM} <span style="font-size: 15px; font-weight: 500; color: var(--text2)">min</span></div>
+<div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">${vm.sleepH === '—' ? '—' : `${vm.sleepH} <span style="font-size: 15px; font-weight: 500; color: var(--text2)">h</span> ${vm.sleepM} <span style="font-size: 15px; font-weight: 500; color: var(--text2)">min</span>`}</div>
 <div style="font-size: 12px; color: var(--text2)">${vm.sleepQuality}</div>
-</article>
-<article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
+</article>` : ''}
+${(vm.track.trackMood !== false || vm.track.trackEnergy !== false) ? `<article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
 <div style="display: flex; align-items: center; gap: 6px; color: var(--mood); font-size: 13px; font-weight: 600">
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"></path></svg>
 Počutje
 </div>
 <div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">${vm.mood}</div>
 <div style="font-size: 12px; color: var(--text2)">${vm.energy}</div>
-</article>
+</article>` : ''}
 <article style="background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow)">
 <div style="display: flex; align-items: center; gap: 6px; color: var(--good); font-size: 13px; font-weight: 600">
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"></path></svg>
@@ -302,6 +298,8 @@ ${lastWorkoutHtml}
 </main>`;
 }
 
+const startable = tp => !tp.rest && !!(tp.tpl || tp.parts.some(p => !p.blocked));
+
 // "Danes": what the weekly plan holds for today, ready to start.
 function todayHtml() {
   const data = store.data;
@@ -310,7 +308,7 @@ function todayHtml() {
     return `<a href="#/plan" style="background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-decoration: none; color: var(--text); box-shadow: var(--shadow)"><span style="font-size: 15px; font-weight: 600">Nastavi tedenski plan</span><span style="font-size: 13px; color: var(--text2)">kateri dan kaj treniraš ›</span></a>`;
   }
   const tp = todayPlan(data);
-  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const esc = t => escapeHtml(t || '');
   // Every exercise of the session with its sets, reps and weight.
   const exRows = exs => exs.map(e => `<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px"><span style="font-weight: 600; min-width: 0">${esc(e.name)}</span><span style="color: var(--text2); text-align: right">${esc(e.title)}</span></div>`).join('');
   const part = (head, sub, blocked, exs) => `<div style="display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${head}</span>${sub ? `<span style="font-size: 13px; color: var(--text2)">${sub}</span>` : ''}${blocked ? `<span style="font-size: 13px; color: var(--mood)">${blocked}</span>` : exRows(exs)}</div>`;
@@ -326,7 +324,7 @@ function todayHtml() {
     const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
     return part(`${LIFTS[p.lift].label} · ${p.n.prog.short}${p.n.test ? ' · test' : ''}`, p.n.where, p.blocked, pr ? pr.exercises : []);
   }).join('');
-  const can = !tp.rest && (tp.tpl || tp.parts.some(p => !p.blocked));
+  const can = startable(tp);
   const doneToday = data.workouts.some(w => w.dateISO === isoDate(new Date()));
   const btn = doneToday && !data.activeWorkout
     ? `<a href="#/koledar" style="font-size: 14px; font-weight: 600; color: var(--good); text-decoration: none">Današnji trening je opravljen ✓</a>`
@@ -335,8 +333,8 @@ function todayHtml() {
     : can ? `<button type="button" data-action="startToday" style="height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Začni današnji trening</button>` : '';
   return `<section style="background: var(--card); border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes · ${tp.dayName}</span><a href="#/plan" style="font-size: 13px; font-weight: 600; color: var(--accentText); text-decoration: none">Plan ›</a></div>
-<div style="font-size: 18px; font-weight: 700">${tp.tpl ? tp.tpl.name.replace(/</g, '&lt;') : tp.parts.length === 1 && tp.parts[0].kind === 'full' ? esc(tp.parts[0].n.sess.name) : tp.parts.length ? 'Program' : 'Počitek'}</div>
-${tp.tpl ? `<div style="font-size: 13px; color: var(--text2)">${tp.tpl.exercises.map(e => e.name).join(', ').replace(/</g, '&lt;')}</div>` : ''}
+<div style="font-size: 18px; font-weight: 700">${tp.tpl ? esc(tp.tpl.name) : tp.parts.length === 1 && tp.parts[0].kind === 'full' ? esc(tp.parts[0].n.sess.name) : tp.parts.length ? 'Program' : 'Počitek'}</div>
+${tp.tpl ? `<div style="font-size: 13px; color: var(--text2)">${esc(tp.tpl.exercises.map(e => e.name).join(', '))}</div>` : ''}
 ${lines}
 ${btn}
 </section>`;
@@ -346,13 +344,14 @@ export function mount(root, ctx) {
   function render() {
     const vm = computeViewModel();
     root.innerHTML = template(vm);
-    root.querySelector('[data-action="startToday"]')?.addEventListener('click', () => {
+    wireTools(root);
+    root.querySelectorAll('[data-action="startToday"]').forEach(b => b.addEventListener('click', () => {
       const data = store.data;
       if (data.activeWorkout) { ctx.navigate('nov'); return; }
       data.activeWorkout = buildTodayWorkout(data, new Date(), uid);
       store.save();
       ctx.navigate('nov');
-    });
+    }));
     root.querySelector('[data-action="startNext"]')?.addEventListener('click', (e) => {
       e.preventDefault();
       const data = store.data;

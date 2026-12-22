@@ -1,17 +1,22 @@
-import { store, migrate } from '../state.js';
+import { store, migrate, usable } from '../state.js';
 import { goalsOf, suggestGoals, ownProducts } from '../nutrition.js';
 import { openOwnProducts } from '../components/foodSheets.js';
 import { APP_VERSION, checkForUpdate, openDownload } from '../updates.js';
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
-import { Capacitor } from '@capacitor/core';
-import { photoList, readPhotoB64, restorePhotoFiles, removeAllPhotoFiles } from '../photos.js';
+import { photoList, restorePhotoFiles, removeAllPhotoFiles } from '../photos.js';
+import { toCsv, exportBackup, exportFile, autoBackupDue } from '../backup.js';
+import { ask, toast } from '../components/dialog.js';
+import { ALL_PLATES, DEFAULT_PLATES } from '../components/plates.js';
+import { STEPS, setLoadStep } from '../programAdmin.js';
+import { gateUntil } from '../reminders.js';
+import { fmtKg } from '../programs.js';
+import { escapeHtml, toNum, plural, fmtDate, fromIso } from '../util.js';
 
-
+// options: labels, or [value, label] pairs
 function segButtons(options, current, onKey) {
-  return options.map(label => {
-    const on = label === current;
-    return `<button type="button" role="radio" aria-checked="${on}" data-seg="${onKey}" data-v="${label}" style="height: 30px; padding: 0 11px; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12);' : 'background: transparent; color: var(--text2);'}">${label}</button>`;
+  return options.map(o => {
+    const [value, label] = Array.isArray(o) ? o : [o, o];
+    const on = value === current;
+    return `<button type="button" role="radio" aria-checked="${on}" data-seg="${onKey}" data-v="${value}" style="height: 36px; padding: 0 11px; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12);' : 'background: transparent; color: var(--text2);'}">${label}</button>`;
   }).join('');
 }
 
@@ -36,9 +41,13 @@ function restLabel(sec) {
 function template() {
   const s = store.data.settings;
   const pick = s.themePick === 'Temna' || s.themePick === 'Svetla' ? s.themePick : 'Sistem';
-  const w = s.weightUnit === 'kg';
-  const heightDisplay = s.heightUnit === 'cm' ? `${s.heightCm} cm` : `${Math.floor(s.heightCm / 30.48)} ft ${Math.round((s.heightCm / 2.54) % 12)} in`;
-  const goalWeightDisplay = w ? `${s.goalWeightKg.toFixed(1).replace('.', ',')} kg` : `${(s.goalWeightKg * 2.2046).toFixed(1).replace('.', ',')} lb`;
+  const goalWeightDisplay = s.goalWeightKg ? `${fmtKg(s.goalWeightKg)} kg` : 'ni nastavljena';
+  const lock = gateUntil(s), lockText = `${Math.floor(lock)}:${String(Math.round(lock % 1 * 60)).padStart(2, '0')}`;
+  const meta = store.data.meta || {};
+  const autoText = s.toggles.autoBackup === false ? 'Izklopljena'
+    : meta.autoBackupError ? `<span style="color: var(--danger)">Zadnja ni uspela: ${escapeHtml(meta.autoBackupError)}</span>`
+      : s.lastAutoBackupAt ? `Vsak teden, brez slik. Zadnja ${new Date(s.lastAutoBackupAt).toLocaleDateString('sl-SI')} · ${escapeHtml(meta.autoBackupPlace || '')}`
+        : `Vsak teden v mapo Dokumenti/Gym aplikacija, brez slik${autoBackupDue(store.data) ? '. Prva ob naslednjem zagonu' : ''}`;
 
   const swatches = [['#1F63E8', 'Modra'], ['#4F46E5', 'Indigo'], ['#0E7C86', 'Turkizna'], ['#C4561A', 'Oranžna']].map(([hex, label]) => {
     const on = hex.toLowerCase() === s.accent.toLowerCase();
@@ -52,25 +61,21 @@ function template() {
 <h1 style="margin: 0 0 12px; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em">Nastavitve</h1>
 
 <a href="#" data-action="editProfile" style="background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text); box-shadow: var(--shadow)">
-<div style="width: 52px; height: 52px; border-radius: 26px; background: var(--accent); color: var(--onAccent); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700">${(s.userName || 'M').slice(0, 1).toUpperCase()}</div>
+<div style="width: 52px; height: 52px; border-radius: 26px; background: var(--accent); color: var(--onAccent); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700">${escapeHtml((s.userName || '').trim().slice(0, 1).toUpperCase()) || '+'}</div>
 <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1">
-<div style="font-size: 17px; font-weight: 600">${s.userName || 'Uporabnik'}</div>
-<div style="font-size: 13px; color: var(--text2)">Profil, višina, cilji</div>
+<div style="font-size: 17px; font-weight: 600">${escapeHtml(s.userName) || 'Dodaj svoje ime'}</div>
+<div style="font-size: 13px; color: var(--text2)">Ime vidiš samo ti</div>
 </div>
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--text2)"><path d="M9 6l6 6-6 6"></path></svg>
 </a>
 
 <h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Cilji</h2>
 <section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
-<button type="button" data-action="editHeight" style="width: 100%; min-height: 52px; border: 0; background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
-<span style="font-size: 16px">Višina</span>
-<span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${heightDisplay}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
-</button>
-<button type="button" data-action="editGoalWeight" style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
+<button type="button" data-action="editGoalWeight" style="width: 100%; min-height: 52px; border: 0; background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
 <span style="font-size: 16px">Ciljna teža</span>
 <span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${goalWeightDisplay}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
 </button>
-<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
+<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 6px 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px">
 <span style="font-size: 16px">Treningov na teden</span>
 <div style="display: flex; align-items: center; gap: 4px">
 <button type="button" aria-label="Manj" data-action="goalDown" style="width: 36px; height: 32px; border: 0; border-radius: 8px; background: var(--fill); color: var(--text); font: inherit; font-size: 18px; cursor: pointer">−</button>
@@ -82,49 +87,17 @@ function template() {
 
 <h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Videz</h2>
 <section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
-<div style="min-height: 52px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
+<div style="min-height: 52px; padding: 6px 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px">
 <span style="font-size: 16px">Tema</span>
 <div role="radiogroup" aria-label="Tema" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(['Svetla', 'Temna', 'Sistem'], pick, 'themePick')}</div>
 </div>
-<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
+<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 6px 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px">
 <span style="font-size: 16px">Barva poudarka</span>
 <div role="radiogroup" aria-label="Barva poudarka" style="display: flex; gap: 6px">${swatches}</div>
 </div>
-<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Velikost besedila</span>
-<div role="radiogroup" aria-label="Velikost besedila" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(['S', 'M', 'L'], s.textSize, 'textSize')}</div>
-</div>
-</section>
-
-<h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Enote</h2>
-<section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
-<div style="min-height: 52px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Teža</span>
-<div role="radiogroup" aria-label="Enota za težo" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(['kg', 'lb'], s.weightUnit, 'weightUnit')}</div>
-</div>
-<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Višina</span>
-<div role="radiogroup" aria-label="Enota za višino" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(['cm', 'ft'], s.heightUnit, 'heightUnit')}</div>
-</div>
-<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Razdalja</span>
-<div role="radiogroup" aria-label="Enota za razdaljo" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(['km', 'mi'], s.distUnit, 'distUnit')}</div>
-</div>
-</section>
-
-<h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Datum in čas</h2>
-<section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
-<div style="min-height: 52px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Oblika ure</span>
-<div role="radiogroup" aria-label="Oblika ure" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(['24 h', '12 h'], s.clock, 'clock')}</div>
-</div>
-<div style="width: 100%; min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Prvi dan v tednu</span>
-<span style="font-size: 15px; color: var(--text2)">${s.firstDayMonday ? 'Ponedeljek' : 'Nedelja'}</span>
-</div>
-<div style="width: 100%; min-height: 52px; border-top: 1px solid var(--line); padding: 0 16px; display: flex; align-items: center; justify-content: space-between">
-<span style="font-size: 16px">Oblika datuma</span>
-<span style="font-size: 15px; color: var(--text2)">${new Date().toLocaleDateString('sl-SI')}</span>
+<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 6px 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px">
+<span style="font-size: 16px">Velikost</span>
+<div role="radiogroup" aria-label="Velikost besedila in gumbov" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons([['S', 'Manjša'], ['M', 'Običajna'], ['L', 'Večja']], s.textSize, 'textSize')}</div>
 </div>
 </section>
 
@@ -134,19 +107,37 @@ function template() {
 <span style="font-size: 16px">Privzeti počitek</span>
 <span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${restLabel(s.defaultRestSec)}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
 </button>
-${switchRow('Zvok ob koncu počitka', '', t.sound, 'sound', false)}
-${switchRow('Vibriranje', '', t.vibe, 'vibe', false)}
-${switchRow('Pokaži prejšnje vrednosti', '', t.prevValues, 'prevValues', false)}
+${switchRow('Zvok ob koncu počitka', 'Tudi ko je zaslon ugasnjen', t.sound !== false, 'sound', false)}
+${switchRow('Vibriranje', 'Ob koncu počitka', t.vibe !== false, 'vibe', false)}
+${switchRow('Zaslon ostane prižgan', 'Med treningom', t.keepAwake !== false, 'keepAwake', false)}
+${switchRow('Prejšnje vrednosti', 'Ob vsaki seriji, kaj si dvignil zadnjič', t.prevValues !== false, 'prevValues', false)}
+${switchRow('Vpis RPE', 'Po vsaki seriji, neobvezno', t.rpe !== false, 'rpe', false)}
+</section>
+
+<h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Palica in plošče</h2>
+<section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
+<div style="min-height: 60px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px">Korak teže</span><span style="font-size: 12px; color: var(--text2)">Na koliko programi zaokrožijo</span></div>
+<div role="radiogroup" aria-label="Korak teže" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons(STEPS.map(x => [String(x), `${fmtKg(x)} kg`]), String(s.loadStep || 2.5), 'loadStep')}</div>
+</div>
+<div style="min-height: 52px; border-top: 1px solid var(--line); padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+<span style="font-size: 16px">Teža palice</span>
+<div role="radiogroup" aria-label="Teža palice" style="display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill)">${segButtons([...new Set([10, 15, 20, 25, s.barKg || 20])].sort((a, b) => a - b).map(x => [String(x), `${fmtKg(x)}`]), String(s.barKg || 20), 'barKg')}</div>
+</div>
+<div style="border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px">Plošče, ki jih imaš</span><span style="font-size: 12px; color: var(--text2)">Za izračun, kaj naložiti na palico (kg)</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">${ALL_PLATES.map(x => { const on = (s.plates && s.plates.length ? s.plates : DEFAULT_PLATES).includes(x); return `<button type="button" data-plate="${x}" aria-pressed="${on}" style="min-width: 52px; height: 40px; border: 0; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${fmtKg(x)}</button>`; }).join('')}</div>
+</div>
 </section>
 
 <h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Merjeni parametri</h2>
 <section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
-${switchRow('Teža', 'Dnevni vpis · ' + s.weightUnit, t.trackWeight, 'trackWeight', true)}
+${switchRow('Teža', 'Dnevni vpis · kg', t.trackWeight, 'trackWeight', true)}
 ${switchRow('Spanec', 'Čas spanja in kakovost', t.trackSleep, 'trackSleep', false)}
 ${switchRow('Počutje', 'Lestvica 1–5', t.trackMood, 'trackMood', false)}
 ${switchRow('Energija', 'Lestvica 1–10', t.trackEnergy, 'trackEnergy', false)}
 ${switchRow('Stres', 'Lestvica 1–10', t.trackStress, 'trackStress', false)}
-${switchRow('Obseg pasu', 'Tedenski vpis · ' + (s.heightUnit === 'cm' ? 'cm' : 'in'), t.trackWaist, 'trackWaist', false)}
+${switchRow('Obseg pasu', 'Tedenski vpis · cm', t.trackWaist, 'trackWaist', false)}
 </section>
 
 <h2 style="margin: 18px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Prehrana</h2>
@@ -172,11 +163,11 @@ ${t.nutrition ? (() => {
 </button>
 ${switchRow('Jutranji vpis', 'Obvestilo vsako jutro, ponavlja se do vpisa', t.remindMorning, 'remindMorning', false)}
 ${switchRow('Jutranji alarm', 'Zvok, ki se ponavlja na 5–30 min in ga ne moreš odriniti, dokler ne vpišeš', t.morningAlarm, 'morningAlarm', false)}
-${switchRow('Zakleni aplikacijo do vpisa', 'Brez jutranjega vpisa (s težo) ne moreš naprej', t.morningGate, 'morningGate', false)}
+${switchRow('Zakleni aplikacijo do vpisa', `Zjutraj do ${lockText} brez vpisa ne moreš naprej, potem te čaka na Domov`, t.morningGate, 'morningGate', false)}
 ${switchRow('Gumb »Danes ne morem«', 'Preskok vpisa z razlogom, npr. ko nimaš tehtnice', t.morningSkip, 'morningSkip', false)}
-${switchRow('Trening', 'Ob ' + (s.clock === '24 h' ? '18:00' : '6:00 PM') + ', ko zaostajaš za tedenskim ciljem', t.remindTraining, 'remindTraining', false)}
-${switchRow('Tedensko poročilo', 'Nedelja ob ' + (s.clock === '24 h' ? '19:00' : '7:00 PM'), t.reportWeekly, 'reportWeekly', false)}
-${switchRow('Mesečno poročilo', 'Zadnji dan v mesecu ob ' + (s.clock === '24 h' ? '19:00' : '7:00 PM'), t.reportMonthly, 'reportMonthly', false)}
+${switchRow('Trening', 'Ob ' + '18:00' + ', ko zaostajaš za tedenskim ciljem', t.remindTraining, 'remindTraining', false)}
+${switchRow('Tedensko poročilo', 'Nedelja ob ' + '19:00', t.reportWeekly, 'reportWeekly', false)}
+${switchRow('Mesečno poročilo', 'Zadnji dan v mesecu ob ' + '19:00', t.reportMonthly, 'reportMonthly', false)}
 <button type="button" data-action="editPlateau" style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
 <span style="font-size: 16px">Plato po</span>
 <span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${s.plateauWeeks || 4} tednih brez napredka<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
@@ -195,10 +186,9 @@ ${switchRow('Mesečno poročilo', 'Zadnji dan v mesecu ob ' + (s.clock === '24 h
 <span style="font-size: 12px; color: var(--text2)">Treningi, meritve in počutje</span>
 </div>
 </div>
-<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
-<button type="button" data-action="exportCsv" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">CSV</button>
-<button type="button" data-action="exportJson" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">JSON</button>
-<button type="button" data-action="exportPdf" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">PDF</button>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button type="button" data-action="exportCsv" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Tabela (CSV)</button>
+<button type="button" data-action="exportJson" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Vsi podatki (JSON)</button>
 </div>
 </div>
 <div style="padding: 14px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px">
@@ -208,18 +198,14 @@ ${switchRow('Mesečno poročilo', 'Zadnji dan v mesecu ob ' + (s.clock === '24 h
 </div>
 <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1">
 <span style="font-size: 16px; font-weight: 600">Varnostna kopija</span>
-<span style="font-size: 12px; color: var(--text2)">${s.lastBackupAt ? 'Zadnja: ' + new Date(s.lastBackupAt).toLocaleString('sl-SI') : 'Še ni bila ustvarjena'}${photoList(store.data).length ? ` · vključuje ${photoList(store.data).length} slik` : ''}</span>
+<span style="font-size: 12px; color: var(--text2)">Vse podatke${photoList(store.data).length ? ' in slike' : ''} shraniš, kamor hočeš, npr. v Drive. ${s.lastBackupAt ? 'Zadnja: ' + new Date(s.lastBackupAt).toLocaleString('sl-SI') : 'Še nobene.'}</span>
 </div>
 </div>
 <button type="button" data-action="backupNow" style="height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Ustvari kopijo zdaj</button>
 </div>
-${switchRow('Samodejna kopija', 'Tedensko · v napravo ali oblak', t.autoBackup, 'autoBackup', true)}
+${switchRow('Samodejna kopija', autoText, t.autoBackup !== false, 'autoBackup', false)}
 <button type="button" data-action="restoreBackup" style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
-<span style="font-size: 16px">Obnovi iz kopije</span>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--text2)"><path d="M9 6l6 6-6 6"></path></svg>
-</button>
-<button type="button" data-action="restoreBackup" style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
-<span style="font-size: 16px">Uvozi podatke</span>
+<span style="display: flex; flex-direction: column; gap: 2px; text-align: left"><span style="font-size: 16px">Obnovi iz kopije</span><span style="font-size: 12px; color: var(--text2)">Datoteka .json iz te aplikacije</span></span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--text2)"><path d="M9 6l6 6-6 6"></path></svg>
 </button>
 </section>
@@ -237,91 +223,8 @@ ${switchRow('Samodejna kopija', 'Tedensko · v napravo ali oblak', t.autoBackup,
 <button type="button" data-action="checkUpdate" style="height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0">Preveri</button>
 </div>
 </section>
-<input type="file" id="import-file-input" accept="application/json" style="display:none">
+<input type="file" id="import-file-input" accept="application/json,.json,text/plain" style="display:none">
 </main>`;
-}
-
-function toCsv(data) {
-  const rows = [['type', 'date', 'name', 'exercise', 'kg', 'reps', 'set_note', 'exercise_note']];
-  const clean = t => String(t || '').replace(/[\r\n]+/g, ' ');
-  for (const w of data.workouts) {
-    for (const ex of w.exercises) {
-      ex.sets.forEach((s, i) => rows.push(['workout', w.dateISO, w.name, ex.name, s.kg, s.reps, clean(s.note), i === 0 ? clean(ex.note) : '']));
-    }
-  }
-  const wellRows = [['type', 'date', 'weight', 'bed', 'wake', 'quality', 'mood', 'energy', 'stress', 'note']];
-  for (const [iso, e] of Object.entries(data.wellness)) {
-    wellRows.push(['wellness', iso, e.weight, e.bed, e.wake, e.quality, e.mood, e.energy, e.stress, (e.note || '').replace(/[\r\n,]/g, ' ')]);
-  }
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  return rows.map(r => r.map(esc).join(',')).join('\n') + '\n\n' + wellRows.map(r => r.map(esc).join(',')).join('\n');
-}
-
-function downloadViaBrowser(filename, mime, content) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-// A plain <a download> click on a blob: URL is a no-op in the Android
-// WebView (there is no DownloadManager wired up for it) — the file must be
-// written to disk via the native Filesystem plugin, then handed to the
-// user through the native share sheet (save to Files/Drive, send by mail…).
-// Full backup: the app data plus every progress photo (base64) in one JSON file,
-// so a new phone gets everything back. Written piece by piece, so a backup with
-// many photos never has to cross the native bridge in one go.
-async function exportBackup(onProgress) {
-  const name = 'gym-aplikacija-kopija.json';
-  const data = store.data;
-  const photos = photoList(data);
-  if (!Capacitor.isNativePlatform()) {
-    const files = {};
-    for (const p of photos) { try { files[p.id] = await readPhotoB64(p); } catch (e) { /* missing file */ } }
-    downloadViaBrowser(name, 'application/json', JSON.stringify({ ...data, photoFiles: files }));
-    return true;
-  }
-  try {
-    const json = JSON.stringify(data);
-    await Filesystem.writeFile({ path: name, data: json.slice(0, -1) + ',"photoFiles":{', directory: Directory.Cache, encoding: Encoding.UTF8 });
-    let first = true, i = 0;
-    for (const p of photos) {
-      if (onProgress) onProgress(++i, photos.length);
-      let b64;
-      try { b64 = await readPhotoB64(p); } catch (e) { continue; }
-      await Filesystem.appendFile({ path: name, data: `${first ? '' : ','}${JSON.stringify(p.id)}:"${b64}"`, directory: Directory.Cache, encoding: Encoding.UTF8 });
-      first = false;
-    }
-    await Filesystem.appendFile({ path: name, data: '}}', directory: Directory.Cache, encoding: Encoding.UTF8 });
-    const { uri } = await Filesystem.getUri({ path: name, directory: Directory.Cache });
-    await Share.share({ title: name, url: uri, dialogTitle: 'Shrani varnostno kopijo (Drive, Datoteke …)' });
-    return true;
-  } catch (err) {
-    alert('Kopija ni uspela: ' + (err && err.message ? err.message : err));
-    return false;
-  }
-}
-
-async function exportFile(filename, mime, content) {
-  if (!Capacitor.isNativePlatform()) {
-    downloadViaBrowser(filename, mime, content);
-    return;
-  }
-  try {
-    const result = await Filesystem.writeFile({
-      path: filename,
-      data: content,
-      directory: Directory.Cache,
-      encoding: Encoding.UTF8
-    });
-    await Share.share({ title: filename, url: result.uri, dialogTitle: 'Deli ali shrani datoteko' });
-  } catch (err) {
-    alert('Izvoz ni uspel: ' + (err && err.message ? err.message : err));
-  }
 }
 
 export function mount(root, ctx) {
@@ -337,7 +240,19 @@ export function mount(root, ctx) {
 
   function wire() {
     root.querySelectorAll('[data-seg]').forEach(btn => btn.addEventListener('click', () => {
-      setSetting({ [btn.getAttribute('data-seg')]: btn.getAttribute('data-v') });
+      const key = btn.getAttribute('data-seg'), v = btn.getAttribute('data-v');
+      if (key === 'loadStep') {
+        setLoadStep(store.data, Number(v)); // running programs switch from the next session on
+        store.save();
+        toast(`Programi zaokrožijo na ${fmtKg(Number(v))} kg od naslednjega treninga.`);
+        return;
+      }
+      setSetting({ [key]: key === 'barKg' ? Number(v) : v });
+    }));
+    root.querySelectorAll('[data-plate]').forEach(btn => btn.addEventListener('click', () => {
+      const x = Number(btn.dataset.plate), cur = store.data.settings.plates && store.data.settings.plates.length ? store.data.settings.plates : DEFAULT_PLATES;
+      const next = cur.includes(x) ? cur.filter(p => p !== x) : [...cur, x].sort((a, b) => b - a);
+      if (next.length) setSetting({ plates: next });
     }));
     root.querySelectorAll('[data-accent]').forEach(btn => btn.addEventListener('click', () => {
       setSetting({ accent: btn.getAttribute('data-accent') });
@@ -345,25 +260,22 @@ export function mount(root, ctx) {
     root.querySelectorAll('[data-toggle]').forEach(btn => btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-toggle');
       const t = { ...store.data.settings.toggles };
-      t[key] = !t[key];
+      t[key] = btn.getAttribute('aria-pressed') !== 'true';
       setSetting({ toggles: t });
     }));
     root.querySelector('[data-action="editProfile"]').addEventListener('click', (e) => {
       e.preventDefault();
       const name = prompt('Tvoje ime:', store.data.settings.userName || '');
-      if (name && name.trim()) setSetting({ userName: name.trim() });
-    });
-    root.querySelector('[data-action="editHeight"]').addEventListener('click', () => {
-      const cur = store.data.settings.heightCm;
-      const val = prompt('Višina v cm:', String(cur));
-      const num = parseFloat(val);
-      if (val != null && !isNaN(num) && num > 0) setSetting({ heightCm: Math.round(num) });
+      if (name != null) setSetting({ userName: name.trim().slice(0, 40) });
     });
     root.querySelector('[data-action="editGoalWeight"]').addEventListener('click', () => {
       const cur = store.data.settings.goalWeightKg;
-      const val = prompt('Ciljna teža v kg:', String(cur));
-      const num = parseFloat(String(val).replace(',', '.'));
-      if (val != null && !isNaN(num) && num > 0) setSetting({ goalWeightKg: num });
+      const val = prompt('Ciljna teža v kg (prazno = brez cilja):', cur ? fmtKg(cur) : '');
+      if (val == null) return;
+      const num = toNum(val);
+      if (!val.trim()) setSetting({ goalWeightKg: null });
+      else if (num >= 30 && num <= 300) setSetting({ goalWeightKg: Math.round(num * 10) / 10 });
+      else toast('Ciljna teža je med 30 in 300 kg.');
     });
     root.querySelector('[data-action="goalDown"]').addEventListener('click', () => {
       setSetting({ goalPerWeek: Math.max(1, store.data.settings.goalPerWeek - 1) });
@@ -379,16 +291,20 @@ export function mount(root, ctx) {
       const n = parseInt(val, 10);
       if (val != null && n > 0 && n < 10000) setSetting({ nutritionGoals: { ...cur, [key]: n } });
     }));
-    root.querySelector('[data-action="suggestGoals"]')?.addEventListener('click', () => {
-      const mode = prompt('Cilj: vpiši "cut" (hujšanje), "vzdrževanje" ali "masa"', 'vzdrževanje');
-      if (mode == null) return;
-      const m = /cut|huj/i.test(mode) ? 'cut' : /mas|bulk/i.test(mode) ? 'bulk' : 'maintain';
-      const weights = Object.entries(store.data.wellness).filter(([, e]) => e.weight).sort(([a], [b]) => a.localeCompare(b));
-      const w = weights.length ? weights[weights.length - 1][1].weight : null;
-      const g = suggestGoals(w, m);
-      if (confirm(`Predlog${w ? ` za ${String(w).replace('.', ',')} kg` : ''}: ${g.kcal} kcal, beljakovine ${g.protein} g, OH ${g.carbs} g, maščobe ${g.fat} g. Gre za grob začetni približek — prilagodi ga po 2–3 tednih glede na spremembo teže. Uporabim?`)) {
-        setSetting({ nutritionGoals: g });
-      }
+    root.querySelector('[data-action="suggestGoals"]')?.addEventListener('click', async () => {
+      const m = await ask({
+        title: 'Kaj je tvoj cilj?', text: 'Predlog je grob začetni približek. Po 2–3 tednih ga popravi glede na spremembo teže.',
+        buttons: [{ key: 'cut', label: 'Hujšanje', kind: 'plain' }, { key: 'maintain', label: 'Vzdrževanje', kind: 'plain' }, { key: 'bulk', label: 'Pridobivanje mase', kind: 'plain' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
+      });
+      if (!m || m === 'no') return;
+      const last = Object.entries(store.data.wellness).filter(([, e]) => e.weight).sort(([a], [b]) => b.localeCompare(a))[0];
+      const w = last ? last[1].weight : null, g = suggestGoals(w, m);
+      const ok = await ask({
+        title: `${g.kcal} kcal na dan`,
+        text: `Beljakovine ${g.protein} g, ogljikovi hidrati ${g.carbs} g, maščobe ${g.fat} g. ${w ? `Izračunano za ${fmtKg(w)} kg.` : 'Teže še nisi vpisal, zato je izračun za 80 kg.'}`,
+        buttons: [{ key: 'yes', label: 'Uporabi', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
+      });
+      if (ok === 'yes') setSetting({ nutritionGoals: g });
     });
     root.querySelector('[data-action="ownProducts"]')?.addEventListener('click', openOwnProducts);
     root.querySelector('[data-action="editPlateau"]').addEventListener('click', () => {
@@ -403,17 +319,18 @@ export function mount(root, ctx) {
     });
     root.querySelector('[data-action="editRest"]').addEventListener('click', () => {
       const cur = store.data.settings.defaultRestSec;
-      const val = prompt('Privzeti počitek (sekunde):', String(cur));
-      const num = parseInt(val, 10);
-      if (val != null && !isNaN(num) && num > 0) setSetting({ defaultRestSec: num });
+      const val = prompt('Privzeti počitek (npr. 2:30 ali 150 sekund):', `${Math.floor(cur / 60)}:${String(cur % 60).padStart(2, '0')}`);
+      if (val == null) return;
+      const m = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(val), num = m ? Number(m[1]) * 60 + Number(m[2]) : toNum(val);
+      if (num >= 5 && num <= 1800) setSetting({ defaultRestSec: Math.round(num) });
+      else toast('Počitek je od 5 sekund do 30 minut.');
     });
     root.querySelector('[data-action="exportCsv"]').addEventListener('click', () => exportFile('gym-aplikacija.csv', 'text/csv', toCsv(store.data)));
     root.querySelector('[data-action="exportJson"]').addEventListener('click', () => exportFile('gym-aplikacija.json', 'application/json', JSON.stringify(store.data, null, 2)));
-    root.querySelector('[data-action="exportPdf"]').addEventListener('click', () => alert('Izvoz v PDF še ni na voljo v tej različici.'));
     root.querySelector('[data-action="backupNow"]').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
-      const ok = await exportBackup((i, n) => { btn.textContent = `Pripravljam slike ${i}/${n} …`; });
+      const ok = await exportBackup(store.data, (i, n) => { btn.textContent = `Pripravljam slike ${i}/${n} …`; });
       btn.disabled = false;
       btn.textContent = 'Ustvari kopijo zdaj';
       if (ok) setSetting({ lastBackupAt: Date.now() });
@@ -425,23 +342,32 @@ export function mount(root, ctx) {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async () => {
-        let parsed;
-        try {
-          parsed = JSON.parse(reader.result);
-          if (!parsed || typeof parsed !== 'object' || !parsed.settings) throw new Error('invalid');
-        } catch (e) {
-          alert('Datoteke ni bilo mogoče prebrati. Preveri, ali gre za izvoženo JSON datoteko iz te aplikacije.');
+        let parsed = null;
+        try { parsed = JSON.parse(reader.result); } catch (e) { /* not JSON */ }
+        if (!usable(parsed) || !parsed.settings) {
+          alert('Datoteke ni bilo mogoče prebrati. Izberi datoteko .json, ki jo je naredila ta aplikacija.');
           return;
         }
         const files = parsed.photoFiles;
         delete parsed.photoFiles;
+        const last = d => d.workouts.map(w => w.dateISO).sort().pop();
+        const about = d => `${plural(d.workouts.length, ['trening', 'treninga', 'treningi', 'treningov'])}${last(d) ? `, zadnji ${fmtDate(fromIso(last(d)))} ${last(d).slice(0, 4)}` : ''}`;
+        const now = store.data;
+        if (now.workouts.length || Object.keys(now.wellness).length) {
+          const yes = await ask({
+            title: 'Zamenjam vse podatke s kopijo?',
+            text: `V kopiji: ${about(parsed)}.<br>Zdaj v aplikaciji: ${about(now)}. Ti podatki bodo zamenjani.`,
+            buttons: [{ key: 'yes', label: 'Obnovi iz kopije', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
+          });
+          if (yes !== 'yes') return;
+        }
         let restored = 0;
         if (files && typeof files === 'object') {
           try { restored = await restorePhotoFiles(files); } catch (e) { alert('Nekaterih slik ni bilo mogoče obnoviti: ' + (e && e.message ? e.message : e)); }
         }
         store.data = migrate(parsed);
         store.save();
-        alert(`Podatki so bili uspešno uvoženi${restored ? ` (tudi ${restored} slik)` : ''}.`);
+        toast(`Obnovljeno: ${about(store.data)}${restored ? `, slik ${restored}` : ''}.`);
       };
       reader.readAsText(file);
       fileInput.value = '';
@@ -469,7 +395,7 @@ export function mount(root, ctx) {
       btn.disabled = false;
     });
     root.querySelector('[data-action="deleteAll"]').addEventListener('click', () => {
-      if (confirm('Izbrišem vse podatke aplikacije (treningi, predloge, počutje, slike, nastavitve)? Tega dejanja ni mogoče razveljaviti.')) {
+      if (confirm('Izbrišem vse podatke aplikacije (treningi, predloge, počutje, slike, nastavitve)? Tega ni mogoče razveljaviti. Samodejne kopije v mapi Dokumenti ostanejo.')) {
         removeAllPhotoFiles();
         store.reset();
         ctx.navigate('home');
@@ -478,5 +404,6 @@ export function mount(root, ctx) {
   }
 
   render();
+  if (ctx.params.kopija) root.querySelector('[data-action="restoreBackup"]').scrollIntoView({ block: 'center' });
   return store.subscribe(render);
 }

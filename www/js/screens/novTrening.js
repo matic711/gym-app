@@ -1,81 +1,22 @@
-import { store, uid, isoDate } from '../state.js';
-import { fmtNum, escapeHtml, fromIso, fmtDateShort } from '../util.js';
+import { store, uid } from '../state.js';
+import { fmtNum, escapeHtml, fromIso, fmtDateShort, toNum, plural } from '../util.js';
 import { openExercisePicker } from '../components/exercisePicker.js';
-import { recommend, lockRanges, setDp, effectiveRule } from '../progression.js';
+import { openSetSheet, openExerciseSheet, openRestSheet } from '../components/workoutSheets.js';
+import { ask, toast } from '../components/dialog.js';
+import { lockRanges, setDp, effectiveRule, bodyweightLike } from '../progression.js';
 import { plateauFor } from '../plateau.js';
-import { isBench, experimentRec, experimentOf, tagWorkout } from '../experiment.js';
-import { programRec, tagFullWorkout } from '../programs.js';
-import { liftRec, tagLiftWorkout } from '../liftPrograms.js';
+import { exerciseHistory } from '../stats.js';
 import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.js';
-import { LIFTS } from '../programs.js';
+import { LIFTS, fmtKg } from '../programs.js';
+import {
+  recFor, planRows, planFor, prevFor, fitRows, tick, untick, emptySet, isWarmRow, kgText, groupOf, nextSet, cleanGroups, restSecFor,
+  finishState, savedWorkout, programShare, commitWorkout, lastNote, exKey
+} from '../activeWorkout.js';
+import { startRest, adjustRest, stopRest, restOf, restLeftMs, unlockAudio, keepAwake, resumeRest } from '../restTimer.js';
 
 const REC_COLORS = { up: 'var(--good)', reps: 'var(--accentText)', hold: 'var(--mood)', deload: 'var(--danger)', calib: 'var(--accentText)', program: 'var(--accentText)' };
 const REC_ICONS = { up: '↑', reps: '+1', hold: '=', deload: '↓', calib: '≈', program: '' };
-
-// The suggestion for an exercise: the bench experiment's session while a
-// program runs, otherwise double progression / the automatic suggestion.
-function recFor(data, name) {
-  const pr = programRec(data, data.activeWorkout, name);
-  if (pr) return pr;
-  const lr = liftRec(data, data.activeWorkout, name);
-  if (lr) return lr;
-  if (isBench(name) && experimentOf(data).active && !(data.activeWorkout && data.activeWorkout.programSession)) return experimentRec(data);
-  return recommend(data, name);
-}
-
-// Untouched exercises get exactly as many rows as the prescription has
-// (double progression or the bench program). Returns true if anything changed.
-function fitRows(data) {
-  const w = data.activeWorkout;
-  if (!w) return false;
-  let changed = false;
-  for (const ex of w.exercises) {
-    const untouched = ex.sets.every(st => !st.done && String(st.kg).trim() === '' && String(st.reps).trim() === '');
-    if (!untouched) continue;
-    const rec = recFor(data, ex.name);
-    if (!rec || !rec.plan || !rec.plan.length || !(rec.program || (rec.rule && rec.rule.dp))) continue;
-    if (ex.sets.length !== rec.plan.length) {
-      ex.sets = rec.plan.map(() => ({ kg: '', reps: '', done: false }));
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-function fmtKgInput(kg) { return kg == null || Number.isNaN(Number(kg)) ? '' : String(Math.round(kg * 100) / 100).replace('.', ','); }
-
-// Suggested weight/reps for set row si: the planned row, or another working set past the plan.
-function planRow(rec, si) {
-  if (rec.plan && rec.plan[si]) return rec.plan[si];
-  const work = rec.plan ? rec.plan.filter(r => r.working) : [];
-  if (work.length) return { ...work[work.length - 1], label: '' };
-  return { kg: rec.kg, reps: rec.reps[rec.reps.length - 1], working: true };
-}
-
-// Last note written for this exercise in an earlier workout: { dateISO, note }.
-function lastNote(data, exerciseName) {
-  const sorted = [...data.workouts].sort((a, b) => b.dateISO.localeCompare(a.dateISO));
-  for (const w of sorted) {
-    const ex = w.exercises.find(e => e.name.toLowerCase() === exerciseName.toLowerCase());
-    if (!ex) continue;
-    const setNotes = ex.sets.map((st, i) => (st.note ? `${i + 1}. serija: ${st.note}` : '')).filter(Boolean);
-    const text = [ex.note, ...setNotes].filter(Boolean).join(' · ');
-    if (text) return { dateISO: w.dateISO, note: text };
-  }
-  return null;
-}
-
-function findPrevSet(data, exerciseName, setIndex) {
-  const sorted = [...data.workouts].sort((a, b) => b.dateISO.localeCompare(a.dateISO));
-  for (const w of sorted) {
-    const ex = w.exercises.find(e => e.name.toLowerCase() === exerciseName.toLowerCase());
-    if (ex && ex.sets[setIndex]) {
-      const s = ex.sets[setIndex];
-      return `${fmtKgInput(Number(s.kg) || 0)} × ${s.reps}`;
-    }
-  }
-  return '—';
-}
+const RPE_QUICK = [6, 7, 8, 8.5, 9, 9.5, 10];
 
 function ensureActiveWorkout(ctx) {
   const data = store.data;
@@ -97,67 +38,44 @@ function missingHtml(data, w) {
 <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes je v planu</div>
 ${miss.map(p => `<div style="font-size: 15px; font-weight: 600">${escapeHtml(label(p))}</div>`).join('')}
 <div style="display: flex; gap: 10px">
-<button type="button" data-action="addToday" style="height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Dodaj na vrh</button>
-<button type="button" data-action="dismissToday" style="height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ne danes</button>
+<button type="button" data-action="addToday" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Dodaj na vrh</button>
+<button type="button" data-action="dismissToday" style="height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ne danes</button>
 </div>
 </section>`;
 }
 
-function restSecToLabel(sec) {
-  const m = Math.floor(sec / 60), s = sec % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
+export const mmss = sec => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.round(sec % 60))).padStart(2, '0')}`;
 
-function formatRestMs(ms) {
-  const sec = Math.max(0, Math.round(ms / 1000));
-  return restSecToLabel(sec);
-}
-
-function computeVals(data) {
-  const w = data.activeWorkout;
-  let volume = 0, doneCount = 0, setCount = 0;
-  const rowBase = 'display: grid; grid-template-columns: 40px minmax(0, 1fr) 64px 56px 44px; gap: 8px; align-items: center; padding: 4px; border-radius: 12px;';
-  const checkBase = 'width: 44px; height: 36px; border: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer;';
-
-  const exercises = w.exercises.map((ex, ei) => {
-    const rec0 = recFor(data, ex.name);
-    const rec = rec0 && !rec0.blocked ? rec0 : null;
-    const plateau = rec && !rec.program ? plateauFor(data, ex.name) : null;
-    const rows = ex.sets.map((s, si) => {
-      setCount++;
-      const kgNum = parseFloat(String(s.kg).replace(',', '.')) || 0;
-      const repsNum = parseFloat(String(s.reps).replace(',', '.')) || 0;
-      if (s.done) { doneCount++; volume += kgNum * repsNum; }
-      const prev = findPrevSet(data, ex.name, si);
-      const hint = prev.split(' × ');
-      const pr = rec ? planRow(rec, si) : null;
-      return {
-        s, si,
-        n: si + 1,
-        prev,
-        label: pr && pr.label ? pr.label : '',
-        kgHint: rec ? fmtKgInput(planRow(rec, si).kg) : hint[0] === '—' ? '0' : hint[0],
-        repHint: rec ? String(planRow(rec, si).reps) : hint[1] || '0',
-        rowStyle: rowBase + (s.done ? ' background: var(--accentSoft);' : ''),
-        checkStyle: checkBase + (s.done ? ' background: var(--accent); color: var(--onAccent);' : ' background: var(--fill); color: var(--text2);'),
-        restBefore: null
-      };
+// Suggestions, last results and notes per exercise. They depend on finished
+// workouts, not on what is typed, so they are worked out once per visit.
+let cache = new Map();
+function infoOf(data, ex) {
+  const key = exKey(ex.name);
+  if (!cache.has(key)) {
+    const rec = recFor(data, ex.name);
+    const soft = !rec || (!rec.program && !(rec.rule && rec.rule.dp));
+    const dp = soft ? effectiveRule(data, ex.name) : null;
+    const hist = exerciseHistory(data, ex.name);
+    cache.set(key, {
+      rec, plateau: rec && !rec.blocked && !rec.program ? plateauFor(data, ex.name) : null,
+      dpOffer: dp && !dp.off ? dp : null, prev: hist[hist.length - 1] || null, note: lastNote(data, ex.name)
     });
-    for (let i = 1; i < rows.length; i++) {
-      const prevSet = rows[i - 1].s, curSet = rows[i].s;
-      if (prevSet.doneAt && curSet.doneAt) {
-        rows[i].restBefore = formatRestMs(curSet.doneAt - prevSet.doneAt);
-      }
-    }
-    const soft = !rec0 || (!rec0.program && !(rec0.rule && rec0.rule.dp));
-    const dpOffer = soft ? effectiveRule(data, ex.name) : null;
-    return { ex, ei, rows, rec: rec0, plateau, dpOffer: dpOffer && !dpOffer.off ? dpOffer : null, prevNote: lastNote(data, ex.name) };
-  });
-
-  return { exercises, volume: fmtNum(volume), doneCount, setCount };
+  }
+  return cache.get(key);
 }
 
-const applyBtn = ei => `<button type="button" data-action="applyRec" data-ei="${ei}" style="height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0">Uporabi</button>`;
+function totalsOf(w) {
+  let volume = 0, done = 0, all = 0;
+  for (const ex of w.exercises) for (const s of ex.sets) {
+    if (s.warm) continue;
+    all++;
+    if (s.done) { done++; volume += (toNum(s.kg) || 0) * (toNum(s.reps) || 0); }
+  }
+  return { volume, done, all };
+}
+
+const applyBtn = ei => `<button type="button" data-action="applyRec" data-ei="${ei}" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0">Uporabi</button>`;
+const dpBtn = (ei, o) => `<button type="button" data-action="enableDp" data-ei="${ei}" style="align-self: flex-start; border: 0; background: transparent; padding: 6px 0; color: var(--accentText); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer">Vklopi double progression (${o.sets || 3} × ${o.min}–${o.max})</button>`;
 
 function recCardHtml(rec, ei, ex, plateau, dpOffer) {
   const box = (inner, side = '') => `<div style="margin: 0 4px; padding: 10px 10px 10px 12px; border-radius: 12px; background: var(--fill); display: flex; align-items: center; gap: 10px">
@@ -172,9 +90,9 @@ ${small(rec.reason)}${rec.note ? small(rec.note, 'var(--mood)') : ''}`, rec.bloc
     const r = rec.rule;
     const step = String(r.step).replace('.', ',');
     const status = rec.type === 'up'
-      ? `<div style="padding: 6px 10px; border-radius: 10px; background: var(--good); color: var(--onAccent); font-size: 13px; font-weight: 700">Dvigni težo: ${fmtKgInput(rec.kg)} kg (+${step})</div>`
+      ? `<div style="padding: 6px 10px; border-radius: 10px; background: var(--good); color: var(--onAccent); font-size: 13px; font-weight: 700">Dvigni težo: ${kgText(rec.kg)} kg (+${step})</div>`
       : rec.type === 'deload' ? small('Zmanjšaj težo in gradi nazaj.', 'var(--danger)')
-        : rec.toGo > 0 && rec.type !== 'calib' ? small(`Do ${fmtKgInput(rec.nextKg)} kg manjka še ${rec.toGo} ${rec.toGo === 1 ? 'ponovitev' : rec.toGo === 2 ? 'ponovitvi' : rec.toGo <= 4 ? 'ponovitve' : 'ponovitev'}.`, 'var(--text)') : '';
+        : rec.toGo > 0 && rec.type !== 'calib' ? small(`Do ${kgText(rec.nextKg)} kg manjka še ${plural(rec.toGo, ['ponovitev', 'ponovitvi', 'ponovitve', 'ponovitev'])}.`, 'var(--text)') : '';
     return box(`<a href="#/vaja?name=${encodeURIComponent(ex.name)}" style="font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accentText); text-decoration: none">Double progression · ${r.sets} × ${r.min}–${r.max} ›</a>
 <div style="font-size: 16px; font-weight: 700; color: ${REC_COLORS[rec.type] || 'var(--text)'}">Danes: ${rec.title}</div>
 ${status}${small(rec.reason)}${small(`${rec.note ? 'Osnova' : 'Zadnjič'}: ${rec.last}`)}${rec.note ? small(rec.note, 'var(--mood)') : ''}
@@ -183,296 +101,448 @@ ${plateau && !plateau.cut ? `<a href="#/vaja?name=${encodeURIComponent(ex.name)}
   return box(`<div style="font-size: 14px; font-weight: 700; color: ${REC_COLORS[rec.type]}">${REC_ICONS[rec.type]} Predlog: ${rec.title}</div>
 ${small(rec.reason)}${small(`${rec.note ? 'Osnova' : 'Zadnjič'}: ${rec.last}`)}${rec.note ? small(rec.note, 'var(--mood)') : ''}
 ${plateau && !plateau.cut ? `<a href="#/vaja?name=${encodeURIComponent(ex.name)}" style="font-size: 12px; font-weight: 600; color: var(--mood); text-decoration: none">Plato ${plateau.weeks} t. — poglej predloge →</a>` : ''}
-${dpOffer ? `<button type="button" data-action="enableDp" data-ei="${ei}" style="align-self: flex-start; border: 0; background: transparent; padding: 2px 0; color: var(--accentText); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">Vklopi double progression (${dpOffer.sets || 3} × ${dpOffer.min}–${dpOffer.max})</button>` : ''}`, applyBtn(ei));
+${dpOffer ? dpBtn(ei, dpOffer) : ''}`, applyBtn(ei));
 }
 
 const noteIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"></path><path d="M9 11h6M9 15h4"></path></svg>';
+const clockIcon = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M10 2h4"></path></svg>`;
 const noteFieldStyle = 'width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--fill); padding: 8px 10px; font: inherit; font-size: 14px; color: var(--text); outline: none; resize: none;';
+const COLS = '34px minmax(58px, 1fr) minmax(56px, 68px) minmax(44px, 58px) minmax(42px, 48px)';
+const inputStyle = 'height: 42px; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 16px; font-weight: 600; color: var(--text); outline: none;';
 
-function template(w, vm, restLabel, open) {
-  const exercisesHtml = vm.exercises.map(({ ex, ei, rows, rec, plateau, dpOffer, prevNote }) => `
-<section style="background: var(--card); border-radius: 22px; padding: 16px 12px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
-<div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
-<div style="display: flex; flex-direction: column; gap: 2px">
-<h2 style="margin: 0; font-size: 17px; font-weight: 600; color: var(--accentText)">${ex.name}</h2>
-<div style="font-size: 12px; color: var(--text2)">${ex.muscle || ''}</div>
+function setRowHtml(data, w, ex, ei, si, info, ui) {
+  const s = ex.sets[si];
+  const rec = info.rec && !info.rec.blocked ? info.rec : null;
+  const plan = planFor(rec, ex.sets, si), prev = prevFor(info.prev, ex.sets, si);
+  const n = ex.sets.slice(0, si + 1).filter(x => !!x.warm === !!s.warm).length;
+  const name = s.warm ? `${n}. ogrevalna serija` : `${n}. serija`;
+  const showPrev = data.settings.toggles.prevValues !== false;
+  const kgHint = plan ? kgText(plan.kg) : prev ? kgText(prev.kg) : bodyweightLike(ex.name) ? '0' : '';
+  const repHint = plan ? (plan.confirm ? '' : String(plan.reps)) : prev ? String(prev.reps) : '';
+  const label = plan && plan.label && !(s.warm && plan.label === 'ogrevanje') ? plan.label : '';
+  const before = si > 0 ? ex.sets[si - 1] : null;
+  const rested = before && before.doneAt && s.doneAt && s.doneAt > before.doneAt ? Math.round((s.doneAt - before.doneAt) / 1000) : 0;
+  const err = ui.error && ui.error.ei === ei && ui.error.si === si ? ui.error : null;
+  const askRpe = s.done && ui.rpe && ui.rpe.ei === ei && ui.rpe.si === si;
+  const at = `data-ei="${ei}" data-si="${si}"`;
+  const bad = f => (err && err.field === f ? ' box-shadow: inset 0 0 0 2px var(--danger);' : '');
+  return `${rested > 0 && rested < 3600 ? `<div style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 1px 0; font-size: 12px; font-weight: 600; color: var(--text2)">${clockIcon(12)}Počitek ${mmss(rested)}</div>` : ''}
+<div data-row="${ei}:${si}" style="display: grid; grid-template-columns: ${COLS}; gap: 7px; align-items: center; padding: 3px 4px; border-radius: 12px;${s.done ? ' background: var(--accentSoft);' : ''}">
+<button type="button" data-action="setMenu" ${at} aria-label="${escapeHtml(ex.name)}, ${name}: možnosti" style="border: 0; background: ${s.done ? 'transparent' : 'var(--fill)'}; border-radius: 10px; padding: 0; height: 42px; font: inherit; font-size: 15px; font-weight: 700; color: ${s.warm ? 'var(--mood)' : 'var(--text)'}; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1">${s.warm ? 'O' : n}${s.note ? '<span style="width: 5px; height: 5px; border-radius: 3px; background: var(--accent); margin-top: 3px"></span>' : ''}</button>
+<div style="font-size: 14px; color: var(--text2); min-width: 0; line-height: 1.25">${showPrev ? `<div style="white-space: nowrap">${prev ? `${kgText(prev.kg)}×${prev.reps}` : s.rpe ? '' : '—'}</div>` : ''}${s.rpe ? `<div style="font-size: 12px; color: var(--text); font-weight: 600; white-space: nowrap">RPE ${fmtKg(s.rpe)}</div>` : ''}${label ? `<div style="font-size: 11px; font-weight: 600; color: var(--accentText)">${label}</div>` : ''}</div>
+<input type="text" inputmode="decimal" autocomplete="off" aria-label="${escapeHtml(ex.name)}, ${name}, teža v kg" data-field="kg" ${at} value="${escapeHtml(s.kg)}" placeholder="${kgHint || 'kg'}" style="${inputStyle}${bad('kg')}">
+<input type="text" inputmode="numeric" autocomplete="off" aria-label="${escapeHtml(ex.name)}, ${name}, ponovitve" data-field="reps" ${at} value="${escapeHtml(s.reps)}" placeholder="${repHint || 'pon.'}" style="${inputStyle}${bad('reps')}">
+<button type="button" data-action="toggleSet" ${at} aria-label="${escapeHtml(ex.name)}, ${name}${s.done ? ' opravljena' : ', označi kot opravljeno'}" aria-pressed="${!!s.done}" style="width: 100%; height: 42px; border: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; ${s.done ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+</button>
 </div>
-<div style="display: flex; align-items: center">
-<button type="button" data-action="noteEx" data-ei="${ei}" aria-label="Beležka za vajo" aria-pressed="${!!ex.note}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: ${ex.note ? 'var(--accentText)' : 'var(--text2)'}; display: flex; align-items: center; justify-content: center; cursor: pointer">${noteIcon}</button>
-<button type="button" data-action="removeExercise" data-ei="${ei}" aria-label="Odstrani vajo" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer">
+${err ? `<div role="alert" style="padding: 0 6px 2px 48px; font-size: 13px; font-weight: 600; color: var(--danger)">${err.text}</div>` : ''}
+${askRpe ? `<div style="display: flex; align-items: center; gap: 4px; padding: 2px 4px 4px" role="group" aria-label="RPE za ${name}"><span style="font-size: 12px; font-weight: 700; color: var(--text2); width: 32px; flex-shrink: 0">RPE</span>${RPE_QUICK.map(v => `<button type="button" data-action="rpe" ${at} data-v="${v}" aria-pressed="${s.rpe === v}" style="flex: 1 1 0; min-width: 0; height: 38px; padding: 0; border: 0; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${s.rpe === v ? 'background: var(--accent); color: var(--onAccent)' : 'background: var(--fill); color: var(--text)'}">${fmtKg(v)}</button>`).join('')}</div>` : ''}
+${s.note ? `<div style="padding: 0 6px 2px 48px; font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${escapeHtml(s.note)}</div>` : ''}`;
+}
+
+// Letters of the supersets in order: A, B, …
+function groupLabels(w) {
+  const out = new Map();
+  let k = 0;
+  w.exercises.forEach((ex, i) => {
+    const g = groupOf(w, i);
+    if (g.length > 1 && g[0] === i) { const letter = String.fromCharCode(65 + (k++ % 26)); g.forEach((j, n) => out.set(j, { text: `${letter}${n + 1}`, first: n === 0, last: n === g.length - 1 })); }
+  });
+  return out;
+}
+
+function exerciseHtml(data, w, ei, ui, groups) {
+  const ex = w.exercises[ei], info = infoOf(data, ex), g = groups.get(ei);
+  const rec = info.rec;
+  return `
+<section data-ex="${ei}" style="background: var(--card); border-radius: 22px; padding: 14px 10px 12px; display: flex; flex-direction: column; gap: 7px; box-shadow: var(--shadow);${g ? ' border-left: 4px solid var(--accent);' : ''}">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px">
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600; color: var(--accentText); overflow-wrap: anywhere">${g ? `<span style="font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 8px; background: var(--accentSoft); margin-right: 6px; vertical-align: 2px">${g.text}</span>` : ''}${escapeHtml(ex.name)}</h2>
+<div style="font-size: 12px; color: var(--text2)">${g && g.first ? 'Superset · počitek po zadnji vaji' : escapeHtml(ex.muscle || '')}</div>
+</div>
+<div style="display: flex; align-items: center; flex-shrink: 0">
+<button type="button" data-action="noteEx" data-ei="${ei}" aria-label="${escapeHtml(ex.name)}: beležka" aria-pressed="${!!ex.note}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: ${ex.note ? 'var(--accentText)' : 'var(--text2)'}; display: flex; align-items: center; justify-content: center; cursor: pointer">${noteIcon}</button>
+<button type="button" data-action="exMenu" data-ei="${ei}" aria-label="${escapeHtml(ex.name)}: možnosti" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
 </button>
 </div>
 </div>
-${prevNote ? `<div style="margin: 0 4px; font-size: 12px; color: var(--text2); display: flex; gap: 6px"><span style="flex-shrink: 0; font-weight: 600">Beležka ${fmtDateShort(fromIso(prevNote.dateISO))}:</span><span style="overflow-wrap: anywhere">${escapeHtml(prevNote.note)}</span></div>` : ''}
-${ex.note || open.has('e' + ei) ? `<div style="margin: 0 4px"><textarea rows="2" data-note-ex="${ei}" placeholder="Beležka za vajo — občutek, tehnika, bolečina …" style="${noteFieldStyle}">${escapeHtml(ex.note || '')}</textarea></div>` : ''}
-${rec ? recCardHtml(rec, ei, ex, plateau, dpOffer) : dpOffer ? `<div style="margin: 0 4px"><button type="button" data-action="enableDp" data-ei="${ei}" style="border: 0; background: transparent; padding: 2px 0; color: var(--accentText); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">Vklopi double progression (${dpOffer.sets || 3} × ${dpOffer.min}–${dpOffer.max})</button></div>` : ''}
-<div style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 64px 56px 44px; gap: 8px; padding: 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text2)">
+${info.note ? `<div style="margin: 0 4px; font-size: 12px; color: var(--text2); display: flex; gap: 6px"><span style="flex-shrink: 0; font-weight: 600">Beležka ${fmtDateShort(fromIso(info.note.dateISO))}:</span><span style="overflow-wrap: anywhere">${escapeHtml(info.note.note)}</span></div>` : ''}
+${ex.note || ui.openNotes.has(ex) ? `<div style="margin: 0 4px"><textarea rows="2" data-note-ex="${ei}" aria-label="Beležka za ${escapeHtml(ex.name)}" placeholder="Beležka za vajo — občutek, tehnika, bolečina …" style="${noteFieldStyle}">${escapeHtml(ex.note || '')}</textarea></div>` : ''}
+${rec ? recCardHtml(rec, ei, ex, info.plateau, info.dpOffer) : info.dpOffer ? `<div style="margin: 0 4px">${dpBtn(ei, info.dpOffer)}</div>` : ''}
+<div style="display: grid; grid-template-columns: ${COLS}; gap: 7px; padding: 2px 4px 0; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text2)">
 <div style="text-align: center">Ser.</div>
-<div>Prejšnje</div>
+<div>${data.settings.toggles.prevValues !== false ? 'Prejšnje' : ''}</div>
 <div style="text-align: center">kg</div>
 <div style="text-align: center">Pon.</div>
 <div style="text-align: center">✓</div>
 </div>
-${rows.map(r => `
-${r.restBefore ? `
-<div style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 0; font-size: 12px; font-weight: 600; color: var(--text2)">
-<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M10 2h4"></path></svg>
-Počitek ${r.restBefore}
-</div>` : ''}
-<div style="${r.rowStyle}">
-<button type="button" data-action="noteSet" data-ei="${ei}" data-si="${r.si}" aria-label="Serija ${r.n}, beležka" style="border: 0; background: transparent; padding: 0; height: 36px; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1">${r.n}${r.s.note ? '<span style="width: 5px; height: 5px; border-radius: 3px; background: var(--accent); margin-top: 3px"></span>' : ''}</button>
-<div style="font-size: 14px; color: var(--text2); min-width: 0">${r.prev}${r.label ? `<div style="font-size: 11px; font-weight: 600; color: var(--accentText)">${r.label}</div>` : ''}</div>
-<input type="text" inputmode="decimal" aria-label="Serija ${r.n}, teža v kg" data-field="kg" data-ei="${ei}" data-si="${r.si}" value="${r.s.kg}" placeholder="${r.kgHint}" style="height: 36px; width: 64px; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 15px; font-weight: 600; color: var(--text); outline: none">
-<input type="text" inputmode="numeric" aria-label="Serija ${r.n}, ponovitve" data-field="reps" data-ei="${ei}" data-si="${r.si}" value="${r.s.reps}" placeholder="${r.repHint}" style="height: 36px; width: 56px; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 15px; font-weight: 600; color: var(--text); outline: none">
-<button type="button" data-action="toggleSet" data-ei="${ei}" data-si="${r.si}" aria-label="Serija ${r.n}${r.s.done ? ' opravljena' : ' označi kot opravljeno'}" aria-pressed="${r.s.done}" style="${r.checkStyle}">
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-</button>
-</div>
-${r.s.note || open.has(`s${ei}:${r.si}`) ? `<div style="padding: 0 4px 2px 52px"><input type="text" data-note-set="${ei}:${r.si}" value="${escapeHtml(r.s.note || '')}" placeholder="Beležka za ${r.n}. serijo — npr. RPE 9, pas, pomoč" style="${noteFieldStyle} height: 34px; padding: 0 10px; font-size: 13px"></div>` : ''}`).join('')}
-<button type="button" data-action="addSet" data-ei="${ei}" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; margin: 4px 4px 0">+ Dodaj serijo</button>
-</section>`).join('');
+${ex.sets.map((s, si) => setRowHtml(data, w, ex, ei, si, info, ui)).join('')}
+<button type="button" data-action="addSet" data-ei="${ei}" style="height: 42px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; margin: 3px 4px 0">+ Dodaj serijo</button>
+</section>`;
+}
 
+function template(data, w, ui) {
+  const groups = groupLabels(w);
+  const tile = (label, value, attr = '') => `<${attr ? `button type="button" ${attr}` : 'div'} style="text-align: left; border: 0; font: inherit; color: var(--text); background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow)${attr ? '; cursor: pointer' : ''}"><span style="font-size: 12px; color: var(--text2)">${label}</span><span style="font-size: 18px; font-weight: 700">${value}</span></${attr ? 'button' : 'div'}>`;
+  const quiet = (action, label, color) => `<button type="button" data-action="${action}" style="height: 48px; border: 0; background: transparent; color: ${color}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">${label}</button>`;
   return `
 <header style="padding: 16px 12px 0 8px; display: flex; align-items: center; justify-content: space-between">
 <a href="#/trening" style="height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 2px; color: var(--accentText); text-decoration: none; font-size: 16px; font-weight: 500">
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
 Trening
 </a>
-<div id="workout-timer" style="height: 32px; padding: 0 12px; border-radius: 16px; background: var(--fill); display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600">
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M10 2h4"></path></svg>
-<span data-timer-text>00:00</span>
-</div>
+<div id="workout-timer" style="height: 32px; padding: 0 12px; border-radius: 16px; background: var(--fill); display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600">${clockIcon(14)}<span data-timer-text>00:00</span></div>
 </header>
 
-<main style="padding: 8px 20px 0; display: flex; flex-direction: column; gap: 16px">
-<div style="display: flex; flex-direction: column; gap: 6px">
+<main style="padding: 8px 16px 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 0 4px">
 <label for="ime-treninga" style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">Ime treninga</label>
-<input id="ime-treninga" type="text" value="${w.name}" data-field="title" style="border: 0; outline: none; background: transparent; padding: 0; font: inherit; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; color: var(--text)">
+<input id="ime-treninga" type="text" value="${escapeHtml(w.name)}" style="border: 0; outline: none; background: transparent; padding: 0; font: inherit; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); width: 100%">
 </div>
 
 <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
-<div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow)">
-<div style="font-size: 12px; color: var(--text2)">Volumen</div>
-<div style="font-size: 18px; font-weight: 700">${vm.volume} <span style="font-size: 12px; font-weight: 500; color: var(--text2)">kg</span></div>
-</div>
-<div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow)">
-<div style="font-size: 12px; color: var(--text2)">Serije</div>
-<div style="font-size: 18px; font-weight: 700">${vm.doneCount} <span style="font-size: 12px; font-weight: 500; color: var(--text2)">/ ${vm.setCount}</span></div>
-</div>
-<div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow)">
-<div style="font-size: 12px; color: var(--text2)">Počitek</div>
-<div style="font-size: 18px; font-weight: 700; color: var(--accentText)">${restLabel}</div>
-</div>
+${tile('Volumen', '<span data-total="volume"></span> <span style="font-size: 12px; font-weight: 500; color: var(--text2)">kg</span>')}
+${tile('Delovne serije', '<span data-total="done"></span> <span style="font-size: 12px; font-weight: 500; color: var(--text2)">/ <span data-total="all"></span></span>')}
+${tile('Počitek ›', `<span style="color: var(--accentText)">${mmss(data.settings.defaultRestSec || 90)}</span>`, 'data-action="restMenu"')}
 </div>
 
-${missingHtml(store.data, w)}
+${missingHtml(data, w)}
 
-${exercisesHtml}
+${w.exercises.map((ex, ei) => exerciseHtml(data, w, ei, ui, groups)).join('')}
 
 <button type="button" data-action="addExercise" style="height: 52px; border: 0; border-radius: 16px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
 Dodaj vajo
 </button>
+<div style="display: grid; grid-template-columns: ${w.exercises.length ? '1fr 1fr' : '1fr'}; gap: 8px">
+${w.exercises.length ? quiet('saveTemplate', 'Shrani kot predlogo', 'var(--accentText)') : ''}
+${quiet('discard', 'Zavrzi trening', 'var(--danger)')}
+</div>
 </main>
 
-<footer style="position: fixed; bottom: 0; width: 100%; box-sizing: border-box; padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; background: var(--bar); border-top: 1px solid var(--line); max-width: 560px; margin: 0 auto; left: 50%; transform: translateX(-50%)">
-<button type="button" data-action="saveTemplate" style="height: 52px; border: 0; border-radius: 16px; background: var(--fill); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Shrani kot predlogo</button>
-<button type="button" data-action="finish" style="height: 52px; border: 0; border-radius: 16px; background: var(--accent); color: var(--onAccent); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 15px; font-weight: 600; cursor: pointer">Končaj trening</button>
+<footer style="position: fixed; bottom: 0; width: 100%; box-sizing: border-box; padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 16px); display: flex; flex-direction: column; gap: 10px; background: var(--bar); border-top: 1px solid var(--line); max-width: 560px; left: 50%; transform: translateX(-50%); z-index: 20">
+<div data-rest-bar></div>
+<button type="button" data-action="finish" style="height: 52px; border: 0; border-radius: 16px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Končaj trening</button>
 </footer>`;
 }
 
 export function mount(root, ctx) {
   ensureActiveWorkout(ctx);
+  cache = new Map();
   if (fitRows(store.data)) store.persist(store.data);
-  root.style.paddingBottom = 'calc(96px + env(safe-area-inset-bottom, 0px) + 20px)';
-  let timerInterval = null;
-  // Note fields opened by tapping the note icon / set number (shown while empty).
-  const openNotes = new Set();
-  let focusNote = null;
+  root.style.paddingBottom = 'calc(170px + env(safe-area-inset-bottom, 0px) + 20px)';
+  const ui = { openNotes: new Set(), error: null, rpe: null };
+  let focus = null, saveTimer = null, gone = false;
+  keepAwake(true);
+  resumeRest();
 
-  function updateTimerText() {
-    const w = store.data.activeWorkout;
+  const active = () => store.data.activeWorkout;
+  // Typing is saved a moment later, without drawing the screen again.
+  function persistSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 400); }
+  function flush() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; store.persist(store.data); } }
+  function change(fn) { fn(active()); clearTimeout(saveTimer); saveTimer = null; store.persist(store.data); render(); }
+
+  function paintTotals() {
+    const w = active();
     if (!w) return;
-    const el = root.querySelector('[data-timer-text]');
-    if (!el) return;
-    const elapsed = Math.max(0, Math.floor((Date.now() - w.startedAt) / 1000));
-    const m = Math.floor(elapsed / 60), s = elapsed % 60;
-    el.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    const t = totalsOf(w);
+    for (const [k, v] of [['volume', fmtNum(t.volume)], ['done', t.done], ['all', t.all]]) { const el = root.querySelector(`[data-total="${k}"]`); if (el) el.textContent = v; }
+  }
+  function paintClock() {
+    const w = active(), el = root.querySelector('[data-timer-text]');
+    if (w && el) {
+      const sec = Math.max(0, Math.floor((Date.now() - w.startedAt) / 1000)), h = Math.floor(sec / 3600);
+      el.textContent = h ? `${h}:${mmss(sec % 3600).padStart(5, '0')}` : mmss(sec).padStart(5, '0');
+    }
+    const left = root.querySelector('[data-rest-left]');
+    if (left && restOf()) {
+      left.textContent = mmss(Math.ceil(restLeftMs() / 1000));
+      const fill = root.querySelector('[data-rest-fill]');
+      if (fill) fill.style.width = `${Math.max(0, Math.min(100, restLeftMs() / 10 / restOf().total))}%`;
+    }
+  }
+  function paintRest() {
+    const bar = root.querySelector('[data-rest-bar]');
+    if (!bar) return;
+    const r = restOf();
+    bar.innerHTML = r ? `<div role="timer" aria-label="Počitek" style="position: relative; overflow: hidden; border-radius: 14px; background: var(--fill); display: flex; flex-direction: column; gap: 4px; padding: 6px 6px 8px 14px">
+<div data-rest-fill style="position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--accentSoft); transition: width 0.25s linear"></div>
+<div style="position: relative; display: flex; align-items: center; gap: 8px"><div style="flex-grow: 1; min-width: 0; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1" data-rest-left></div>
+${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map(([a, t]) => `<button type="button" data-action="${a}" aria-label="${a === 'restMinus' ? '15 sekund manj' : a === 'restPlus' ? '15 sekund več' : 'Preskoči počitek'}" style="position: relative; height: 44px; padding: 0 12px; border: 0; border-radius: 11px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0">${t}</button>`).join('')}</div>
+<div style="position: relative; font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${escapeHtml(r.next || 'Počitek')}</div>
+</div>` : '';
+    bar.style.display = r ? '' : 'none';
+    bar.querySelector('[data-action="restMinus"]')?.addEventListener('click', () => adjustRest(-15));
+    bar.querySelector('[data-action="restPlus"]')?.addEventListener('click', () => adjustRest(15));
+    bar.querySelector('[data-action="restSkip"]')?.addEventListener('click', stopRest);
+    paintClock();
   }
 
   function render() {
-    const w = store.data.activeWorkout;
+    const w = active();
+    if (gone) return;
     if (!w) { ctx.navigate('trening'); return; }
-    const vm = computeVals(store.data);
-    const restLabel = restSecToLabel(store.data.settings.defaultRestSec || 90);
-    root.innerHTML = template(w, vm, restLabel, openNotes);
-    updateTimerText();
+    root.innerHTML = template(store.data, w, ui);
+    paintTotals(); paintRest();
     wire();
-    if (focusNote) { root.querySelector(focusNote)?.focus(); focusNote = null; }
+    if (focus) { const el = root.querySelector(focus); focus = null; if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }
+  }
+  const reset = () => { cache = new Map(); };
+
+  // What to say about the set that comes next, for the rest bar and the notification.
+  function describe(n) {
+    if (!n) return 'Zadnja serija opravljena.';
+    const ex = active().exercises[n.ei], info = infoOf(store.data, ex), s = ex.sets[n.si];
+    const plan = planFor(info.rec, ex.sets, n.si), prev = prevFor(info.prev, ex.sets, n.si);
+    const kg = toNum(s.kg) ?? (plan ? plan.kg : prev ? prev.kg : null), reps = toNum(s.reps) ?? (plan ? (plan.amrap ? `${plan.reps}+` : plan.reps) : null);
+    const k = ex.sets.slice(0, n.si + 1).filter(x => !!x.warm === !!s.warm).length;
+    return `Naprej: ${ex.name}, ${s.warm ? 'ogrevalna' : `${k}. serija`}${kg != null ? ` · ${kgText(kg)} kg` : ''}${reps ? ` × ${reps}` : ''}`;
   }
 
-  function mutate(fn) {
-    fn(store.data.activeWorkout);
+  function toggle(ei, si) {
+    unlockAudio();
+    const w = active(), ex = w.exercises[ei], set = ex.sets[si];
+    ui.error = null;
+    if (set.done) {
+      if (Date.now() - (set.doneAt || 0) < 600) return; // the second half of a double tap
+      if (ui.rpe && ui.rpe.ei === ei && ui.rpe.si === si) ui.rpe = null;
+      change(() => untick(set));
+      return;
+    }
+    const info = infoOf(store.data, ex);
+    const err = tick(ex, si, planFor(info.rec, ex.sets, si), prevFor(info.prev, ex.sets, si));
+    if (err) { ui.error = { ei, si, ...err }; focus = `input[data-field="${err.field}"][data-ei="${ei}"][data-si="${si}"]`; render(); return; }
+    ui.rpe = !set.warm && store.data.settings.toggles.rpe !== false ? { ei, si } : null;
+    const next = nextSet(w, ei);
+    change(() => {});
+    if (next && next.rest) startRest(restSecFor(store.data, ex, set), describe(next));
+    else {
+      stopRest();
+      // Inside a superset: straight on to the next exercise.
+      if (next) { const el = root.querySelector(`[data-ex="${next.ei}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+  }
+
+  function applyRec(ei) {
+    const ex = active().exercises[ei], rec = infoOf(store.data, ex).rec;
+    if (!rec || rec.blocked) return;
+    change(() => {
+      const rows = planRows(rec);
+      const strict = rec.program || (rec.rule && rec.rule.dp);
+      for (const warm of [true, false]) {
+        const want = rows.filter(r => isWarmRow(r) === warm);
+        const have = ex.sets.filter(s => !!s.warm === warm);
+        want.forEach((row, i) => {
+          let s = have[i];
+          if (!s) { s = emptySet(warm); if (warm) ex.sets.splice(ex.sets.filter(x => x.warm).length, 0, s); else ex.sets.push(s); }
+          if (s.done) return;
+          s.kg = kgText(row.kg);
+          // Test attempts and sets to failure: the reps are what actually happened.
+          s.reps = row.confirm ? '' : String(row.reps);
+          s.auto = true;
+        });
+        // Prescribed exercises: drop leftover empty rows beyond the plan.
+        if (strict) for (const s of have.slice(want.length)) if (!s.done && String(s.reps).trim() === '') ex.sets.splice(ex.sets.indexOf(s), 1);
+      }
+    });
+  }
+
+  function pickExercise(title, group, use) {
+    openExercisePicker({ title, group, onPick: ({ name, muscle }) => { change(w => use(w, { name, muscle, sets: [emptySet(), emptySet(), emptySet()] })); reset(); if (fitRows(store.data)) store.persist(store.data); render(); } });
+  }
+
+  const actions = {
+    apply: applyRec,
+    addSet(ei) {
+      change(w => {
+        const sets = w.exercises[ei].sets, last = [...sets].reverse().find(s => !s.warm);
+        // The weight just used is offered again (as a suggestion, not a typed value).
+        sets.push({ kg: last ? last.kg : '', reps: '', done: false });
+      });
+    },
+    exMenu(ei) {
+      const ex = active().exercises[ei];
+      openExerciseSheet({
+        data: store.data, w: active(), ei, info: infoOf(store.data, ex),
+        change: fn => { ui.rpe = ui.error = null; change(fn); },
+        swap: () => pickExercise('Zamenjaj vajo', ex.muscle || '', (w, n) => {
+          // Sets already done stay with the old exercise; the new one takes the rest.
+          const done = ex.sets.filter(s => s.done), left = ex.sets.filter(s => !s.done && !s.warm).length;
+          n.sets = Array.from({ length: Math.max(1, left || 3) }, () => emptySet());
+          n.setsWanted = n.sets.length;
+          if (ex.ss) n.ss = ex.ss;
+          if (done.length) { ex.sets = done; w.exercises.splice(ei + 1, 0, n); } else w.exercises.splice(ei, 1, n);
+        }),
+        note: () => { ui.openNotes.add(ex); focus = `[data-note-ex="${ei}"]`; render(); },
+        remove: async () => {
+          const done = ex.sets.filter(s => s.done).length, rec = infoOf(store.data, ex).rec;
+          const program = rec && rec.program && !rec.blocked;
+          if (done || program || ex.note) {
+            const a = await ask({ title: `Odstranim ${ex.name}?`, text: [done ? `Izbrisane bodo tudi opravljene serije (${done}).` : '', program ? 'Vaja je del programa.' : ''].filter(Boolean).join(' '), buttons: [{ key: 'yes', label: 'Odstrani vajo', kind: 'danger' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }] });
+            if (a !== 'yes') return;
+          }
+          const w = active(), i = w.exercises.indexOf(ex);
+          if (i < 0) return;
+          change(() => { w.exercises.splice(i, 1); cleanGroups(w); ui.rpe = ui.error = null; });
+          toast(`${ex.name}: odstranjeno.`, { action: 'Razveljavi', ms: 6000, onAction: () => { if (active() !== w || gone) return; change(() => w.exercises.splice(Math.min(i, w.exercises.length), 0, ex)); } });
+        }
+      });
+    },
+    setMenu(ei, si) {
+      const ex = active().exercises[ei], set = ex.sets[si], info = infoOf(store.data, ex);
+      const plan = planFor(info.rec, ex.sets, si), prev = prevFor(info.prev, ex.sets, si);
+      openSetSheet({ data: store.data, ex, set, si, kg: toNum(set.kg) ?? (plan ? plan.kg : prev ? Number(prev.kg) : null), change: fn => { ui.error = null; ui.rpe = null; change(fn); } });
+    },
+    noteEx(ei) { const ex = active().exercises[ei]; if (ui.openNotes.has(ex) && !ex.note) ui.openNotes.delete(ex); else { ui.openNotes.add(ex); focus = `[data-note-ex="${ei}"]`; } render(); },
+    enableDp(ei) { const ex = active().exercises[ei]; setDp(store.data, ex.name, true); reset(); fitRows(store.data, ex); store.save(); }
+  };
+
+  async function finish() {
+    flush();
+    const w = active(), st = finishState(w);
+    let extra = () => false;
+    if (!st.done && !st.typed) {
+      const a = await ask({
+        title: st.auto ? 'Nobena serija ni odkljukana' : 'Trening je prazen',
+        text: st.auto ? `Izpolnjene so predlagane serije (${st.auto}), ni pa jasno, ali so opravljene.` : 'Ni opravljenih serij, zato ni česa shraniti.',
+        buttons: [...(st.auto ? [{ key: 'auto', label: 'Vse sem naredil, shrani', kind: 'primary' }] : []), { key: 'back', label: 'Nazaj na trening', kind: st.auto ? 'plain' : 'primary' }, { key: 'discard', label: 'Zavrzi trening', kind: 'danger' }]
+      });
+      if (a === 'discard') { dropWorkout(); return; }
+      if (a !== 'auto') return;
+      extra = () => true;
+    } else if (st.typed) {
+      const a = await ask({
+        title: st.done ? 'Nekaj serij ni odkljukanih' : 'Serije niso odkljukane',
+        text: `Vpisane, a neodkljukane: ${st.typed}. Ali so opravljene?`,
+        buttons: [{ key: 'all', label: 'Opravljene so, shrani tudi te', kind: 'primary' }, ...(st.done ? [{ key: 'done', label: 'Shrani samo odkljukane', kind: 'plain' }] : []), { key: 'back', label: 'Nazaj na trening', kind: 'quiet' }]
+      });
+      if (a !== 'all' && a !== 'done') return;
+      if (a === 'all') extra = s => !s.auto;
+    }
+    if (active() !== w) return;
+    const saved = savedWorkout(w, extra);
+    const count = [], notCounted = [];
+    for (const p of programShare(store.data, w, saved)) {
+      if (!p.done) { notCounted.push(p.name); continue; }
+      if (p.done * 2 < p.planned) {
+        const a = await ask({
+          title: 'Šteje kot opravljen trening programa?',
+          text: `${escapeHtml(p.name)}: narejenih ${p.done} od ${p.planned} delovnih serij. Če ne šteje, ti program ta trening ponudi še enkrat. Serije se shranijo v vsakem primeru.`,
+          buttons: [{ key: 'yes', label: 'Štej kot opravljen', kind: 'primary' }, { key: 'no', label: 'Ne štej, ponovil ga bom', kind: 'plain' }, { key: 'back', label: 'Nazaj na trening', kind: 'quiet' }]
+        });
+        if (a !== 'yes' && a !== 'no') return;
+        if (a === 'yes') count.push(p.key);
+      } else count.push(p.key);
+    }
+    const sets = saved.exercises.reduce((a, e) => a + e.sets.length, 0);
+    stopRest();
+    gone = true;
+    commitWorkout(store.data, w, saved, count);
+    lockRanges(store.data);
     store.save();
+    keepAwake(false);
+    ctx.navigate('home');
+    toast(`Shranjeno: ${plural(sets, ['serija', 'seriji', 'serije', 'serij'])}.${notCounted.length ? ` Program (${notCounted.join(', ')}) čaka na ta trening.` : ''}`, { ms: notCounted.length ? 6000 : 3000 });
+  }
+
+  function dropWorkout() {
+    stopRest();
+    gone = true;
+    clearTimeout(saveTimer); saveTimer = null;
+    store.data.activeWorkout = null;
+    store.save();
+    keepAwake(false);
+    ctx.navigate('trening');
   }
 
   function wire() {
-    root.querySelector('[data-action="addToday"]')?.addEventListener('click', () => {
-      mutate(w => { applyTodayProgram(store.data, w, new Date(), uid); });
-      if (fitRows(store.data)) store.persist(store.data);
-      render();
-      window.scrollTo(0, 0);
+    const on = (action, fn) => root.querySelectorAll(`[data-action="${action}"]`).forEach(b => b.addEventListener('click', () => fn(Number(b.dataset.ei), Number(b.dataset.si), b)));
+    on('addToday', () => { change(w => { applyTodayProgram(store.data, w, new Date(), uid); }); reset(); if (fitRows(store.data)) store.persist(store.data); render(); window.scrollTo(0, 0); });
+    on('dismissToday', () => change(w => { w.planDismissed = true; }));
+    on('toggleSet', toggle);
+    on('applyRec', actions.apply);
+    on('addSet', actions.addSet);
+    on('noteEx', actions.noteEx);
+    on('setMenu', actions.setMenu);
+    on('exMenu', actions.exMenu);
+    on('enableDp', actions.enableDp);
+    on('rpe', (ei, si, b) => { const v = Number(b.dataset.v); change(w => { const s = w.exercises[ei].sets[si]; if (s.rpe === v) delete s.rpe; else { s.rpe = v; ui.rpe = null; } }); });
+    on('restMenu', () => openRestSheet({ start: sec => { unlockAudio(); startRest(sec, 'Počitek'); }, changed: () => { store.persist(store.data); render(); } }));
+    on('addExercise', () => pickExercise('Dodaj vajo', '', (w, n) => w.exercises.push(n)));
+    on('finish', finish);
+    on('discard', async () => {
+      const st = finishState(active());
+      const a = await ask({ title: 'Zavržem trening?', text: st.done ? `Izbrisane bodo opravljene serije (${st.done}). Tega ni mogoče razveljaviti.` : 'Trening se ne shrani.', buttons: [{ key: 'yes', label: 'Zavrzi trening', kind: 'danger' }, { key: 'no', label: 'Nadaljuj trening', kind: 'quiet' }] });
+      if (a === 'yes') dropWorkout();
     });
-    root.querySelector('[data-action="dismissToday"]')?.addEventListener('click', () => mutate(w => { w.planDismissed = true; }));
-    root.querySelector('#ime-treninga').addEventListener('change', (e) => {
-      mutate(w => { w.name = e.target.value; });
-    });
-    root.querySelectorAll('input[data-field]').forEach(inp => {
-      inp.addEventListener('change', (e) => {
-        const ei = Number(e.target.getAttribute('data-ei'));
-        const si = Number(e.target.getAttribute('data-si'));
-        const field = e.target.getAttribute('data-field');
-        mutate(w => { w.exercises[ei].sets[si][field] = e.target.value; });
-      });
-    });
-    root.querySelectorAll('[data-action="toggleSet"]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const ei = Number(btn.getAttribute('data-ei'));
-        const si = Number(btn.getAttribute('data-si'));
-        // Ticking an empty set accepts the suggested values shown as placeholders.
-        const kgIn = root.querySelector(`input[data-field="kg"][data-ei="${ei}"][data-si="${si}"]`);
-        const repIn = root.querySelector(`input[data-field="reps"][data-ei="${ei}"][data-si="${si}"]`);
-        mutate(w => {
-          const set = w.exercises[ei].sets[si];
-          set.done = !set.done;
-          set.doneAt = set.done ? Date.now() : undefined;
-          if (set.done && Number(repIn?.placeholder) > 0) {
-            if (String(set.kg).trim() === '') set.kg = kgIn.placeholder;
-            if (String(set.reps).trim() === '') set.reps = repIn.placeholder;
-          }
-        });
-      });
-    });
-    root.querySelectorAll('[data-action="applyRec"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const ei = Number(btn.getAttribute('data-ei'));
-        const rec = recFor(store.data, store.data.activeWorkout.exercises[ei].name);
-        if (!rec || rec.blocked) return;
-        const rows = rec.plan && rec.plan.length ? rec.plan : rec.reps.map(r => ({ kg: rec.kg, reps: r }));
-        mutate(w => {
-          const sets = w.exercises[ei].sets;
-          while (sets.length < rows.length) sets.push({ kg: '', reps: '', done: false });
-          rows.forEach((row, i) => {
-            if (sets[i].done) return;
-            sets[i].kg = fmtKgInput(row.kg);
-            // Test attempts and sets to failure: the reps are what actually happened.
-            sets[i].reps = row.confirm ? '' : String(row.reps);
-          });
-          // Prescribed exercises: drop leftover empty rows beyond the plan.
-          if (rec.program || (rec.rule && rec.rule.dp)) {
-            while (sets.length > rows.length && !sets[sets.length - 1].done && String(sets[sets.length - 1].reps).trim() === '') sets.pop();
-          }
-        });
-      });
-    });
-    root.querySelectorAll('[data-action="noteEx"]').forEach(btn => btn.addEventListener('click', () => {
-      const ei = btn.dataset.ei;
-      openNotes.add('e' + ei);
-      focusNote = `[data-note-ex="${ei}"]`;
-      render();
-    }));
-    root.querySelectorAll('[data-action="noteSet"]').forEach(btn => btn.addEventListener('click', () => {
-      const key = `${btn.dataset.ei}:${btn.dataset.si}`;
-      openNotes.add('s' + key);
-      focusNote = `[data-note-set="${key}"]`;
-      render();
-    }));
-    // Notes are kept as you type and saved without re-rendering, so a tap on
-    // another button (e.g. "Končaj trening") right after typing isn't lost.
-    const setNote = (target, text) => { if (text) target.note = text; else delete target.note; };
-    root.querySelectorAll('[data-note-ex]').forEach(el => {
-      const ei = Number(el.dataset.noteEx);
-      el.addEventListener('input', () => setNote(store.data.activeWorkout.exercises[ei], el.value.trim()));
-      el.addEventListener('change', () => store.persist(store.data));
-    });
-    root.querySelectorAll('[data-note-set]').forEach(el => {
-      const [ei, si] = el.dataset.noteSet.split(':').map(Number);
-      el.addEventListener('input', () => setNote(store.data.activeWorkout.exercises[ei].sets[si], el.value.trim()));
-      el.addEventListener('change', () => store.persist(store.data));
-    });
-    root.querySelectorAll('[data-action="addSet"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const ei = Number(btn.getAttribute('data-ei'));
-        mutate(w => {
-          const sets = w.exercises[ei].sets;
-          const last = sets[sets.length - 1];
-          sets.push({ kg: last ? last.kg : '', reps: '', done: false });
-        });
-      });
-    });
-    root.querySelectorAll('[data-action="removeExercise"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const ei = Number(btn.getAttribute('data-ei'));
-        mutate(w => { w.exercises.splice(ei, 1); });
-      });
-    });
-    root.querySelector('[data-action="addExercise"]').addEventListener('click', () => {
-      openExercisePicker({
-        onPick: ({ name, muscle }) => {
-          mutate(w => {
-            w.exercises.push({ name, muscle, sets: [{ kg: '', reps: '', done: false }] });
-            fitRows(store.data);
-          });
-        }
-      });
-    });
-    root.querySelectorAll('[data-action="enableDp"]').forEach(btn => btn.addEventListener('click', () => {
-      const ex = store.data.activeWorkout.exercises[Number(btn.dataset.ei)];
-      setDp(store.data, ex.name, true);
-      fitRows(store.data);
-      store.save();
-    }));
-    root.querySelector('[data-action="saveTemplate"]').addEventListener('click', () => {
-      const w = store.data.activeWorkout;
-      if (!w.exercises.length) return;
-      const tplName = prompt('Ime predloge:', w.name) || w.name;
+    on('saveTemplate', () => {
+      const w = active();
+      const name = prompt('Ime predloge:', w.name);
+      if (name == null) return;
       store.data.templates.push({
-        id: uid(),
-        name: tplName,
-        summary: w.exercises.slice(0, 3).map(e => e.muscle || e.name).join(', '),
-        exercises: w.exercises.map(e => ({ name: e.name, muscle: e.muscle || '' }))
+        id: uid(), name: name.trim() || w.name,
+        summary: [...new Set(w.exercises.map(e => e.muscle || e.name))].slice(0, 3).join(', '),
+        exercises: w.exercises.map(e => ({ name: e.name, muscle: e.muscle || '', sets: Math.max(1, e.sets.filter(s => !s.warm).length) }))
       });
-      store.save();
-      ctx.navigate('predloge');
+      store.persist(store.data);
+      toast('Predloga shranjena.');
     });
-    root.querySelector('[data-action="finish"]').addEventListener('click', () => {
-      const w = store.data.activeWorkout;
-      if (!w.exercises.length) { if (!confirm('Trening nima vaj. Vseeno končaj?')) return; }
-      const durationMin = Math.max(1, Math.round((Date.now() - w.startedAt) / 60000));
-      const saved = {
-        id: w.id, dateISO: isoDate(new Date()), name: w.name || 'Trening',
-        durationMin,
-        exercises: w.exercises.map(ex => ({
-          name: ex.name, muscle: ex.muscle || '',
-          ...(ex.note ? { note: ex.note } : {}),
-          sets: ex.sets.filter(s => s.kg !== '' && s.reps !== '').map(s => ({ kg: parseFloat(String(s.kg).replace(',', '.')) || 0, reps: parseFloat(String(s.reps).replace(',', '.')) || 0, done: true, ...(s.note ? { note: s.note } : {}) }))
-        })).filter(ex => ex.sets.length)
-      };
-      store.data.workouts.push(saved);
-      // A full program and lift programs for other lifts can share a workout.
-      if (w.programSession) tagFullWorkout(store.data, saved, w.programSession);
-      else tagWorkout(store.data, saved);
-      if (w.liftSessions && w.liftSessions.length) tagLiftWorkout(store.data, saved, w.liftSessions);
-      store.data.activeWorkout = null;
-      lockRanges(store.data);
-      store.save();
-      ctx.navigate('home');
+
+    root.querySelector('#ime-treninga').addEventListener('input', e => { active().name = e.target.value; persistSoon(); });
+    root.querySelectorAll('input[data-field]').forEach(inp => {
+      inp.addEventListener('focus', () => inp.select());
+      inp.addEventListener('input', () => {
+        const ei = Number(inp.dataset.ei), si = Number(inp.dataset.si), s = active().exercises[ei].sets[si];
+        s[inp.dataset.field] = inp.value;
+        delete s.auto;
+        inp.style.boxShadow = '';
+        persistSoon(); paintTotals();
+      });
+      // A ticked set must hold real numbers: an emptied or impossible one is unticked.
+      inp.addEventListener('change', () => {
+        const ei = Number(inp.dataset.ei), si = Number(inp.dataset.si), ex = active() && active().exercises[ei], s = ex && ex.sets[si];
+        if (!s || !s.done) return;
+        const copy = { ...ex, sets: ex.sets.map(x => ({ ...x })) };
+        const err = tick(copy, si, null, null);
+        if (!err) return;
+        untick(s);
+        flush(); store.persist(store.data);
+        const btn = root.querySelector(`[data-action="toggleSet"][data-ei="${ei}"][data-si="${si}"]`);
+        if (btn) { btn.setAttribute('aria-pressed', 'false'); btn.style.background = 'var(--fill)'; btn.style.color = 'var(--text2)'; btn.closest('[data-row]').style.background = ''; }
+        inp.style.boxShadow = 'inset 0 0 0 2px var(--danger)';
+        paintTotals();
+        toast(err.text);
+      });
+      inp.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const reps = inp.dataset.field === 'kg' ? root.querySelector(`input[data-field="reps"][data-ei="${inp.dataset.ei}"][data-si="${inp.dataset.si}"]`) : null;
+        if (reps) reps.focus(); else inp.blur();
+      });
     });
+    root.querySelectorAll('[data-note-ex]').forEach(el => el.addEventListener('input', () => {
+      const ex = active().exercises[Number(el.dataset.noteEx)], t = el.value.trim();
+      if (t) ex.note = t; else delete ex.note;
+      persistSoon();
+    }));
   }
 
   render();
-  timerInterval = setInterval(updateTimerText, 1000);
-  const unsub = store.subscribe(render);
-  return () => { clearInterval(timerInterval); unsub(); };
+  const clock = setInterval(paintClock, 250);
+  const onRest = e => { paintRest(); if (e.detail && e.detail.done) toast('Počitek je končan.', { ms: 2500 }); };
+  const onHide = () => { if (document.hidden) flush(); else paintRest(); };
+  window.addEventListener('rest-changed', onRest);
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', flush);
+  const unsub = store.subscribe(() => { reset(); render(); });
+  return () => {
+    gone = true;
+    flush(); clearInterval(clock); unsub(); keepAwake(false);
+    window.removeEventListener('rest-changed', onRest);
+    document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', flush);
+  };
 }

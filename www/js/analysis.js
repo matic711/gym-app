@@ -1,10 +1,9 @@
 // Training form analysis: how sleep, stress, energy and bodyweight relate to
 // lift performance, and whether strength is trending down over the last weeks
 // once bodyweight changes (e.g. a cut) are taken into account.
-import { isoDate, addDays, fromIso, workoutVolume } from './util.js';
+import { isoDate, addDays, fromIso, workoutVolume, workSets, daysApart } from './util.js';
 import { e1rm } from './stats.js';
 
-const DAY_MS = 86400000;
 const WINDOW_DAYS = 28;
 
 function mean(xs) { return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }
@@ -23,7 +22,6 @@ function pearson(xs, ys) {
   }
   return dx && dy ? num / Math.sqrt(dx * dy) : 0;
 }
-function daysApart(aIso, bIso) { return Math.round((fromIso(bIso) - fromIso(aIso)) / DAY_MS); }
 
 export function sleepMinutes(e) {
   if (!e || !e.bed || !e.wake) return null;
@@ -49,7 +47,7 @@ function weightNear(data, iso) {
 // only how it compares to the lifter's own recent sessions.
 function strengthIndex(ex) {
   let best = 0;
-  for (const s of ex.sets) {
+  for (const s of workSets(ex)) {
     const reps = Number(s.reps) || 0;
     if (reps > 0 && reps <= 15) best = Math.max(best, e1rm(s.kg, reps));
   }
@@ -58,14 +56,18 @@ function strengthIndex(ex) {
 
 export function exerciseSessions(data) {
   const byEx = new Map();
-  const workouts = [...data.workouts].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+  const workouts = [...data.workouts].sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0));
   for (const w of workouts) {
+    const bw = weightNear(data, w.dateISO);
+    // The same exercise twice in one workout is one session: its best set counts.
+    const best = new Map();
     for (const ex of w.exercises) {
-      const idx = strengthIndex(ex);
-      if (!idx) continue;
-      const key = ex.name.trim().toLowerCase();
+      const idx = strengthIndex(ex), key = ex.name.trim().toLowerCase();
+      if (idx && idx > (best.get(key) || 0)) best.set(key, idx);
+    }
+    for (const [key, idx] of best) {
       if (!byEx.has(key)) byEx.set(key, []);
-      byEx.get(key).push({ workoutId: w.id, dateISO: w.dateISO, idx, bw: weightNear(data, w.dateISO) });
+      byEx.get(key).push({ workoutId: w.id, dateISO: w.dateISO, idx, bw });
     }
   }
   return byEx;
@@ -78,7 +80,7 @@ export function sessionPerformances(data) {
   const perWorkout = new Map();
   for (const sessions of byEx.values()) {
     sessions.forEach((s, i) => {
-      const prev = sessions.slice(0, i).filter(p => daysApart(p.dateISO, s.dateISO) <= 120).slice(-6);
+      const prev = sessions.slice(Math.max(0, i - 6), i).filter(p => daysApart(p.dateISO, s.dateISO) <= 120);
       if (prev.length < 2) return;
       const rel = s.idx / median(prev.map(p => p.idx)) - 1;
       if (!perWorkout.has(s.workoutId)) perWorkout.set(s.workoutId, { dateISO: s.dateISO, parts: [] });

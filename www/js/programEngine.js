@@ -6,6 +6,7 @@
 // cycle's max.
 import { exerciseHistory } from './stats.js';
 import { EXERCISE_LIBRARY } from './exercises.js';
+import { editsAt, ratio, stepAt, floorStep, roundStep } from './programTweaks.js';
 
 export const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
 export const r25 = kg => Math.round(kg / 2.5) * 2.5;
@@ -36,7 +37,7 @@ function repsAt(pct) {
   return n;
 }
 
-export function setsOf(ex) { return ex ? ex.sets.map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0) : []; }
+export function setsOf(ex) { return ex ? ex.sets.filter(s => !s.warm).map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0) : []; }
 export function exIn(workout, name) { return (workout.exercises || []).find(e => same(e.name, name)); }
 function lastTop(data, name) {
   const h = exerciseHistory(data, name);
@@ -52,7 +53,9 @@ const rowsOf = e => (e.kind && e.kind !== 'lv' ? [] : e.rows || []);
 //   liftOf   exercise → lift whose max loads it (null: none)
 //   nameOf   exercise → exercise name in the log
 //   isMain   exercise → the lift itself (tests and estimated 1RMs read it)
-export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, maxWord = 'maksa' }) {
+//   entry    the running program, for corrections made on the way (programTweaks.js)
+//   unit     what a corrected 1RM is worth in this program's max (training max: 0.9)
+export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, maxWord = 'maksa', entry = {}, unit = 1 }) {
   const per = S.length;
   const memo = new Map();
   const remember = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
@@ -82,6 +85,20 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
     if (!lift) return null;
     return remember(`m${c}:${week}:${lift}`, () => (week <= 1 ? startMax(c, lift) : weekMax(c, week - 1, lift) + weekAdds(c, week - 1, lift)));
   }
+  // The max of one session: the week's, plus corrections made by hand since the
+  // last test (a test replaces them).
+  function maxFor(c, i, lift) {
+    if (!lift) return null;
+    return remember(`f${c}:${i}:${lift}`, () => {
+      let m = weekMax(c, S[i].week, lift);
+      for (const e of editsAt(entry, lift, c * per + i)) {
+        let tested = false;
+        for (let k = Math.floor(e.at / per); k < c && !tested; k++) tested = !!testResult(k, lift);
+        if (!tested) m += (e.kg - e.old) * unit;
+      }
+      return m;
+    });
+  }
   function weekAdds(c, week, lift) {
     return remember(`a${c}:${week}:${lift}`, () => {
       let add = 0;
@@ -93,7 +110,7 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
             if (r.e1rm) {
               // The session's best estimated 1RM replaces the max from next week on.
               const est = bestE1rm(c * per + i, nameOf(e));
-              if (est) add = r25(est / (e.mf || 1)) - weekMax(c, week, lift);
+              if (est) add = r25(est / (e.mf || 1)) - maxFor(c, i, lift);
               return;
             }
             if (!r.rule && !r.perRep) return;
@@ -102,7 +119,7 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
             if (reps == null) return;
             if (r.perRep) { add += Math.max(0, reps - r.perRep[0]) * r.perRep[1]; return; }
             const t = tier(r.rule, reps);
-            if (t) add += t[2] ? weekMax(c, week, lift) * t[1] / 100 : t[1];
+            if (t) add += t[2] ? maxFor(c, i, lift) * t[1] / 100 : t[1];
           });
         });
       });
@@ -127,7 +144,7 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
       const row = tr.rows.find(r => r.w && (r.w.test || r.w.rmtest));
       const sets = setsOf(exIn(done.get(c * per + i), nameOf(tr)));
       // Far below the max means only warm-ups were logged (failed attempts have no reps): no result.
-      const floor = weekMax(c, s.week, lift) * 0.9;
+      const floor = maxFor(c, i, lift) * 0.9;
       if (row.w.rmtest) {
         const ok = sets.filter(x => x.reps >= row.w.rmtest);
         const est = ok.length ? r25(Math.max(...ok.map(x => x.kg)) / (rpePct(row.w.rmtest, 10) / 100)) : 0;
@@ -145,9 +162,22 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
     return remember(`w${c}:${i}`, () => {
       const s = S[i];
       const idx = c * per + i;
+      const step = stepAt(entry, idx);
+      const f25 = kg => floorStep(kg, step);
       return s.ex.map(e => {
         const name = nameOf(e);
-        const max = weekMax(c, s.week, liftOf(e));
+        const max = maxFor(c, i, liftOf(e));
+        // A weight taken over from session j, moved along when the max was corrected since.
+        const from = (j, kg) => {
+          const q = kg > 0 && liftOf(e) ? ratio(entry, liftOf(e), j, idx) : 1;
+          return q === 1 ? kg : f25(kg * q);
+        };
+        // By feel: the weight of the last workout with this exercise.
+        const byFeel = () => {
+          const kg = lastTop(data, name);
+          if (!(kg > 0) || !(entry.edits || []).length) return kg;
+          return from(Math.max(...[...done.keys()].filter(k => k < idx && exIn(done.get(k), name)), -1), kg);
+        };
         let prev = null;
         return rowsOf(e).map(r => {
           const w = r.w;
@@ -155,38 +185,38 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
           if (typeof w === 'number') kg = max != null ? f25(max * (e.mf || 1) * w / 100) : null;
           else if (w.pct != null) kg = max != null ? f25((max + (w.maxAdd || 0)) * (e.mf || 1) * w.pct / 100 + (w.add || 0)) : null;
           else if (w === 'same') kg = prev;
-          else if (w === 'feel') kg = lastTop(data, name);
+          else if (w === 'feel') kg = byFeel();
           else if (w === 'bw') kg = 0;
-          else if (w.feelAdd) { const l = lastTop(data, name); kg = l != null ? l + w.feelAdd : null; }
+          else if (w.feelAdd) { const l = byFeel(); kg = l != null ? l + w.feelAdd : null; }
           else if (w.prevPct) kg = prev != null ? f25(prev * w.prevPct / 100) : null;
           else if (w.prevAdd) kg = prev != null ? prev + w.prevAdd : null;
           else if (w === 'w1') {
             const j = S.findIndex(x => x.week === 1 && x.ex.some(y => y.n === e.n));
-            kg = (j >= 0 && loggedTop(c * per + j, name)) || (j >= 0 && j !== i ? (weights(c, j)[S[j].ex.findIndex(y => y.n === e.n)] || [])[0] : null) || lastTop(data, name);
+            kg = (j >= 0 && from(c * per + j, loggedTop(c * per + j, name))) || (j >= 0 && j !== i ? (weights(c, j)[S[j].ex.findIndex(y => y.n === e.n)] || [])[0] : null) || byFeel();
           } else if (w === 'heavier') {
             const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
-            const last = j >= 0 ? loggedTop(c * per + j, name) : null;
-            kg = last != null ? last + 2.5 : lastTop(data, name);
+            const last = j >= 0 ? from(c * per + j, loggedTop(c * per + j, name)) : null;
+            kg = last != null ? last + 2.5 : byFeel();
           } else if (w.rm) {
-            if (w.f) kg = max != null ? f25(max * (e.mf || 1) * w.f * rpePct(w.rm, 10) / 100) : lastTop(data, name);
+            if (w.f) kg = max != null ? f25(max * (e.mf || 1) * w.f * rpePct(w.rm, 10) / 100) : byFeel();
             else {
               // xRM by feel: last week's weight on this day; light high-rep work (20RM+) has no other guess.
               const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
-              kg = (j >= 0 ? loggedTop(c * per + j, name) : null) ?? (w.rm < 20 ? lastTop(data, name) : null);
+              kg = (j >= 0 ? from(c * per + j, loggedTop(c * per + j, name)) : null) ?? (w.rm < 20 ? byFeel() : null);
             }
           } else if (w.rpe) {
             kg = max != null ? f25(max * (e.mf || 1) * (w.f || 1) * rpePct(typeof r.r === 'number' ? r.r : 6, w.rpe) / 100) : null;
           } else if (w.top) {
             // Heavy set by feel: a bit more than the same session last cycle, else from the RPE chart.
-            const last = c > 0 ? loggedTop((c - 1) * per + i, name) : null;
+            const last = c > 0 ? from((c - 1) * per + i, loggedTop((c - 1) * per + i, name)) : null;
             kg = last ? last + 2.5 : max != null ? f25(max * (e.mf || 1) * (w.f || 1) * rpePct(r.r, w.top) / 100) : null;
           } else if (w.plus) {
             const j = S.findIndex(x => x.week === s.week - 1 && x.day === s.day);
-            const last = j >= 0 ? loggedTop(c * per + j, name) : null;
-            kg = last ? last + w.plus : (j >= 0 ? (weights(c, j)[0] || [])[0] + w.plus : null);
+            const last = j >= 0 ? from(c * per + j, loggedTop(c * per + j, name)) : null;
+            kg = last ? last + w.plus : (j >= 0 ? from(c * per + j, (weights(c, j)[0] || [])[0]) + w.plus : null);
           } else if (w.lastweek) {
             const j = S.findIndex(x => x.week === s.week - 1 && x.ex.some(y => y.n === e.n));
-            const last = j >= 0 ? (loggedTop(c * per + j, name) || (weights(c, j)[S[j].ex.findIndex(y => y.n === e.n)] || [])[0]) : null;
+            const last = j >= 0 ? from(c * per + j, loggedTop(c * per + j, name) || (weights(c, j)[S[j].ex.findIndex(y => y.n === e.n)] || [])[0]) : null;
             kg = last ? f25(last * w.lastweek / 100) : null;
           } else if (w.lp) {
             // Linear progression per day: last week's weight, more after a good AMAP set.
@@ -197,8 +227,8 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
               if (done.has(prevIdx)) {
                 const got = loggedTop(prevIdx, name) ?? planned;
                 const reps = loggedAmap(prevIdx, name, got);
-                kg = got + (reps != null ? (tier(w.lp, reps) || [0, 0])[1] : 0);
-              } else kg = planned;
+                kg = from(prevIdx, got) + (reps != null ? (tier(w.lp, reps) || [0, 0])[1] : 0);
+              } else kg = from(prevIdx, planned);
             } else kg = max != null ? f25(max * w.p / 100) : null;
           } else if (w.test || w.rmtest) kg = null;
           prev = kg;
@@ -207,7 +237,7 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
       });
     });
   }
-  return { S, per, done, liftOf, nameOf, isMain, maxWord, weekMax, startMax, weights, testResult, loggedTop };
+  return { S, per, done, liftOf, nameOf, isMain, maxWord, weekMax, maxFor, startMax, weights, testResult, loggedTop, stepAt: idx => stepAt(entry, idx) };
 }
 
 // ---- prescription ----------------------------------------------------------------
@@ -254,7 +284,8 @@ const tierText = tiers => tiers.map(([min, add, pct], k) => `${min}${tiers[k + 1
 function prescribeExercise(E, c, i, ei) {
   const sess = E.S[i], e = sess.ex[ei];
   const lift = E.liftOf(e), main = E.isMain(e);
-  const max = E.weekMax(c, sess.week, lift);
+  const max = E.maxFor(c, i, lift);
+  const step = E.stepAt(c * E.per + i);
   const ws = E.weights(c, i)[ei];
   const name = E.nameOf(e);
   const rows = [];
@@ -263,14 +294,14 @@ function prescribeExercise(E, c, i, ei) {
     const kg = ws[ri];
     if (r.w && (r.w.test || r.w.rmtest)) {
       if (r.w.rmtest) {
-        const k = max != null ? r25(max * rpePct(r.w.rmtest, 10) / 100) : null;
+        const k = max != null ? roundStep(max * rpePct(r.w.rmtest, 10) / 100, step) : null;
         rows.push({ kg: k, reps: r.w.rmtest, working: true, label: `${r.w.rmtest}RM`, confirm: true });
         notes.push(`Poišči ${r.w.rmtest}RM — iz njega se izračuna nov max.`);
       } else {
         const at = r.w.attempts || [95, 100, 103];
         let last = 0;
         at.forEach((p, k) => {
-          const kgA = max != null ? Math.max(last + 2.5, r25(max * p / 100)) : null;
+          const kgA = max != null ? Math.max(last + 2.5, roundStep(max * p / 100, step)) : null;
           last = kgA || 0;
           rows.push({ kg: kgA, reps: 1, working: true, label: `${k + 1}. poskus`, confirm: true });
         });
@@ -315,7 +346,7 @@ function prescribeExercise(E, c, i, ei) {
   if (ei === 0 && sess.note) notes.unshift(sess.note);
   const work = rows.filter(r => r.working);
   const pctRows = e.rows.filter(r => typeof r.w === 'number');
-  if (max != null && pctRows.length && (main || e.basedOnMax)) notes.push(e.mf && e.mf !== 1 ? `Od ${fmtKg(f25(max * e.mf))} kg (${Math.round(e.mf * 100)} % ${E.maxWord} ${fmtKg(Math.round(max * 2) / 2)} kg).` : `Od ${E.maxWord} ${fmtKg(Math.round(max * 2) / 2)} kg.`);
+  if (max != null && pctRows.length && (main || e.basedOnMax)) notes.push(e.mf && e.mf !== 1 ? `Od ${fmtKg(floorStep(max * e.mf, step))} kg (${Math.round(e.mf * 100)} % ${E.maxWord} ${fmtKg(Math.round(max * 2) / 2)} kg).` : `Od ${E.maxWord} ${fmtKg(Math.round(max * 2) / 2)} kg.`);
   const first = work[0];
   const needsWarm = !e.nowarm && (main || e.n === 'opposite' || e.warm) && first && first.kg > 0 && !(typeof e.rows[0].w === 'number' && e.rows[0].w <= 55);
   const all = [...(needsWarm ? warmups(first.kg) : []), ...rows];

@@ -18,11 +18,14 @@ import * as eksperiment from './screens/eksperiment.js';
 import * as slike from './screens/slike.js';
 import * as programi from './screens/programi.js';
 import * as plan from './screens/plan.js';
+import * as predloga from './screens/predloga.js';
+import { closeAllSheets } from './components/dialog.js';
 
 const SCREENS = {
   home: { mod: domov, tab: 'home' },
   trening: { mod: trening, tab: 'trening' },
   predloge: { mod: predloge, tab: 'trening' },
+  predloga: { mod: predloga, tab: null },
   nov: { mod: novTrening, tab: null },
   zdravje: { mod: zdravje, tab: 'koledar' },
   koledar: { mod: koledar, tab: 'koledar' },
@@ -40,6 +43,9 @@ const SCREENS = {
 };
 
 let currentUnmount = null;
+let shown = { route: '', gate: false };
+// Screens with work in progress: coming back to the app must not rebuild them.
+const KEEP_OPEN = ['nov', 'uredi', 'predloga'];
 
 export function navigate(route, params) {
   const target = '#/' + route + (params ? '?' + new URLSearchParams(params).toString() : '');
@@ -54,14 +60,19 @@ function parseHash() {
   return { route: route || 'home', params };
 }
 
+const gateFor = route => needsMorningCheckin(store.data) && !(route === 'nov' && store.data.activeWorkout);
+
 function render() {
   let { route, params } = parseHash();
   let entry = SCREENS[route] || SCREENS.home;
   // Morning check-in comes first; only a workout already in progress may skip it.
-  if (needsMorningCheckin(store.data) && !(route === 'nov' && store.data.activeWorkout)) {
+  const gate = gateFor(route);
+  if (gate) {
     params = { jutro: '1' };
     entry = { mod: zdravje, tab: null };
   }
+  shown = { route, gate };
+  closeAllSheets();
 
   const screenRoot = document.getElementById('screen-root');
   const tabbarRoot = document.getElementById('tabbar-root');
@@ -91,8 +102,19 @@ function render() {
   });
 }
 
-// Re-check the morning lock, e.g. when the app comes back after midnight.
-export function refresh() { render(); }
+// The app came back to the front: re-check the morning lock and the date, but
+// leave a workout or an unsaved edit as it is, and keep the scroll position.
+export function resume() {
+  const { route } = parseHash();
+  if (route === shown.route && gateFor(route) === shown.gate) {
+    if (KEEP_OPEN.includes(route) || shown.gate) return;
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+    return;
+  }
+  render();
+}
 
 export function startRouter() {
   window.addEventListener('hashchange', render);

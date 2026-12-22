@@ -1,16 +1,11 @@
 import { store } from '../state.js';
-import { isoDate, addDays, fromIso, startOfWeek, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, escapeHtml, plural, MONTHS, DOW_SHORT } from '../util.js';
+import { isoDate, addDays, fromIso, startOfWeek, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, workoutSetCount, escapeHtml, plural, setsHtml, MONTHS, DOW_SHORT } from '../util.js';
 import { sessionPerformances, sleepMinutes, pct, hm } from '../analysis.js';
 import { nutritionEnabled, dayTotals, goalsOf, MEALS } from '../nutrition.js';
 import { photosOn, photoList, hydratePhotos, poseLabel } from '../photos.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
 
 const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
-
-function fmtKg(kg) {
-  kg = Number(kg) || 0;
-  return Number.isInteger(kg) ? fmtNum(kg) : fmtNum1(kg);
-}
 
 function monthGrid(month, data, selectedIso, todayIso) {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -78,20 +73,21 @@ ${action}
   return card(head(`<a href="${editHref}" style="font-size: 15px; font-weight: 600; color: var(--accentText); text-decoration: none; padding: 6px 0">Uredi</a>`) + `
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
 ${tile('Teža', e.weight != null ? `${fmtNum1(e.weight)} kg` : '—')}
-${tile('Spanec', sleep != null ? hm(sleep) : '—', e.bed && e.wake ? `${e.bed}–${e.wake} · kakovost ${e.quality}/5` : '')}
+${tile('Spanec', sleep != null ? hm(sleep) : '—', [e.bed && e.wake ? `${e.bed}–${e.wake}` : '', e.quality != null ? `kakovost ${e.quality}/5` : ''].filter(Boolean).join(' · '))}
 ${tile('Počutje', e.mood != null ? MOOD_LABELS[e.mood] : '—')}
-${tile('Energija · stres', `${e.energy ?? '—'}/10 · ${e.stress ?? '—'}/10`)}
+${tile('Energija · stres', `${e.energy != null ? `${e.energy}/10` : '—'} · ${e.stress != null ? `${e.stress}/10` : '—'}`)}
+${e.waist != null ? tile('Obseg pasu', `${fmtNum1(e.waist)} cm`) : ''}
 </div>
 ${e.note ? `<div style="font-size: 14px; background: var(--fill); border-radius: 14px; padding: 10px 12px">${escapeHtml(e.note)}</div>` : ''}`);
 }
 
 function workoutHtml(w, perf) {
-  const sets = w.exercises.reduce((n, ex) => n + ex.sets.length, 0);
+  const sets = workoutSetCount(w);
   const formChip = perf ? `<span style="padding: 3px 9px; border-radius: 999px; background: var(--fill); font-size: 12px; font-weight: 700; color: ${perf.perf >= 0 ? 'var(--good)' : 'var(--danger)'}">Forma ${pct(perf.perf)}</span>` : '';
   const exHtml = w.exercises.map((ex, i) => `
 <div style="padding: 10px 0; ${i ? 'border-top: 1px solid var(--line);' : ''}">
 <a href="#/vaja?name=${encodeURIComponent(ex.name)}" style="font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none">${escapeHtml(ex.name)}</a>
-<div style="font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${ex.sets.map(s => `${fmtKg(s.kg)}×${s.reps}`).join(' · ')}</div>
+<div style="font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${setsHtml(ex.sets)}</div>
 ${ex.note || ex.sets.some(s => s.note) ? `<div style="font-size: 13px; color: var(--accentText); overflow-wrap: anywhere">${[ex.note, ...ex.sets.map((s, i) => (s.note ? `${i + 1}. serija: ${s.note}` : ''))].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
 </div>`).join('');
   return `<section style="background: var(--card); border-radius: 22px; padding: 16px 16px 6px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow)">

@@ -4,17 +4,25 @@
 // bottom. No program needed — only the exercise's own history.
 import { EXERCISE_LIBRARY } from './exercises.js';
 import { exerciseHistory, allExercises } from './stats.js';
-import { isoDate, fromIso, fmtDateShort } from './util.js';
+import { isoDate, fromIso, fmtDateShort, workSets } from './util.js';
 import { sleepMinutes } from './analysis.js';
 
-const LOWER_COMPOUND = ['squat', 'front squat', 'hack squat', 'deadlift', 'romanian deadlift', 'leg press', 'hip thrust', 'good morning'];
-const UPPER_COMPOUND = [
-  'bench press', 'incline bench press', 'decline bench press', 'dumbbell bench press', 'incline dumbbell press',
-  'close-grip bench press', 'machine chest press', 'overhead press', 'dumbbell shoulder press', 'arnold press',
-  'machine shoulder press', 'barbell row', 'one-arm dumbbell row', 'seated cable row', 't-bar row',
-  'lat pulldown', 'close-grip lat pulldown', 'bulgarian split squat', 'lunges', 'goblet squat', 'single-leg deadlift'
+const LOWER_COMPOUND = [
+  'squat', 'high bar squat', 'pause squat', 'tempo squat', 'pin squat', 'box squat', 'front squat', 'safety bar squat', 'zercher squat',
+  'hack squat', 'pendulum squat', 'belt squat', 'smith machine squat', 'deadlift', 'sumo deadlift', 'deficit deadlift', 'pause deadlift',
+  'trap bar deadlift', 'snatch grip deadlift', 'block pull', 'rack pull', 'romanian deadlift', 'stiff-leg deadlift', 'leg press', 'hip thrust', 'machine hip thrust', 'good morning'
 ];
-const BODYWEIGHT = ['pull-ups', 'chin-ups', 'dips', 'chest dips', 'push-ups', 'diamond push-ups'];
+const UPPER_COMPOUND = [
+  'bench press', 'pause bench press', 'wide grip bench press', 'spoto press', 'larsen press', 'feet-up bench press', 'tempo bench press', 'pin press',
+  'board press', 'floor press', 'slingshot bench press', 'touch and go bench', 'incline bench press', 'decline bench press', 'smith machine bench press', 'smith machine incline press',
+  'dumbbell bench press', 'incline dumbbell press', 'neutral grip dumbbell press', 'dumbbell floor press', 'close-grip bench press', 'jm press', 'machine chest press', 'incline machine press',
+  'overhead press', 'seated overhead press', 'pause overhead press', 'push press', 'overhead pin press', 'z press', 'behind-the-neck press', 'landmine press',
+  'dumbbell shoulder press', 'arnold press', 'machine shoulder press', 'smith machine shoulder press',
+  'barbell row', 'pendlay row', 'seal row', 'chest-supported row', 'one-arm dumbbell row', 'meadows row', 'seated cable row', 'wide-grip seated row', 'machine row', 'one-arm cable row', 't-bar row',
+  'lat pulldown', 'close-grip lat pulldown', 'neutral-grip lat pulldown', 'one-arm lat pulldown',
+  'bulgarian split squat', 'split squat', 'lunges', 'walking lunges', 'reverse lunge', 'step-ups', 'goblet squat', 'single-leg leg press', 'single-leg deadlift', 'dumbbell romanian deadlift'
+];
+const BODYWEIGHT = ['pull-ups', 'chin-ups', 'wide-grip pull-ups', 'neutral-grip pull-ups', 'inverted row', 'dips', 'bench dips', 'chest dips', 'push-ups', 'deficit push-ups', 'diamond push-ups', 'pike push-ups', 'handstand push-ups', 'nordic curl', 'glute-ham raise', 'sissy squat'];
 const NO_PROGRESSION_GROUPS = ['Cardio', 'Core', 'Full Body', 'Forearms'];
 
 const KIND_LABEL = {
@@ -86,6 +94,12 @@ function withInferredRange(rule, hist) {
   return { ...rule, min: best[0], max: best[1], inferred: true };
 }
 
+// Exercises usually done without added weight: an empty kg field means 0.
+export function bodyweightLike(name) {
+  const n = String(name || '').trim().toLowerCase();
+  return BODYWEIGHT.includes(n) || ['Core', 'Cardio'].includes(groupOf(n)) || ['back extension', 'reverse hyper', 'dead hang', 'single-leg calf raise', 'tibialis raise', 'burpees'].includes(n);
+}
+
 // The rule actually used for an exercise, including a range inferred from history.
 export function effectiveRule(data, name) {
   return withInferredRange(ruleFor(data, name), exerciseHistory(data, name));
@@ -124,7 +138,7 @@ export function setRule(data, name, patch) {
 }
 
 export function workingSets(session) {
-  const sets = session.sets.map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0);
+  const sets = workSets(session).map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0);
   const top = Math.max(0, ...sets.map(s => s.kg));
   return { top, sets: sets.filter(s => s.kg === top) };
 }
@@ -141,7 +155,7 @@ function testRepCut(min) { return min >= 5 ? 3 : min >= 4 ? 2 : 0; }
 // { top, sets, normal, tests }
 export function progressionSets(session, rule, prevTop = 0) {
   const cut = testRepCut(rule ? rule.min : 0);
-  const all = session.sets.map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0);
+  const all = workSets(session).map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0);
   const short = s => s.reps <= cut && s.kg > 0;
   const restTop = Math.max(0, ...all.filter(s => !short(s)).map(s => s.kg));
   const isTest = s => short(s) && s.kg > restTop && !(prevTop > 0 && s.kg >= prevTop - 0.01 && s.kg <= prevTop * 1.075);
@@ -262,13 +276,13 @@ function planFrom(session, top, workKg, targets, rule) {
   let w = 0;
   const cut = testRepCut(rule.min);
   return session.sets
-    .map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 }))
+    .map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, warm: !!s.warm }))
     .filter(s => s.reps > 0 && !(s.reps <= cut && s.kg > top)) // heavy test sets aren't repeated
     .map(s => {
-      if (s.kg === top) return { kg: workKg, reps: targets[Math.min(w++, targets.length - 1)], working: true };
+      if (s.kg === top && !s.warm) return { kg: workKg, reps: targets[Math.min(w++, targets.length - 1)], working: true };
       let kg = s.kg;
       if (top && kg && workKg !== top) kg = Math.min(workKg, Math.round(kg * workKg / top / 2.5) * 2.5) || s.kg;
-      return { kg, reps: s.reps, working: false };
+      return { kg, reps: s.reps, working: false, ...(s.warm ? { label: 'ogrevanje' } : {}) };
     });
 }
 
@@ -283,7 +297,7 @@ function dpTitle(kg, targets) {
 function dpPlan(session, top, workKg, targets, rule) {
   const base = planFrom(session, top, workKg, targets, rule);
   const firstWork = base.findIndex(p => p.working);
-  const warm = firstWork > 0 ? base.slice(0, firstWork) : [];
+  const warm = firstWork > 0 ? base.slice(0, firstWork).map(r => ({ ...r, label: 'ogrevanje' })) : [];
   return [...warm, ...targets.map(r => ({ kg: workKg, reps: r, working: true }))];
 }
 
