@@ -106,7 +106,7 @@ ${goal && start != null ? `<div style="display: flex; flex-direction: column; ga
     return card('h-spanec', 'var(--sleep)', '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path>', 'Spanec', '<div data-sleep style="font-size: 20px; font-weight: 700"></div>',
       `<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">${time('bed', 'Spat')}${time('wake', 'Vstal')}</div>
 ${last && !draft.bed && !draft.wake ? `<button type="button" data-action="sameSleep" style="align-self: flex-start; min-height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--sleep); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer">Enako kot zadnjič: ${escapeHtml(`${last.e.bed}–${last.e.wake}`)}</button>` : ''}
-<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px">
 <span style="font-size: 14px; color: var(--text2)">Kakovost spanca</span>
 <div role="radiogroup" aria-label="Kakovost spanca" style="display: flex; gap: 4px">${quality}</div>
 </div>`);

@@ -18,7 +18,7 @@ test('lažji dnevi', () => {
   assert.equal(light([[0, 0], [3, 0]]), '00');
 });
 
-const xs = html => [...html.matchAll(/<circle cx="([\d.]+)" cy="[\d.]+" r="(?:3|4.5)" style="fill: [^;]+; stroke: var\(--accent\)"/g)].map(m => Number(m[1]));
+const xs = html => [...html.matchAll(/<path d="M([\d.]+) [\d.]+h0.01" style="stroke: var\(--accent\)"/g)].map(m => Number(m[1]));
 const points = list => hist(list).map((h, i) => ({ v: h.topKg, label: String(i), iso: h.dateISO }));
 
 test('točke grafa so razporejene po datumu', () => {
@@ -37,5 +37,6 @@ test('lažji dan ni na črti in ima svojo oznako', () => {
   assert.match(html, /lažji dan/);
   assert.equal((/<path d="(M[^"]+)" fill="none" style="stroke: var\(--accent\)/.exec(html))[1].split('L').length, 2);
   assert.doesNotMatch(lineChartHtml(points([[0, 100], [7, 105]])), /lažji dan/);
+  assert.doesNotMatch(html, /width="2\d\d"/); // no fixed width: it fits the card
   for (const n of [0, 1, 2]) assert.doesNotMatch(lineChartHtml(p.slice(0, n)), /NaN|undefined/);
 });

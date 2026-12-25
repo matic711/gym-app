@@ -5,7 +5,7 @@ import { formReport, exerciseSessions, strengthChange, sleepMinutes, hm } from '
 import { detectPlateaus } from '../plateau.js';
 import { workingSets } from '../progression.js';
 import { recordsIn } from '../reports.js';
-import { lineChartHtml } from '../components/lineChart.js';
+import { lineChartHtml, plotHtml, CHART_W } from '../components/lineChart.js';
 import { experimentOf, nextSession } from '../experiment.js';
 import { photoList } from '../photos.js';
 import { nextFullSession, programsOf } from '../programs.js';
@@ -124,7 +124,7 @@ function pctDeltaHtml(change, goodWhenUp = true) {
 }
 
 function barChartHtml(values, { min, max, color, labels, goal, goalLabel, yLabels, height = 110, yWidth = 34 }) {
-  const W = 318, H = height, n = values.length;
+  const W = CHART_W, H = height, n = values.length;
   const gap = n > 20 ? 1.5 : n > 1 ? 3 : 0;
   const bw = (W - gap * (n - 1)) / n;
   const y = v => H - ((Math.min(max, Math.max(min, v)) - min) / (max - min)) * H;
@@ -135,10 +135,7 @@ function barChartHtml(values, { min, max, color, labels, goal, goalLabel, yLabel
   }).join('');
   const goalLine = goal != null ? `<path d="M0 ${y(goal).toFixed(1)}H${W}" style="stroke: var(--text2)" stroke-width="1.5" stroke-dasharray="4 3" fill="none"></path>` : '';
   const mid = labels[Math.floor((n - 1) / 2)];
-  return `<div style="display: flex; gap: 8px">
-<svg width="286" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Graf" style="flex-grow: 1; overflow: visible">${bars}${goalLine}</svg>
-<div style="display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: var(--text2); height: ${H}px; min-width: ${yWidth}px; text-align: right">${yLabels.map(l => `<span>${l}</span>`).join('')}</div>
-</div>
+  return `${plotHtml(bars + goalLine, { height: H, label: 'Graf', yLabels, yWidth })}
 <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); padding-right: ${yWidth + 8}px"><span>${labels[0]}</span>${n > 2 ? `<span>${mid}</span>` : ''}${n > 1 ? `<span>${labels[n - 1]}</span>` : ''}</div>
 ${goalLabel ? `<div style="font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 6px"><svg width="16" height="4" aria-hidden="true"><path d="M0 2H16" style="stroke: var(--text2)" stroke-width="1.5" stroke-dasharray="3 3"></path></svg>${goalLabel}</div>` : ''}`;
 }
