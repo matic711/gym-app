@@ -10,7 +10,7 @@ import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.
 import { LIFTS, fmtKg } from '../programs.js';
 import {
   recFor, planRows, planFor, prevFor, fitRows, tick, untick, emptySet, isWarmRow, kgText, groupOf, nextSet, cleanGroups, restSecFor,
-  finishState, savedWorkout, programShare, commitWorkout, lastNote, exKey
+  finishState, savedWorkout, programShare, commitWorkout, lastNote, exKey, elapsedMs, repsText
 } from '../activeWorkout.js';
 import { startRest, adjustRest, stopRest, restOf, restLeftMs, unlockAudio, keepAwake, resumeRest } from '../restTimer.js';
 
@@ -254,7 +254,7 @@ export function mount(root, ctx) {
   function paintClock() {
     const w = active(), el = root.querySelector('[data-timer-text]');
     if (w && el) {
-      const sec = Math.max(0, Math.floor((Date.now() - w.startedAt) / 1000)), h = Math.floor(sec / 3600);
+      const sec = Math.floor(elapsedMs(w) / 1000), h = Math.floor(sec / 3600);
       el.textContent = h ? `${h}:${mmss(sec % 3600).padStart(5, '0')}` : mmss(sec).padStart(5, '0');
     }
     const left = root.querySelector('[data-rest-left]');
@@ -297,7 +297,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     if (!n) return 'Zadnja serija opravljena.';
     const ex = active().exercises[n.ei], info = infoOf(store.data, ex), s = ex.sets[n.si];
     const plan = planFor(info.rec, ex.sets, n.si), prev = prevFor(info.prev, ex.sets, n.si);
-    const kg = toNum(s.kg) ?? (plan ? plan.kg : prev ? prev.kg : null), reps = toNum(s.reps) ?? (plan ? (plan.amrap ? `${plan.reps}+` : plan.reps) : null);
+    const kg = toNum(s.kg) ?? (plan ? plan.kg : prev ? prev.kg : null), reps = toNum(s.reps) ?? (plan ? repsText(plan) : null);
     const k = ex.sets.slice(0, n.si + 1).filter(x => !!x.warm === !!s.warm).length;
     return `Naprej: ${ex.name}, ${s.warm ? 'ogrevalna' : `${k}. serija`}${kg != null ? ` · ${kgText(kg)} kg` : ''}${reps ? ` × ${reps}` : ''}`;
   }
@@ -408,7 +408,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
       const a = await ask({
         title: st.auto ? 'Nobena serija ni odkljukana' : 'Trening je prazen',
         text: st.auto ? `Izpolnjene so predlagane serije (${st.auto}), ni pa jasno, ali so opravljene.` : 'Ni opravljenih serij, zato ni česa shraniti.',
-        buttons: [...(st.auto ? [{ key: 'auto', label: 'Vse sem naredil, shrani', kind: 'primary' }] : []), { key: 'back', label: 'Nazaj na trening', kind: st.auto ? 'plain' : 'primary' }, { key: 'discard', label: 'Zavrzi trening', kind: 'danger' }]
+        buttons: [...(st.auto ? [{ key: 'auto', label: 'Vse je opravljeno, shrani', kind: 'primary' }] : []), { key: 'back', label: 'Nazaj na trening', kind: st.auto ? 'plain' : 'primary' }, { key: 'discard', label: 'Zavrzi trening', kind: 'danger' }]
       });
       if (a === 'discard') { dropWorkout(); return; }
       if (a !== 'auto') return;

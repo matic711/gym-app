@@ -97,7 +97,7 @@ export function plateauFor(data, name, now = new Date()) {
 
   const tips = [];
   if (cut) {
-    tips.push({ key: 'cut', text: `Telesna teža je od zadnjega napredka ${String(Math.round(weightChange * 1000) / 10).replace('.', ',').replace('-', '−')} % — med cutom je držanje moči že uspeh.` });
+    tips.push({ key: 'cut', text: `Telesna teža je od zadnjega napredka ${String(Math.round(weightChange * 1000) / 10).replace('.', ',').replace('-', '−')} % — med hujšanjem je že držanje moči uspeh.` });
   } else {
     const from14 = isoDate(addDays(now, -13));
     const sleep = avgWellness(data, from14, todayIso, sleepMinutes);

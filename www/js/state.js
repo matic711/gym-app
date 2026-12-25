@@ -146,6 +146,8 @@ class Store {
     this.recovery = null;   // { from: 'daily' | 'none', dateISO, missing } after the data was unreadable or gone
     this.saveError = null;  // the last save failed (storage full)
     this.onSaveState = null; // called when saving starts or stops failing
+    this.noCopy = false;     // saved, but there is no room left for the daily copy
+    this.onNoCopy = null;
     this.data = this.load();
     // The recovered data becomes the saved one, once the unreadable text is kept.
     if (this.recovery && this.recovery.kept) this.persist(this.data);
@@ -212,7 +214,13 @@ class Store {
     try {
       localStorage.setItem(DAILY_KEY, json);
       localStorage.setItem(DAILY_DATE, today);
-    } catch (e) { localStorage.removeItem(DAILY_KEY); localStorage.removeItem(DAILY_DATE); } // no room for a copy
+      this.noCopy = false;
+    } catch (e) {
+      localStorage.removeItem(DAILY_KEY); localStorage.removeItem(DAILY_DATE);
+      const first = !this.noCopy;
+      this.noCopy = true;
+      if (first && this.onNoCopy) this.onNoCopy();
+    }
   }
   brokenRaw() { return localStorage.getItem(BROKEN_KEY); }
   save() {

@@ -1,6 +1,6 @@
 // Decides what the user still has to log. Used both for the "Za vpisati" card
 // on Domov and for scheduling phone notifications (notifications.js).
-import { isoDate, addDays, fromIso, startOfWeek, dowMon } from './util.js';
+import { isoDate, addDays, fromIso, startOfWeek, dowMon, daysAgo } from './util.js';
 
 const DAY_MS = 86400000;
 
@@ -16,7 +16,7 @@ export function morningTime(settings) {
 }
 
 // Reasons for skipping the morning check-in ("Danes ne morem").
-export const SKIP_REASONS = ['Nimam tehtnice (na poti)', 'Bolan sem', 'Drugo'];
+export const SKIP_REASONS = ['Nimam tehtnice (na poti)', 'Bolezen', 'Drugo'];
 
 export function skipOf(data, iso) {
   return (data.wellnessSkips || {})[iso] || null;
@@ -86,7 +86,7 @@ export function trainingNeed(data, date) {
   if (!last) return { urgent: false, reason: 'Zabeleži svoj prvi trening' };
   const gap = daysBetween(last, date);
   if (gap >= maxRestDays(goal)) {
-    return { urgent: gap >= maxRestDays(goal) + 2, reason: `Zadnji trening pred ${gap} dnevi` };
+    return { urgent: gap >= maxRestDays(goal) + 2, reason: `Zadnji trening ${daysAgo(gap)}` };
   }
   return null;
 }

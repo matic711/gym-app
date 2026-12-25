@@ -112,7 +112,7 @@ function template() {
 ${switchRow('Zvok ob koncu počitka', 'Tudi ko je zaslon ugasnjen', t.sound !== false, 'sound', false)}
 ${switchRow('Vibriranje', 'Ob koncu počitka', t.vibe !== false, 'vibe', false)}
 ${switchRow('Zaslon ostane prižgan', 'Med treningom', t.keepAwake !== false, 'keepAwake', false)}
-${switchRow('Prejšnje vrednosti', 'Ob vsaki seriji, kaj si dvignil zadnjič', t.prevValues !== false, 'prevValues', false)}
+${switchRow('Prejšnje vrednosti', 'Ob vsaki seriji teža in ponovitve od zadnjič', t.prevValues !== false, 'prevValues', false)}
 ${switchRow('Vpis RPE', 'Po vsaki seriji, neobvezno', t.rpe !== false, 'rpe', false)}
 </section>
 
@@ -279,7 +279,7 @@ export function mount(root, ctx) {
     if (!u) return;
     const yes = await ask({
       title: 'Razveljavim obnovitev?',
-      text: `Vrnejo se podatki od prej: ${escapeHtml(u.about)}.<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki se izbrišejo, tudi če si jih vpisal po obnovitvi.`,
+      text: `Vrnejo se podatki od prej: ${escapeHtml(u.about)}.<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki se izbrišejo, tudi vpisi po obnovitvi.`,
       buttons: [{ key: 'yes', label: 'Vrni prejšnje podatke', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
     });
     if (yes !== 'yes') return;
@@ -355,7 +355,7 @@ export function mount(root, ctx) {
       const w = last ? last[1].weight : null, g = suggestGoals(w, m);
       const ok = await ask({
         title: `${g.kcal} kcal na dan`,
-        text: `Beljakovine ${g.protein} g, ogljikovi hidrati ${g.carbs} g, maščobe ${g.fat} g. ${w ? `Izračunano za ${fmtKg(w)} kg.` : 'Teže še nisi vpisal, zato je izračun za 80 kg.'}`,
+        text: `Beljakovine ${g.protein} g, ogljikovi hidrati ${g.carbs} g, maščobe ${g.fat} g. ${w ? `Izračunano za ${fmtKg(w)} kg.` : 'Teža še ni vpisana, zato je izračun za 80 kg.'}`,
         buttons: [{ key: 'yes', label: 'Uporabi', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
       });
       if (ok === 'yes') setSetting({ nutritionGoals: g });
@@ -418,7 +418,7 @@ export function mount(root, ctx) {
           status.textContent = `Različica ${APP_VERSION} · imaš najnovejšo`;
         }
       } catch (err) {
-        status.textContent = 'Preverjanje ni uspelo — si povezan s spletom?';
+        status.textContent = 'Preverjanje ni uspelo — je telefon povezan s spletom?';
       }
       btn.disabled = false;
     });

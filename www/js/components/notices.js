@@ -38,8 +38,28 @@ async function showRecovery() {
   if (answer === 'restore') location.hash = '#/nastavitve?kopija=1';
 }
 
+// The data still fits, a second copy of it doesn't. Told once a week and never
+// in the middle of a workout.
+const WEEK_MS = 7 * 86400000;
+let telling = false;
+async function showNoCopy() {
+  const told = Date.now() - (Number((store.data.meta || {}).noCopyToldAt) || 0);
+  if (telling || !store.noCopy || store.saveError || store.data.activeWorkout || (told >= 0 && told < WEEK_MS)) return;
+  telling = true;
+  const answer = await ask({
+    title: 'Prostor aplikacije je skoraj poln',
+    text: 'Podatki se shranjujejo naprej, za rezervno dnevno kopijo v aplikaciji pa ni več prostora. Shrani varnostno kopijo zunaj aplikacije, da se ob okvari nič ne izgubi.',
+    buttons: [{ key: 'copy', label: 'Shrani kopijo', kind: 'primary' }, { key: 'later', label: 'Pozneje', kind: 'quiet' }]
+  });
+  telling = false;
+  store.data.meta = { ...store.data.meta, noCopyToldAt: Date.now() };
+  if (answer === 'copy' && await exportBackup(store.data)) store.data.settings.lastBackupAt = Date.now();
+  store.save();
+}
+
 export function startNotices() {
   store.onSaveState = showSaveError;
   if (store.saveError) showSaveError(store.saveError);
-  showRecovery();
+  store.onNoCopy = () => setTimeout(showNoCopy, 1000);
+  showRecovery().then(showNoCopy);
 }

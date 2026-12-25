@@ -144,13 +144,13 @@ export function buildReport(data, kind, anchor, now = new Date()) {
     if (workouts.length >= goal) insights.push({ level: 'good', text: `Cilj dosežen: ${workouts.length} od ${goal} treningov.` });
     else if (!inProgress) insights.push({ level: 'warn', text: `${workouts.length} od ${goal} treningov — cilj ni dosežen.` });
   }
-  if (records.length) insights.push({ level: 'good', text: `${records.length === 1 ? 'Nov rekord' : `${records.length} novih rekordov`}: ${records.slice(0, 3).map(r => r.name).join(', ')}.` });
+  if (records.length) insights.push({ level: 'good', text: `${recordsStr(records.length)}: ${records.slice(0, 3).map(r => r.name).join(', ')}.` });
   if (progressed.length) insights.push({ level: 'good', text: `Napredek pri ${progressed.length} ${progressed.length === 1 ? 'vaji' : 'vajah'}.` });
   if (prevVolume && volume / prevVolume - 1 >= 0.1) insights.push({ level: 'good', text: `Volumen +${Math.round((volume / prevVolume - 1) * 100)} % glede na prejšnji ${unit}.` });
-  if (!inProgress && prevVolume && volume / prevVolume - 1 <= -0.2) insights.push({ level: 'warn', text: `Volumen ${Math.round((volume / prevVolume - 1) * 100)} % glede na prejšnji ${unit}.` });
-  if (form != null && form >= 0.02) insights.push({ level: 'good', text: `Forma na treningih povprečno +${Math.round(form * 100)} % nad običajno.` });
-  if (form != null && form <= -0.03) insights.push({ level: 'warn', text: `Forma na treningih povprečno ${Math.round(form * 100)} % pod običajno.` });
-  for (const pl of plateaus.slice(0, 3)) insights.push({ level: pl.cut ? 'info' : 'warn', text: `${pl.name} stoji ${pl.weeks} ${pl.weeks === 1 ? 'teden' : pl.weeks === 2 ? 'tedna' : pl.weeks <= 4 ? 'tedne' : 'tednov'}${pl.cut ? ' (med cutom)' : ''}.` });
+  if (!inProgress && prevVolume && volume / prevVolume - 1 <= -0.2) insights.push({ level: 'warn', text: `Volumen −${Math.round((1 - volume / prevVolume) * 100)} % glede na prejšnji ${unit}.` });
+  if (form != null && form >= 0.02) insights.push({ level: 'good', text: `Forma na treningih povprečno ${Math.round(form * 100)} % nad običajno.` });
+  if (form != null && form <= -0.03) insights.push({ level: 'warn', text: `Forma na treningih povprečno ${Math.round(-form * 100)} % pod običajno.` });
+  for (const pl of plateaus.slice(0, 3)) insights.push({ level: pl.cut ? 'info' : 'warn', text: `${pl.name} stoji ${weeksStr(pl.weeks)}${pl.cut ? ' (med hujšanjem)' : ''}.` });
   if (well.sleep != null && well.sleep < 7 * 60) insights.push({ level: 'warn', text: `Spanec povprečno ${Math.floor(well.sleep / 60)} h ${String(Math.round(well.sleep % 60)).padStart(2, '0')} min — pod 7 h.` });
   if (well.stress != null && well.stress >= 7) insights.push({ level: 'warn', text: `Stres povprečno ${String(Math.round(well.stress * 10) / 10).replace('.', ',')}/10.` });
   if (well.possible >= 5 && well.logged / well.possible < 0.8) insights.push({ level: 'warn', text: `Vpisanih ${well.logged} od ${well.possible} dni.` });
@@ -159,7 +159,7 @@ export function buildReport(data, kind, anchor, now = new Date()) {
   let focus;
   const nextUnit = kind === 'month' ? 'mesec' : 'teden';
   const plateauToFix = plateaus.find(x => !x.cut && x.tips.length);
-  if (goal && !inProgress && workouts.length < goal) focus = `${goal} treningov naslednji ${nextUnit} — začni že prvi dan.`;
+  if (goal && !inProgress && workouts.length < goal) focus = `${plural(goal, ['trening', 'treninga', 'treningi', 'treningov'])} naslednji ${nextUnit} — začni že prvi dan.`;
   else if (well.sleep != null && well.sleep < 7 * 60) focus = 'Spanec: cilj 7 h ali več. To je najcenejši način za močnejše lifte.';
   else if (plateauToFix) focus = `${plateauToFix.name}: ${plateauToFix.tips[0].text}`;
   else if (well.possible >= 5 && well.logged / well.possible < 0.8) focus = 'Vpisuj vsako jutro — brez tega analiza ne vidi, kaj ti pomaga.';
@@ -209,6 +209,7 @@ function volumeRank(data, kind, p, volume) {
 
 function kgStr(kg) { return Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
 function hmStr(min) { return `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')} min`; }
+function recordsStr(n) { return n === 1 ? 'Nov rekord' : plural(n, ['nov rekord', 'nova rekorda', 'novi rekordi', 'novih rekordov']); }
 function weeksStr(n) { return plural(n, ['teden', 'tedna', 'tedne', 'tednov']); }
 
 // The report in a few plain sentences.
@@ -219,19 +220,19 @@ function narrative(r) {
   if (!r.workouts) {
     s.push(r.inProgress ? `${month ? 'Ta mesec' : 'Ta teden'} še nimaš zabeleženega treninga.` : `V ${month ? 'tem mesecu' : 'tem tednu'} ni zabeleženih treningov.`);
   } else {
-    const lead = r.inProgress ? (month ? 'Ta mesec si do zdaj opravil' : 'Ta teden si do zdaj opravil') : (month ? 'V tem mesecu si opravil' : 'V tem tednu si opravil');
-    const count = r.goal ? `${r.workouts} od ${r.goal} načrtovanih treningov` : plural(r.workouts, ['trening', 'treninga', 'treninge', 'treningov']);
+    const lead = r.inProgress ? `${month ? 'Ta mesec' : 'Ta teden'} do zdaj:` : `V ${month ? 'tem mesecu' : 'tem tednu'}:`;
+    const count = r.goal ? `${r.workouts} od ${r.goal} načrtovanih treningov` : plural(r.workouts, ['trening', 'treninga', 'treningi', 'treningov']);
     s.push(`${lead} ${count}${r.minutes ? ` (skupaj ${hmStr(r.minutes)})` : ''}${!r.inProgress && r.goal && r.workouts >= r.goal ? ' — cilj dosežen.' : '.'}`);
     if (r.volumeRank) s.push(r.volumeRank);
     else if (r.volumeChange != null && Math.abs(r.volumeChange) >= 0.05) s.push(`Volumen je bil ${Math.round(Math.abs(r.volumeChange) * 100)} % ${r.volumeChange > 0 ? 'večji' : 'manjši'} kot ${month ? 'prejšnji mesec' : 'prejšnji teden'}${r.inProgress ? ' v istem času' : ''}.`);
   }
   if (r.records.length) {
-    s.push(`${r.records.length === 1 ? 'Nov rekord' : `${r.records.length} novi rekordi`}: ${r.records.slice(0, 3).map(x => `${x.name} ${x.text}`).join(', ')}.`);
+    s.push(`${recordsStr(r.records.length)}: ${r.records.slice(0, 3).map(x => `${x.name} ${x.text}`).join(', ')}.`);
   } else if (r.bestLift) {
     s.push(`Najtežji dvig: ${r.bestLift.name} ${kgStr(r.bestLift.kg)} kg × ${r.bestLift.reps}.`);
   }
   if (r.progressed.length) {
-    s.push(`Napredoval si pri ${r.progressed.length === 1 ? 'eni vaji' : `${r.progressed.length} vajah`}: ${r.progressed.slice(0, 3).map(x => `${x.name} (${x.text})`).join(', ')}.`);
+    s.push(`Napredek pri ${r.progressed.length === 1 ? 'eni vaji' : `${r.progressed.length} vajah`}: ${r.progressed.slice(0, 3).map(x => `${x.name} (${x.text})`).join(', ')}.`);
   }
   if (month && !r.progressed.length && r.mainLifts.length) {
     const moved = r.mainLifts.filter(x => x.change > 0).slice(0, 3);
@@ -240,7 +241,7 @@ function narrative(r) {
   const well = [];
   if (w.sleep != null) {
     const d = pw.sleep != null ? Math.round(w.sleep - pw.sleep) : null;
-    well.push(`Spal si povprečno ${hmStr(w.sleep)}${d ? ` (${d > 0 ? '+' : '−'}${Math.abs(d)} min glede na prej)` : ''}`);
+    well.push(`Spanec povprečno ${hmStr(w.sleep)}${d ? ` (${d > 0 ? '+' : '−'}${Math.abs(d)} min glede na prej)` : ''}`);
   }
   if (w.stress != null) well.push(`stres ${String(Math.round(w.stress * 10) / 10).replace('.', ',')}/10`);
   if (w.weightNow != null) well.push(`teža ${String(Math.round(w.weightNow * 10) / 10).replace('.', ',')} kg${w.weightChange ? ` (${w.weightChange > 0 ? '+' : '−'}${String(Math.round(Math.abs(w.weightChange) * 10) / 10).replace('.', ',')} kg)` : ''}`);
@@ -252,7 +253,7 @@ function narrative(r) {
     const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     s.push(`Prehrana: povprečno ${fmt(r.food.kcal)} kcal in ${fmt(r.food.protein)} g beljakovin na dan (cilj ${fmt(r.foodGoals.kcal)} kcal / ${fmt(r.foodGoals.protein)} g, vpisanih ${plural(r.food.days, ['dan', 'dneva', 'dni', 'dni'])}).`);
   }
-  if (w.possible >= 3) s.push(w.logged >= w.possible ? 'Vpisal si vsak dan.' : `Vpisanih je ${w.logged} od ${w.possible} dni.`);
+  if (w.possible >= 3) s.push(w.logged >= w.possible ? 'Vpisani so vsi dnevi.' : `Vpisanih je ${w.logged} od ${w.possible} dni.`);
   const stuck = r.plateaus.filter(x => !x.cut);
   if (stuck.length) {
     const names = stuck.slice(0, 2).map(x => x.name).join(' in ');

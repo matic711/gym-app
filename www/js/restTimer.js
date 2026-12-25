@@ -12,7 +12,8 @@ const toggles = () => store.data.settings.toggles || {};
 let endTimer = null, quietTimer = null, audio = null;
 
 export const restOf = () => (store.data.activeWorkout && store.data.activeWorkout.rest) || null;
-export const restLeftMs = () => { const r = restOf(); return r ? r.until - Date.now() : 0; };
+// Never more than the whole rest: the phone's clock may have been set back.
+export const restLeftMs = () => { const r = restOf(); return r ? Math.min(r.until - Date.now(), r.total * 1000) : 0; };
 
 // Browsers allow sound only after a tap; called from the taps in the workout.
 export function unlockAudio() {
@@ -60,6 +61,7 @@ function arm() {
   clearTimeout(endTimer); clearTimeout(quietTimer);
   const rest = restOf();
   if (!rest) return;
+  if (rest.until - Date.now() > rest.total * 1000) rest.until = Date.now() + rest.total * 1000; // the clock was set back
   const left = rest.until - Date.now();
   if (left <= 0) { finish(false); return; }
   // With the app open it beeps itself; the notification is for a locked phone.
@@ -91,7 +93,7 @@ export function startRest(sec, next = '') {
 export function adjustRest(deltaSec) {
   const r = restOf();
   if (!r) return;
-  const left = Math.round((r.until - Date.now()) / 1000) + deltaSec;
+  const left = Math.round(restLeftMs() / 1000) + deltaSec;
   if (left <= 0) stopRest(); else startRest(left, r.next);
 }
 export function stopRest() {

@@ -43,6 +43,9 @@ function warnMissing(missing, total) {
   alert(`V kopiji ${missing.length === total ? 'ni nobene slike' : `manjka ${plural(missing.length, ['slika', 'sliki', 'slike', 'slik'])} od ${total}`} (${days.slice(0, 3).map(iso => fmtDate(fromIso(iso))).join(', ')}${days.length > 3 ? ' …' : ''}): datotek ni bilo mogoče prebrati. Vsi drugi podatki so v kopiji. Če imaš starejšo kopijo s temi slikami, je ne prepiši.`);
 }
 
+// Closing the share sheet without choosing anything is not an error.
+const cancelled = err => (err && err.name === 'AbortError') || /cancell?ed/i.test(String((err && err.message) || err));
+
 // A plain <a download> click on a blob: URL is a no-op in the Android
 // WebView (there is no DownloadManager wired up for it) — the file must be
 // written to disk via the native Filesystem plugin, then handed to the
@@ -79,7 +82,7 @@ export async function exportBackup(data, onProgress) {
     await Share.share({ title: name, url: uri, dialogTitle: 'Shrani varnostno kopijo (Drive, Datoteke …)' });
     return true;
   } catch (err) {
-    alert('Kopija ni uspela: ' + (err && err.message ? err.message : err));
+    if (!cancelled(err)) alert('Kopija ni uspela: ' + (err && err.message ? err.message : err));
     return false;
   }
 }
@@ -98,7 +101,7 @@ export async function exportFile(filename, mime, content) {
     });
     await Share.share({ title: filename, url: result.uri, dialogTitle: 'Deli ali shrani datoteko' });
   } catch (err) {
-    alert('Izvoz ni uspel: ' + (err && err.message ? err.message : err));
+    if (!cancelled(err)) alert('Izvoz ni uspel: ' + (err && err.message ? err.message : err));
   }
 }
 

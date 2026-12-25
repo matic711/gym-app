@@ -93,7 +93,7 @@ export function tick(ex, si, plan, prev, now = Date.now()) {
   let reps = filled(set.reps) ? toNum(set.reps) : null;
   if (filled(set.reps) && !(validReps(reps) && Number.isInteger(reps))) return { field: 'reps', text: `Ponovitve: celo število od 1 do ${MAX_REPS}. Neuspelo serijo pusti neodkljukano.` };
   if (reps == null) {
-    if (plan && plan.confirm) return { field: 'reps', text: plan.amrap ? 'Vpiši, koliko ponovitev si naredil.' : 'Vpiši opravljene ponovitve.' };
+    if (plan && plan.confirm) return { field: 'reps', text: plan.amrap ? 'Vpiši, koliko ponovitev je šlo.' : 'Vpiši opravljene ponovitve.' };
     reps = plan && Number(plan.reps) > 0 ? Number(plan.reps) : prev && Number(prev.reps) > 0 ? Number(prev.reps) : null;
     if (!(reps > 0)) return { field: 'reps', text: 'Vpiši ponovitve.' };
   }
@@ -193,12 +193,31 @@ export function workoutDay(w) {
   return isoDate(new Date(start));
 }
 
+const doneTimes = w => w.exercises.flatMap(ex => ex.sets).filter(s => s.done && s.doneAt).map(s => s.doneAt);
+
+// Time since the start. The phone's clock may have been set back meanwhile:
+// ticked sets then show how far the workout already was.
+export function elapsedMs(w, now = Date.now()) {
+  const times = doneTimes(w);
+  return Math.max(0, Math.max(now, ...times) - Math.min(w.startedAt, ...times));
+}
+
+// What to do in a planned set: "5", "5+", or as many as possible.
+export function repsText(row) {
+  if (!row) return '';
+  if (row.amrap) return `${row.reps}+`;
+  if (row.label === 'AMAP') return 'čim več';
+  return row.label === 'AMAP − 2' ? row.label : String(row.reps);
+}
+
 // Minutes; a workout left open is counted to its last set.
 function durationOf(w, now) {
-  const times = w.exercises.flatMap(ex => ex.sets).filter(s => s.done && s.doneAt).map(s => s.doneAt);
+  const times = doneTimes(w);
   let start = w.startedAt, end = now;
   if (times.length) {
     const first = Math.min(...times), last = Math.max(...times);
+    if (first < start) start = first; // the clock was set back
+    if (last > end) end = last;
     if (first - start > 30 * 60000) start = first - 5 * 60000;
     if (now - last > 30 * 60000) end = last + 5 * 60000;
   }

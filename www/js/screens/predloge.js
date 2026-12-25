@@ -1,5 +1,6 @@
 import { store } from '../state.js';
 import { rerenderPreservingFocus, escapeHtml, plural } from '../util.js';
+import { templateMinutes } from '../templates.js';
 import { toast } from '../components/dialog.js';
 
 let query = '';
@@ -22,7 +23,7 @@ function cardsHtml(templates) {
 <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
 <div style="display: flex; flex-direction: column; gap: 3px">
 <h3 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">${escapeHtml(t.name)}</h3>
-<div style="font-size: 13px; color: var(--text2)">${plural(t.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ~${Math.round(t.exercises.length * 9.2)} min</div>
+<div style="font-size: 13px; color: var(--text2)">${plural(t.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ~${templateMinutes(store.data, t)} min</div>
 </div>
 <a href="#" data-action="start" data-id="${escapeHtml(t.id)}" style="height: 36px; padding: 0 14px; border-radius: 18px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 600; flex-shrink: 0">
 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"></path></svg>

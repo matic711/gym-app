@@ -249,18 +249,18 @@ export function formReport(data, now = new Date()) {
     items.push({ level: 'warn', title: 'Manj volumna', text: `Skupni volumen je ${pct(t.volumeChange)} glede na prejšnje 4 tedne.` });
   }
   if (t.logRate != null && t.possibleDays >= 7 && t.logRate < 0.8) {
-    items.push({ level: 'warn', title: 'Vpisi niso redni', text: `Vpisal si ${t.loggedDays} od ${t.possibleDays} dni. Brez rednih vpisov analiza ne more ugotoviti, kaj vpliva na tvoje lifte.` });
+    items.push({ level: 'warn', title: 'Vpisi niso redni', text: `Vpisanih je ${t.loggedDays} od ${t.possibleDays} dni. Brez rednih vpisov analiza ne more ugotoviti, kaj vpliva na tvoje lifte.` });
   }
 
   // Likely causes, only when strength is not going well.
   if (strengthLevel === 'bad' || strengthLevel === 'warn') {
     const sleep = factors.find(f => f.key === 'sleep');
     if (sleep.enough && sleep.diff >= 0.02 && t.recentSleep != null && t.recentSleep < sleep.threshold) {
-      items.push({ level: 'warn', title: 'Možen vzrok: spanec', text: `Zadnja 2 tedna spiš povprečno ${hm(t.recentSleep)}. Ko spiš več kot ${hm(sleep.threshold)}, si v povprečju ${pct(sleep.diff).slice(1)} močnejši.` });
+      items.push({ level: 'warn', title: 'Možen vzrok: spanec', text: `Zadnja 2 tedna spiš povprečno ${hm(t.recentSleep)}. Ko spiš več kot ${hm(sleep.threshold)}, je tvoja moč v povprečju ${pct(sleep.diff).slice(1)} višja.` });
     }
     const stress = factors.find(f => f.key === 'stress');
     if (stress.enough && stress.diff <= -0.02 && t.recentStress != null && t.recentStress > stress.threshold) {
-      items.push({ level: 'warn', title: 'Možen vzrok: stres', text: `Zadnja 2 tedna je stres povprečno ${String(Math.round(t.recentStress * 10) / 10).replace('.', ',')}/10. Ob stresu nad ${String(Math.round(stress.threshold * 10) / 10).replace('.', ',')} si v povprečju ${pct(-stress.diff).slice(1)} šibkejši.` });
+      items.push({ level: 'warn', title: 'Možen vzrok: stres', text: `Zadnja 2 tedna je stres povprečno ${String(Math.round(t.recentStress * 10) / 10).replace('.', ',')}/10. Ob stresu nad ${String(Math.round(stress.threshold * 10) / 10).replace('.', ',')} je tvoja moč v povprečju ${pct(-stress.diff).slice(1)} nižja.` });
     }
   }
 

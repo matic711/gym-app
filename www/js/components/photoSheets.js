@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { escapeHtml, fromIso, fmtDate, fmtNum1 } from '../util.js';
+import { escapeHtml, fromIso, fmtDate, fmtNum1, plural } from '../util.js';
 import { POSES, poseLabel, addPhoto, deletePhoto, setPose, sortedPhotos, photoList, showPhoto } from '../photos.js';
 
 function sheet(title, bodyHtml) {
@@ -115,7 +115,7 @@ ${cmp && canCompare ? `
 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><div style="flex-grow: 1; min-height: 0">${img(p)}</div>${label(p)}</div>`
     : `<div style="flex: 1; min-width: 0">${img(p)}</div>`}
 </div>
-${cmp && canCompare ? `<div style="text-align: center; font-size: 13px; opacity: 0.8; padding-top: 6px">${daysBetween(first.dateISO, p.dateISO)} dni razlike</div>` : ''}
+${cmp && canCompare ? `<div style="text-align: center; font-size: 13px; opacity: 0.8; padding-top: 6px">${plural(daysBetween(first.dateISO, p.dateISO), ['dan', 'dneva', 'dnevi', 'dni'])} razlike</div>` : ''}
 <div style="padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 14px); display: flex; flex-direction: column; gap: 10px">
 <div style="display: flex; justify-content: space-between; gap: 8px">
 <button type="button" data-v="prev" ${i <= 0 ? 'disabled' : ''} style="${btnStyle} ${i <= 0 ? 'opacity: 0.35;' : ''}">‹ Prejšnja</button>

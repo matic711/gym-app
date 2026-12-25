@@ -25,9 +25,9 @@ function at(date, { h, m }) {
 const MORNING_REPEATS = [0, 60, 120, 180, 300, 540];
 const MORNING_TEXTS = [
   ['Dobro jutro', 'Jutranji vpis: teža, spanec, stres — 20 sekund.'],
-  ['Jutranji vpis čaka', 'Stehtaj se in vpiši, kako si spal.'],
+  ['Jutranji vpis čaka', 'Stehtaj se ter vpiši težo in spanec.'],
   ['Še vedno brez vpisa', 'Brez vpisov analiza ne ve, kaj vpliva na tvoje lifte.'],
-  ['Jutranji vpis', 'Danes še nisi vpisal teže in spanca.'],
+  ['Jutranji vpis', 'Teža in spanec za danes še nista vpisana.'],
   ['Niz vpisov je v nevarnosti', 'Vpiši današnji dan, da ne prekineš niza.'],
   ['Še vedno nič?', 'Vpis traja 20 sekund. Daj, odpri aplikacijo.']
 ];

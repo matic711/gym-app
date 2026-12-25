@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml, setsHtml } from '../util.js';
+import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml, setsHtml, plural } from '../util.js';
 import { exerciseHistory, lightDays } from '../stats.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { recommend, ruleFor, effectiveRule, setRule, setDp } from '../progression.js';
@@ -184,8 +184,8 @@ ${(() => {
   const color = pl.cut ? 'var(--accentText)' : pl.long ? 'var(--danger)' : 'var(--mood)';
   return `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); border-left: 4px solid ${color}">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
-<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: ${color}">${pl.cut ? 'Moč drži med cutom' : pl.long ? 'Dolgotrajen plato' : 'Plato'}</h2>
-<span style="font-size: 12px; color: var(--text2)">${pl.weeks} ${pl.weeks === 1 ? 'teden' : pl.weeks === 2 ? 'tedna' : pl.weeks <= 4 ? 'tedne' : 'tednov'} · ${pl.sessions} treningov</span>
+<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: ${color}">${pl.cut ? 'Moč drži med hujšanjem' : pl.long ? 'Dolgotrajen plato' : 'Plato'}</h2>
+<span style="font-size: 12px; color: var(--text2)">${plural(pl.weeks, ['teden', 'tedna', 'tedni', 'tednov'])} · ${plural(pl.sessions, ['trening', 'treninga', 'treningi', 'treningov'])}</span>
 </div>
 <div style="font-size: 14px">Najboljše: ${pl.best}, od takrat brez napredka.</div>
 <div style="font-size: 13px; font-weight: 600; color: var(--text2); padding-top: 2px">${pl.cut ? '' : 'Kaj poskusiti'}</div>

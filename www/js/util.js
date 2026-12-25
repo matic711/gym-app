@@ -22,6 +22,12 @@ export function plural(n, forms) {
   return `${n} ${f}`;
 }
 
+// "Pred 2 dnevoma", "pred 5 dnevi".
+export const daysAgo = n => `pred ${n} ${plural(n, ['dnevom', 'dnevoma', 'dnevi', 'dnevi']).split(' ')[1]}`;
+
+// Workouts from the newest on; two on the same day in the order they were done.
+export const recentFirst = workouts => workouts.map((w, i) => [w, i]).sort((a, b) => b[0].dateISO.localeCompare(a[0].dateISO) || b[1] - a[1]).map(x => x[0]);
+
 // Typed numbers use a comma: "82,5" → 82.5. Null when there is no number in it.
 export function toNum(v) {
   const s = String(v ?? '').trim().replace(',', '.');

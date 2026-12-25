@@ -1,5 +1,5 @@
 import { store, uid, isoDate } from '../state.js';
-import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
+import { fromIso, fmtDate, fmtDateShort, escapeHtml, plural } from '../util.js';
 import { hm } from '../analysis.js';
 import {
   LIFTS, CORE, FULL_PROGRAMS, GROUPS, fullProgramByKey, programsOf, getOneRm, setOneRm, estimateOneRm, readOneRm,
@@ -398,7 +398,7 @@ ${keep.length ? `<div style="font-size: 13px; color: var(--text2)">${keep.map(e 
       oneRm[l] = kg;
     }
     if (!days.length) { alert('Izberi dneve treninga.'); return; }
-    if (days.length !== prog.days && !confirm(`Program ima ${prog.days} treninge na teden, izbranih je ${days.length} dni. Vseeno začnem?`)) return;
+    if (days.length !== prog.days && !confirm(`Program ima ${plural(prog.days, ['trening', 'treninga', 'treninge', 'treningov'])} na teden, izbrani dnevi: ${days.length}. Vseeno začnem?`)) return;
     if (bench) { stopBenchProgram(store.data); setLiftDays(store.data, 'bench', []); }
     if (other) stopFullProgram(store.data);
     for (const e of lifts) { stopLiftProgram(store.data, e.lift); setLiftDays(store.data, e.lift, []); }

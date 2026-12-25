@@ -9,7 +9,8 @@ import { uid } from '../state.js';
 import { todayPlan, planConfigured, buildTodayWorkout } from '../weekPlan.js';
 import { liftPrescription, activeLiftPrograms } from '../liftPrograms.js';
 import { LIFTS, sessionPrescription } from '../programs.js';
-import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, escapeHtml, plural, daysApart } from '../util.js';
+import { nextTemplate, templateMinutes } from '../templates.js';
+import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, escapeHtml, plural, daysApart, daysAgo, recentFirst } from '../util.js';
 
 const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
 
@@ -27,7 +28,8 @@ function relDay(iso, today) {
   const days = daysApart(iso, isoDate(today));
   if (days <= 0) return 'Danes';
   if (days === 1) return 'Včeraj';
-  return `Pred ${days} dnevi`;
+  const t = daysAgo(days);
+  return t[0].toUpperCase() + t.slice(1);
 }
 
 function findRecentWeight(data, todayIso) {
@@ -58,8 +60,7 @@ function computeViewModel() {
   const remainingWord = remaining === 1 ? 'en' : String(remaining);
   const goalMsg = remaining <= 0 ? 'Tedenski cilj dosežen' : `Še ${remainingWord} ${treningWord(remaining)} do cilja`;
 
-  const sortedWorkouts = [...data.workouts].sort((a, b) => b.dateISO.localeCompare(a.dateISO));
-  const lastWorkout = sortedWorkouts[0] || null;
+  const lastWorkout = recentFirst(data.workouts)[0] || null;
 
   let nextCard;
   if (data.activeWorkout) {
@@ -73,11 +74,11 @@ function computeViewModel() {
   } else if (planConfigured(data)) {
     nextCard = null; // the "Danes" card from the weekly plan takes its place
   } else {
-    const tpl = data.templates[0];
+    const tpl = nextTemplate(data);
     nextCard = tpl ? {
       label: 'Naslednji trening',
       title: escapeHtml(tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name),
-      meta: `${plural(tpl.exercises.length, VAJ)} · ~${Math.round(tpl.exercises.length * 9.2)} min · predloga`,
+      meta: `${plural(tpl.exercises.length, VAJ)} · ~${templateMinutes(data, tpl)} min · predloga`,
       cta: 'Začni',
       target: 'nov',
       params: { template: tpl.id }
@@ -356,7 +357,7 @@ export function mount(root, ctx) {
       e.preventDefault();
       const data = store.data;
       if (data.activeWorkout) { ctx.navigate('nov'); return; }
-      const tpl = data.templates[0];
+      const tpl = nextTemplate(data);
       ctx.navigate('nov', tpl ? { template: tpl.id } : undefined);
     });
   }

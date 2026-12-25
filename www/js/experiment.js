@@ -270,7 +270,7 @@ const RULES = {
       return { kg };
     });
     const [n, r] = SCH[st];
-    return { rows: amrapRows(kg, n, r), title: `${n} × ${r}+ @ ${fmtKg(kg)} kg`, desc: `${why} Zadnja serija do odpovedi — vpiši, koliko si jih naredil.` };
+    return { rows: amrapRows(kg, n, r), title: `${n} × ${r}+ @ ${fmtKg(kg)} kg`, desc: `${why} Zadnja serija do odpovedi — vpiši, koliko jih je šlo.` };
   },
   // GZCLP T2: 3 × 10 → 3 × 8 → 3 × 6 at the same weight on a miss; then 3 × 10
   // again, a bit heavier than the last 3 × 10 start.
@@ -362,7 +362,7 @@ export function sessionPlan(data, active, idx) {
   const own = sess.blocks.some(b => b.warm);
   const pre = own ? (work[0].kg >= 45 ? [{ kg: 20, reps: 10, working: false, label: 'ogrevanje' }] : []) : warmups(work[0].kg);
   return { sess, rows: [...pre, ...work], title: groups.join(', '),
-    desc: sess.blocks.some(b => b.amrap) ? 'Zadnja serija (+) do tehnične odpovedi — vpiši, koliko si jih naredil.' : '' };
+    desc: sess.blocks.some(b => b.amrap) ? 'Zadnja serija (+) do tehnične odpovedi — vpiši, koliko jih je šlo.' : '' };
 }
 
 // The next session of the active program and whether it can be done now.
@@ -455,7 +455,7 @@ export function startProgram(data, key, oneRm, now = new Date(), opts = {}) {
   if (opts.planIdx != null) ex.active.planIdx = opts.planIdx;
 }
 
-// ---- plan until a date ---------------------------------------------------------
+// ---- plan of three programs ---------------------------------------------------------
 
 // Three 6-week programs back to back (each ends with a 1RM test), with an easy
 // week after the first. Forecasts are kg on top of the 1RM a program starts
@@ -466,13 +466,14 @@ export function startProgram(data, key, oneRm, now = new Date(), opts = {}) {
 export const PLAN_PROGRAMS = [
   { key: 'sheiko', weeks: 6, forecast: [0, 5, 7.5], sets: 11, why: 'Največ volumna: ~11 bench serij na teden (2× več kot do zdaj) pri 70–85 %. Pokaže, ali je bil problem volumen.' },
   { key: 'gzclp', weeks: 6, forecast: [0, 2.5, 5], sets: 8, why: 'Vmes: ~8 serij na teden — težke trojke z zadnjo serijo do odpovedi in 3 × 10; teže sledijo tvojim rezultatom.' },
-  { key: 'texas', weeks: 6, forecast: [0, 2.5, 5], sets: 6, why: 'Malo volumna (~6 serij), veliko intenzivnosti: vsak teden nov 5RM. Kontrast Sheiku in vrh moči konec marca.' }
+  { key: 'texas', weeks: 6, forecast: [0, 2.5, 5], sets: 6, why: 'Malo volumna (~6 serij), veliko intenzivnosti: vsak teden nov 5RM. Kontrast Sheiku in vrh moči na koncu načrta.' }
 ];
 export const PLAN_FINAL = [2.5, 10, 15];
 
 const r25n = x => Math.trunc(x / 2.5) * 2.5; // toward zero: one test is noisy
 
-export function makePlan(data, now = new Date(), endISO = '2027-03-31') {
+// wantISO: the day it should be finished by, when the easy week can go for that.
+export function makePlan(data, now = new Date(), wantISO = '2027-03-31') {
   const ex = experimentOf(data);
   // Start this Monday if it's early in the week, otherwise next Monday.
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -486,12 +487,12 @@ export function makePlan(data, now = new Date(), endISO = '2027-03-31') {
     if (i === 0) { breakWeek = { startISO: isoDate(t), endISO: isoDate(addDays(t, 6)) }; t = addDays(t, 7); }
   });
   // No room for the easy week: drop it.
-  if (items[items.length - 1].endISO > endISO && breakWeek) {
+  if (items[items.length - 1].endISO > wantISO && breakWeek) {
     breakWeek = null;
     t = start;
     items.forEach(it => { it.startISO = isoDate(t); it.endISO = isoDate(addDays(t, it.weeks * 7 - 1)); t = addDays(t, it.weeks * 7); });
   }
-  return { id: 'plan' + Date.now().toString(36), createdISO: isoDate(now), endISO, basis: ex.oneRm, items, breakWeek, final: PLAN_FINAL };
+  return { id: 'plan' + Date.now().toString(36), createdISO: isoDate(now), endISO: items[items.length - 1].endISO, basis: ex.oneRm, items, breakWeek, final: PLAN_FINAL };
 }
 
 // Plan items with their state: done (with result vs. forecast), running, or waiting.

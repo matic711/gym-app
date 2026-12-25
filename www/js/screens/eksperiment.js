@@ -121,7 +121,7 @@ const dShort = iso => fmtDateShort(fromIso(iso));
 const MONTHS_GEN = ['januarja', 'februarja', 'marca', 'aprila', 'maja', 'junija', 'julija', 'avgusta', 'septembra', 'oktobra', 'novembra', 'decembra'];
 const untilLabel = iso => { const d = fromIso(iso); return `${d.getDate()}. ${MONTHS_GEN[d.getMonth()]}`; };
 
-// Proposed or running plan until the end of March.
+// Proposed or running plan of three programs.
 function planHtml(data) {
   const ex = experimentOf(data);
   const ps = planStatus(data);
@@ -138,7 +138,7 @@ function planHtml(data) {
 <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 15px; font-weight: 700">${i + 1}. ${escapeHtml(p.name)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${dShort(it.startISO)} – ${dShort(it.endISO)}</span></div>
 ${small(it.why)}
 ${small(`Test 1RM na koncu: ${kgRange(range)}${i ? ' — če prejšnji pride na pričakovano' : ''}`, 'var(--text)')}
-${i === 0 && plan.breakWeek ? small(`Nato ${dShort(plan.breakWeek.startISO)} – ${dShort(plan.breakWeek.endISO)}: lahek teden (prazniki), brez programa.`, 'var(--mood)') : ''}
+${i === 0 && plan.breakWeek ? small(`Nato ${dShort(plan.breakWeek.startISO)} – ${dShort(plan.breakWeek.endISO)}: lahek teden, brez programa.`, 'var(--mood)') : ''}
 </div>`;
     }).join('');
     const fin = plan.final.map(f => base + f);
@@ -166,7 +166,7 @@ ${i === 0 && ps.plan.breakWeek ? small(`${dShort(ps.plan.breakWeek.startISO)} �
 </div>`;
   }).join('');
   const now = ex.oneRm;
-  return card(`${h2(`Načrt do ${untilLabel(ps.plan.endISO)}`)}
+  return card(`${h2(`Načrt do ${untilLabel(ps.items[ps.items.length - 1].endISO)}`)}
 <div>${rows}</div>
 <div style="background: var(--fill); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px">
 <div style="font-size: 12px; color: var(--text2)">Vrh moči na zadnjem testu</div>

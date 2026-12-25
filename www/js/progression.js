@@ -151,14 +151,19 @@ function testRepCut(min) { return min >= 5 ? 3 : min >= 4 ? 2 : 0; }
 // 100 × 2 for someone who benches 80 × 8) don't count. A short set is a test
 // only when it's heavier than the rest of the session — and, when last time's
 // working weight (prevTop) is known, not that weight or one step above it,
-// which is a working set that fell short (72,5 × 2 after 70 × 6).
+// which is a working set that fell short (72,5 × 2 after 70 × 6). If the usual
+// weight was lifted for full sets anyway, the heavier one was just a top single
+// (102,5 × 1 and 100 × 8, 8 after 100 × 8).
 // { top, sets, normal, tests }
 export function progressionSets(session, rule, prevTop = 0) {
   const cut = testRepCut(rule ? rule.min : 0);
   const all = workSets(session).map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps) || 0 })).filter(s => s.reps > 0);
   const short = s => s.reps <= cut && s.kg > 0;
   const restTop = Math.max(0, ...all.filter(s => !short(s)).map(s => s.kg));
-  const isTest = s => short(s) && s.kg > restTop && !(prevTop > 0 && s.kg >= prevTop - 0.01 && s.kg <= prevTop * 1.075);
+  const heavy = all.filter(s => short(s) && s.kg > restTop);
+  const usual = prevTop > 0 ? all.filter(s => !short(s) && s.kg >= prevTop - 0.01 && s.reps >= rule.min).length : 0;
+  const topSingle = heavy.length === 1 && usual >= (heavy[0].reps === 1 ? 1 : 2);
+  const isTest = s => short(s) && s.kg > restTop && (topSingle || !(prevTop > 0 && s.kg >= prevTop - 0.01 && s.kg <= prevTop * 1.075));
   const normal = all.filter(s => !isTest(s));
   const tests = all.filter(isTest);
   const top = Math.max(0, ...normal.map(s => s.kg));

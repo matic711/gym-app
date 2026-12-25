@@ -561,7 +561,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       }
       const firstWork = work.find(x => x.working);
       rows = [...(e.warm && firstWork ? warmups(firstWork.kg) : []), ...work];
-      desc = e.rows.some(r => r.amrap) ? 'Serije »+« do tehnične odpovedi — vpiši, koliko si jih naredil.' : '';
+      desc = e.rows.some(r => r.amrap) ? 'Serije »+« do tehnične odpovedi — vpiši, koliko jih je šlo.' : '';
       if (prog.tm < 1) desc = `Trening maks ${fmtKg(roundStep(tm + (e.add || 0), step))} kg. ${desc}`.trim();
     } else if (e.kind === 'rule') {
       const t = RULES[e.rule](data, active, idx, e);

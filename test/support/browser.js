@@ -15,3 +15,4 @@ class MemoryStorage {
 }
 if (!(globalThis.localStorage instanceof MemoryStorage)) Object.defineProperty(globalThis, 'localStorage', { value: new MemoryStorage(), configurable: true, writable: true });
 if (!globalThis.window) globalThis.window = globalThis;
+if (!globalThis.dispatchEvent) Object.assign(globalThis, { dispatchEvent: () => true, addEventListener() {}, removeEventListener() {} });
