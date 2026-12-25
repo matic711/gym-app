@@ -70,7 +70,7 @@ jobs:
                   }
               }
               buildTypes {
-                  debug { signingConfig signingConfigs.app }
+                  release { signingConfig signingConfigs.app }
               }
               // Required by @capacitor-mlkit/barcode-scanning
               buildFeatures {
@@ -94,26 +94,36 @@ jobs:
           grep -q 'IMAGE_CAPTURE' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
+      # A release build: USB debugging gives no direct access to the app's data.
+      # Signed with the same key as before, so it installs over the existing app.
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Verify signature
         run: |
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../gym-app.apk
+
+      # Published only if it can replace the installed app without losing data.
+      - name: Verify APK
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          fail() { echo "::error::$1"; exit 1; }
+
           want=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass android -alias androiddebugkey | grep -m1 'SHA256:' | awk '{print $2}')
-          got=$(keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk | grep -m1 'SHA256:' | awk '{print $2}')
+          got=$(keytool -printcert -jarfile gym-app.apk | grep -m1 'SHA256:' | awk '{print $2}')
           echo "pričakovan: $want"
           echo "dejanski:   $got"
-          if [ -z "$want" ] || [ "$want" != "$got" ]; then
-            echo "::error::APK ni podpisan z ključem iz ANDROID_KEYSTORE_BASE64."
-            exit 1
-          fi
+          [ -n "$want" ] && [ "$want" = "$got" ] || fail "APK ni podpisan z ključem iz ANDROID_KEYSTORE_BASE64."
+          "$tools/apksigner" verify gym-app.apk || fail "Podpis APK ni veljaven."
+
+          "$tools/aapt2" dump badging gym-app.apk > badging.txt
+          grep '^package:' badging.txt
+          grep -q "^package: name='com.gymapp.mobile' versionCode='$VERSION_CODE' versionName='$APP_VERSION'" badging.txt || fail "Napačno ime paketa ali različica."
+          ! grep -q '^application-debuggable' badging.txt || fail "APK je razhroščevalni."
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk gym-app.apk
           gh release create "build-$VERSION_CODE" gym-app.apk \
             --target "$GITHUB_SHA" \
             --title "Gym aplikacija $APP_VERSION" \

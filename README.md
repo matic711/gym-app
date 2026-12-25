@@ -113,14 +113,18 @@ https://github.com/matic711/gym-app/releases/latest/download/gym-app.apk in name
 z istim ključem iz secreta `ANDROID_KEYSTORE_BASE64` (base64 datoteke keystore, alias `androiddebugkey`,
 gesli `android`). Ključ hrani na varnem — brez njega posodobitev brez izgube podatkov ni mogoča.
 
+Objavljena je različica release: računalnik z USB razhroščevanjem nima neposrednega dostopa do njenih podatkov.
+Pred objavo se preverijo podpis, ime paketa, številka različice in da APK ni razhroščevalni.
+
 ## Android (lokalno)
 ```
 npm install
 npx cap add android   # samo prvič
 npm run android       # build + sync + odpre Android Studio
-npm run phone         # build + namesti na priklopljen telefon (adb install -r, podatki ostanejo)
+npm run phone         # zadnjo objavljeno različico prenese in namesti na priklopljen telefon
 ```
 
-`adb install -r` ohrani podatke le, če je APK podpisan z istim ključem kot nameščena
-aplikacija (debug ključ v `~/.android/debug.keystore` na računalniku, kjer se gradi).
-Če se ključa ne ujemata, namestitev javi `INSTALL_FAILED_UPDATE_INCOMPATIBLE` in ničesar ne spremeni.
+`adb install -r` ohrani podatke. APK, zgrajen na računalniku, ima nižjo številko različice in morda drug
+ključ, zato ga telefon čez nameščeno aplikacijo ne sprejme (`INSTALL_FAILED_UPDATE_INCOMPATIBLE` ali
+`INSTALL_FAILED_VERSION_DOWNGRADE`) in ničesar ne spremeni. Aplikacije zaradi tega ne odstranjuj: z njo bi
+odstranil tudi podatke.
