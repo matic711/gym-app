@@ -72,7 +72,7 @@ function changeTile(label, v, goodWhenUp = true) {
 function template(rep) {
   const t = rep.trend;
   const recent = rep.perfs.slice(-30);
-  const points = recent.map(p => ({ v: p.perf * 100, label: fmtDateShort(fromIso(p.dateISO)) }));
+  const points = recent.map(p => ({ v: p.perf * 100, label: fmtDateShort(fromIso(p.dateISO)), iso: p.dateISO }));
   const goal = store.data.settings.goalPerWeek;
 
   return `

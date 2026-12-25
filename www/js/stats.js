@@ -1,4 +1,5 @@
 // Per-exercise statistics derived from finished workouts.
+import { fromIso } from './util.js';
 
 // Estimated one-rep max (Epley). Never shown in the UI — analysis.js uses it
 // only to compare sessions done with different rep counts.
@@ -57,6 +58,21 @@ function indexOf(data) {
 // topKg, volume and reps come from the working sets.
 export function exerciseHistory(data, name) {
   return [...(indexOf(data).get(keyOf(name)) || [])];
+}
+
+// Which sessions of an exercise were light days: the weight dipped at least 5 %
+// under the usual one and was back within four weeks. The latest session counts
+// as light too; a second one in a row is a new level. [true/false per session]
+export function lightDays(hist) {
+  const day = h => fromIso(h.dateISO).getTime() / 86400000;
+  const out = hist.map(() => false);
+  let ref = 0; // the last ordinary session
+  for (let i = 1; i < hist.length; i++) {
+    const usual = hist[ref].topKg * 0.95, soon = h => day(h) - day(hist[ref]) <= 28.5;
+    if (hist[i].topKg < usual && soon(hist[i]) && (i === hist.length - 1 ? i === ref + 1 : hist.slice(i + 1).some(h => h.topKg >= usual && soon(h)))) out[i] = true;
+    else ref = i;
+  }
+  return out;
 }
 
 // Every exercise that appears in a finished workout, most recently done first.

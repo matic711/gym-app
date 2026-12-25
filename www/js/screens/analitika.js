@@ -60,6 +60,8 @@ function periodFor(key, data, today) {
   };
 }
 
+const monthLabel = d => `${MONTHS_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+
 function bucketsFor(p) {
   const out = [];
   if (p.unit === 'day') {
@@ -68,7 +70,7 @@ function bucketsFor(p) {
     for (let d = startOfWeek(p.start); d <= p.dataEnd; d = addDays(d, 7)) out.push({ from: isoDate(d), to: isoDate(addDays(d, 6)), label: fmtDateShort(d) });
   } else {
     for (let d = new Date(p.start.getFullYear(), p.start.getMonth(), 1); d <= p.dataEnd; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-      out.push({ from: isoDate(d), to: isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)), label: `${MONTHS_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}` });
+      out.push({ from: isoDate(d), to: isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)), label: monthLabel(d) });
     }
   }
   // clip to the selected period
@@ -168,15 +170,15 @@ function computeViewModel(rangeKey) {
   const strength = strengthData(data, p);
   const strengthPoints = buckets.map(b => {
     const vals = strength.points.filter(x => x.dateISO >= b.from && x.dateISO <= b.to).map(x => x.rel);
-    return vals.length ? { v: mean(vals), label: b.label } : null;
+    return vals.length ? { v: mean(vals), label: b.label, iso: b.from } : null;
   }).filter(Boolean);
   const firstRel = strengthPoints.length ? strengthPoints[0].v : 1;
-  const strengthChart = strengthPoints.map(x => ({ v: (x.v / firstRel - 1) * 100, label: x.label }));
+  const strengthChart = strengthPoints.map(x => ({ ...x, v: (x.v / firstRel - 1) * 100 }));
 
   // weight
   const weightOf = (from, to) => mean(wellnessValues(data, from, to, e => e.weight || null));
   const weightBuckets = buckets.map(b => (b.future ? null : weightOf(b.from, b.to)));
-  const weightPoints = buckets.map((b, i) => weightBuckets[i] == null ? null : { v: weightBuckets[i], label: b.label }).filter(Boolean);
+  const weightPoints = buckets.map((b, i) => weightBuckets[i] == null ? null : { v: weightBuckets[i], label: b.label, iso: b.from }).filter(Boolean);
   const loggedWeights = Object.entries(data.wellness).filter(([iso, e]) => iso <= p.dataEndIso && e.weight).sort(([a], [b]) => a.localeCompare(b));
   const weightNow = loggedWeights.length ? loggedWeights[loggedWeights.length - 1][1].weight : null;
 
@@ -221,7 +223,7 @@ function computeViewModel(rangeKey) {
   return {
     p, labels, hasPrev, strength, strengthChart, lifts: lifts.slice(0, 3),
     track: data.settings.toggles || {},
-    waistPoints: waistFrom.map(([iso, e]) => ({ v: e.waist, label: fmtDateShort(fromIso(iso)) })),
+    waistPoints: waistFrom.map(([iso, e]) => ({ v: e.waist, label: fmtDateShort(fromIso(iso)), iso })),
     weightPoints, weightNow, weightChange: weightPoints.length > 1 ? weightPoints[weightPoints.length - 1].v - weightPoints[0].v : null,
     weightAvg: weightOf(p.startIso, p.dataEndIso), weightPrevAvg: hasPrev ? weightOf(p.prevStartIso, p.prevEndIso) : null,
     sleepVals, sleepAvg: mean(sleepAll), sleepPrev, sleepMax: sleepAll.length ? Math.max(...sleepAll) : null, sleepMin: sleepAll.length ? Math.min(...sleepAll) : null, quality, qualityPrev,
@@ -255,6 +257,7 @@ function template(vm, rangeKey, showAllEx) {
 <span style="font-size: 14px; font-weight: 600; min-width: 0">${escapeHtml(l.name)}</span>
 <span style="display: flex; gap: 8px; align-items: baseline; flex-shrink: 0"><span style="font-size: 14px; font-weight: 700">${fmtKg(l.top)} kg × ${l.reps}</span>${l.change ? `<span style="font-size: 12px; font-weight: 600; color: ${l.change > 0 ? 'var(--good)' : 'var(--danger)'}">${l.change > 0 ? '▲' : '▼'} ${fmtKg(Math.abs(l.change))} kg</span>` : ''}</span>
 </a>`).join('') : '';
+  const dateLabel = vm.p.unit === 'month' ? monthLabel : fmtDateShort;
   const sVals = vm.strengthChart.map(x => x.v);
   const sSpread = sVals.length ? Math.max(...sVals) - Math.min(...sVals) : 0;
   const sFmt = v => `${v >= 0 ? '+' : '−'}${sSpread < 6 ? fmtNum1(Math.abs(v)) : Math.abs(Math.round(v))} %`;
@@ -262,14 +265,14 @@ function template(vm, rangeKey, showAllEx) {
     big(vm.strength.change == null ? '—' : `${vm.strength.change >= 0 ? '+' : '−'}${fmtNum1(Math.abs(vm.strength.change) * 100)}`, vm.strength.change == null ? '' : '%') +
     `<span style="font-size: 12px; color: var(--text2)">${vm.strength.change != null ? `najboljši dvigi glede na ${vm.p.key === 'week' ? 'prejšnji teden' : vm.p.key === 'month' ? 'prejšnji mesec' : 'prejšnje obdobje'}` : vm.hasPrev ? 'premalo treningov za primerjavo' : 'izberi krajše obdobje za primerjavo'}</span>`,
     vm.strength.relChange != null ? small('Glede na telesno težo', `${vm.strength.relChange >= 0 ? '+' : '−'}${fmtNum1(Math.abs(vm.strength.relChange) * 100)} %`) : '',
-    (vm.strengthChart.length > 1 ? `<div style="font-size: 12px; color: var(--text2)">Moč po treningih glede na začetek obdobja</div>` + lineChartHtml(vm.strengthChart, { fmt: sFmt, height: 110 }) : vm.strengthChart.length ? '' : noData) +
+    (vm.strengthChart.length > 1 ? `<div style="font-size: 12px; color: var(--text2)">Moč po treningih glede na začetek obdobja</div>` + lineChartHtml(vm.strengthChart, { fmt: sFmt, height: 110, dateLabel }) : vm.strengthChart.length ? '' : noData) +
     (liftsHtml ? `<div><div style="font-size: 12px; font-weight: 600; color: var(--text2); padding-bottom: 2px">Najtežji dvigi v obdobju</div>${liftsHtml}</div>` : ''));
 
   const weightCard = card('a-teza', 'Teža', 'var(--accentText)',
     big(vm.weightNow != null ? fmtNum1(vm.weightNow) : '—', 'kg'),
     `${vm.weightChange != null ? `<span style="padding: 4px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--text)">${vm.weightChange > 0 ? '+' : vm.weightChange < 0 ? '−' : ''}${fmtNum1(Math.abs(vm.weightChange))} kg v obdobju</span>` : ''}
 `,
-    vm.weightPoints.length > 1 ? lineChartHtml(vm.weightPoints, { fmt: v => fmtNum1(v), height: 110 }) : noData);
+    vm.weightPoints.length > 1 ? lineChartHtml(vm.weightPoints, { fmt: v => fmtNum1(v), height: 110, dateLabel }) : noData);
 
   const wp = vm.waistPoints, wChange = wp.length > 1 ? wp[wp.length - 1].v - wp[0].v : null;
   const waistCard = card('a-pas', 'Obseg pasu', 'var(--good)',

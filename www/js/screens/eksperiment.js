@@ -196,10 +196,10 @@ ${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${escapeHtml(h.id)}
   // 1RM over time: the starting basis and every 1RM test.
   const pts = [];
   const first = ex.history[0];
-  if (first) pts.push({ v: first.basis, label: fmtDateShort(fromIso(first.startISO)) });
+  if (first) pts.push({ v: first.basis, label: fmtDateShort(fromIso(first.startISO)), iso: first.startISO });
   for (const h of ex.history) {
     const r = computeResult(data, h);
-    if (r && r.kind === '1rm') pts.push({ v: r.kg, label: fmtDateShort(fromIso(h.endISO)) });
+    if (r && r.kind === '1rm') pts.push({ v: r.kg, label: fmtDateShort(fromIso(h.endISO)), iso: h.endISO });
   }
   return card(`${h2('Rezultati')}
 ${pts.length > 1 ? `<div style="display: flex; flex-direction: column; gap: 6px">${small('1RM skozi programe')}${lineChartHtml(pts, { fmt: v => fmtKg(Math.round(v * 2) / 2), height: 120 })}</div>` : ''}

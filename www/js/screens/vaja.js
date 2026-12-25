@@ -1,6 +1,6 @@
 import { store } from '../state.js';
 import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml, setsHtml } from '../util.js';
-import { exerciseHistory } from '../stats.js';
+import { exerciseHistory, lightDays } from '../stats.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { recommend, ruleFor, effectiveRule, setRule, setDp } from '../progression.js';
 import { isBench, experimentOf } from '../experiment.js';
@@ -68,16 +68,19 @@ function computeViewModel(name, metricIdx, rangeIdx) {
   const hist = cutoff ? all.filter(h => fromIso(h.dateISO) >= cutoff) : all;
   const metric = METRICS[metricIdx];
 
-  const points = hist.map(h => ({ v: h[metric.key], label: fmtDateShort(fromIso(h.dateISO)) }));
-  const first = hist[0], last = hist[hist.length - 1];
-  const delta = hist.length > 1 ? last[metric.key] - first[metric.key] : null;
+  const light = metric.key === 'topKg' ? lightDays(all).slice(all.length - hist.length) : [];
+  if (light.length) light[0] = false; // the line starts with the first point
+  const points = hist.map((h, i) => ({ v: h[metric.key], label: fmtDateShort(fromIso(h.dateISO)), iso: h.dateISO, light: !!light[i] }));
+  const best = (list, key) => Math.max(...list.map(h => h[key]));
+  const last = hist[hist.length - 1];
+  const delta = hist.length > 1 ? best(hist, metric.key) - hist[0][metric.key] : null;
 
   let pr = null;
   for (const h of all) {
     if (!pr || h.topKg > pr.kg || (h.topKg === pr.kg && h.topReps > pr.reps)) pr = { kg: h.topKg, reps: h.topReps, dateISO: h.dateISO };
   }
   const bodyweight = all.length > 0 && all.every(h => !h.topKg), key = bodyweight ? 'topReps' : 'topKg';
-  const gain = all.length > 1 ? all[all.length - 1][key] - all[0][key] : null;
+  const gain = all.length > 1 ? best(all, key) - all[0][key] : null;
 
   const sessions = [...all].reverse().map((h, i) => ({
     workoutId: h.workoutId,
@@ -96,10 +99,10 @@ function computeViewModel(name, metricIdx, rangeIdx) {
     count: all.length,
     lastLabel: all.length ? fmtDate(fromIso(all[all.length - 1].dateISO)) : '—',
     prLabel: !pr ? '—' : pr.kg ? `${fmtKg(pr.kg)} kg × ${pr.reps}` : `${pr.reps} pon.`,
-    gain: gain == null ? '—' : `${gain >= 0 ? '+' : '−'}${fmtKg(Math.abs(gain))} ${bodyweight ? 'pon.' : 'kg'}`,
+    gain: gain == null ? '—' : `+${fmtKg(gain)} ${bodyweight ? 'pon.' : 'kg'}`,
     metric, points,
     current: last ? metric.fmt(last[metric.key]) : '—',
-    delta: delta == null ? null : { text: `${delta >= 0 ? '+' : '−'}${metric.fmt(Math.abs(delta))} ${metric.unit}`, good: delta >= 0 },
+    delta: delta == null ? null : `najboljši +${metric.fmt(delta)} ${metric.unit}`,
     sessions
   };
 }
@@ -165,8 +168,9 @@ ${segHtml(METRICS, metricIdx, 'metric')}
 <div style="display: flex; flex-direction: column; gap: 4px">
 <h2 style="margin: 0; font-size: 15px; font-weight: 600; color: ${vm.metric.color}">${vm.metric.title}</h2>
 <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">${vm.current} <span style="font-size: 15px; font-weight: 500; color: var(--text2)">${vm.metric.unit}</span></div>
+<div style="font-size: 12px; color: var(--text2)">zadnji trening</div>
 </div>
-${vm.delta ? `<div style="padding: 5px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: ${vm.delta.good ? 'var(--good)' : 'var(--danger)'}">${vm.delta.text}</div>` : ''}
+${vm.delta ? `<div style="padding: 5px 10px; border-radius: 999px; background: var(--fill); font-size: 13px; font-weight: 600; color: var(--good); white-space: nowrap">${vm.delta}</div>` : ''}
 </div>
 ${lineChartHtml(vm.points, { color: vm.metric.color, fmt: vm.metric.fmt })}
 <div role="tablist" aria-label="Obdobje" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--fill); border-radius: 12px">
