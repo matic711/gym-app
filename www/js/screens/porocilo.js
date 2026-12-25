@@ -2,8 +2,7 @@ import { store } from '../state.js';
 import { isoDate, fromIso, fmtNum1, escapeHtml, plural } from '../util.js';
 import { buildReport, periodBounds, shiftPeriod, markReportSeen, reportText } from '../reports.js';
 import { hm } from '../analysis.js';
-import { Share } from '@capacitor/share';
-import { Capacitor } from '@capacitor/core';
+import { shareText } from '../components/shareText.js';
 
 function chip(text, color) {
   return `<span style="padding: 6px 12px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; font-weight: 700; color: ${color || 'var(--text)'}; white-space: nowrap">${text}</span>`;
@@ -73,19 +72,8 @@ Deli
 }
 
 async function shareReport(r, statusEl) {
-  const text = reportText(r);
-  try {
-    if (Capacitor.isNativePlatform() || navigator.share) {
-      await Share.share({ title: 'Gym poročilo', text, dialogTitle: 'Deli poročilo' });
-      return;
-    }
-  } catch (e) { /* cancelled or unsupported — fall back to clipboard */ }
-  try {
-    await navigator.clipboard.writeText(text);
-    statusEl.textContent = 'Poročilo je kopirano v odložišče.';
-  } catch (e) {
-    statusEl.textContent = 'Deljenje ni uspelo.';
-  }
+  const how = await shareText(reportText(r), 'Gym poročilo', 'Deli poročilo');
+  if (how !== 'shared') statusEl.textContent = how === 'copied' ? 'Poročilo je kopirano v odložišče.' : 'Deljenje ni uspelo.';
 }
 
 export function mount(root, ctx) {

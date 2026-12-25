@@ -2,11 +2,10 @@
 import { store } from '../state.js';
 import { escapeHtml, fmtNum, fromIso, plural, relDay } from '../util.js';
 import { MEALS, daysToCopy, dayTotals, dayEntries, copyMeals } from '../nutrition.js';
-import { openSheet, sheetBtn, toast } from './dialog.js';
+import { openSheet, sheetBtn, tickIcon, toast } from './dialog.js';
 
 const foods = n => plural(n, ['živilo', 'živili', 'živila', 'živil']);
 const small = t => `<div style="font-size: 13px; line-height: 1.4; color: var(--text2)">${t}</div>`;
-const tickIcon = on => `<span style="width: 24px; height: 24px; box-sizing: border-box; flex-shrink: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; ${on ? 'background: var(--accent); color: var(--onAccent)' : 'border: 2px solid var(--text2)'}">${on ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>' : ''}</span>`;
 
 export function openCopyDay(iso) {
   const data = store.data, days = daysToCopy(data, iso);

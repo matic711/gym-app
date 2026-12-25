@@ -6,6 +6,7 @@ import {
 } from '../programs.js';
 import { openSheet, sheetBtn } from './dialog.js';
 import { openOneRm, tooLightNote } from './oneRm.js';
+import { openShareProgram } from './shareSheets.js';
 import { escapeHtml, fmtKg } from '../util.js';
 
 const text = (t, color) => `<div style="font-size: 13px; line-height: 1.4; color: ${color}">${t}</div>`;
@@ -30,11 +31,12 @@ ${lifts.map(l => tooLightNote(kind, key, l, rm(l))).filter(Boolean).map(t => tex
 ${extra(rm)}
 ${warn.map(t => text(t, 'var(--mood)')).join('')}${info.map(t => text(t, 'var(--text2)')).join('')}
 ${desc ? text(escapeHtml(desc), 'var(--text2)') : ''}
-${sheetBtn('start', missing().length ? 'Vpiši 1RM' : 'Začni program', 'primary')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`,
+${sheetBtn('start', missing().length ? 'Vpiši 1RM' : 'Začni program', 'primary')}${kind === 'bench' ? '' : sheetBtn('share', 'Deli s kodo QR')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`,
     wire: (el, sheet) => {
       const edit = focus => openOneRm({ focus, starting: lifts, onSave: () => sheet.draw() });
       el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => edit(b.dataset.rm)));
       el.querySelector('[data-key="cancel"]').addEventListener('click', () => sheet.close());
+      el.querySelector('[data-key="share"]')?.addEventListener('click', () => openShareProgram(kind, { key, name: title, origin }));
       el.querySelector('[data-key="start"]').addEventListener('click', () => {
         if (missing().length) { edit(missing()[0]); return; }
         const oneRm = Object.fromEntries([...lifts, ...optional].map(l => [l, rm(l)]).filter(([, kg]) => kg));

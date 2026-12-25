@@ -59,6 +59,14 @@ ali več ponovitev pri najboljši teži) minejo vsaj N tednov (privzeto 4) in vs
 Če je telesna teža v tem času padla za 2 % ali več, je označeno kot cut (moč drži). Predlogi: spanec/stres,
 deload, sprememba razpona, dodatna serija, varianta vaje.
 
+## Deljenje s kodo QR (`www/js/share.js`, `components/shareSheets.js`)
+Predloge (Trening → Predloge → Deli predloge ali v urejanju predloge) in vgrajeni programi (začetni list ali
+kartica programa v teku) se pokažejo kot koda QR, brez strežnika in računa; isto gre tudi kot besedilo v sporočilu.
+V kodi so samo imena predlog, vaje in število serij oziroma ključ programa – nikoli teže, 1RM ali treningi.
+Drugi telefon: „Dodaj s kodo QR“, pregled, potrditev; predloge se dodajo k obstoječim, program se odpre v svojem
+začetnem listu. Prebrano besedilo je tuje: `readShared` sprejme samo znana polja v mejah, vse drugo zavrne.
+Kodo nariše knjižnica [uqr](https://github.com/unjs/uqr) (MIT), prebere pa Googlov skener brez dovoljenja za kamero.
+
 ## Prehrana (neobvezno, `www/js/nutrition.js`, zaslon `prehrana`)
 Vklopi se v Nastavitve → Prehrana; izklopljena je povsod skrita (podatki ostanejo). Dnevni vnos po obrokih,
 kalorije in makrohranila glede na cilje (ročno ali „Predlagaj cilje“ iz telesne teže). Izdelki:

@@ -10,6 +10,7 @@ import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLif
 import { toolsHtml, wireTools } from '../components/programTools.js';
 import { openOneRm } from '../components/oneRm.js';
 import { openStartSheet } from '../components/startSheet.js';
+import { openReceive } from '../components/shareSheets.js';
 import { DAY_SHORT, liftDays, setLiftDays, applyTodayProgram, partLabel } from '../weekPlan.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;
@@ -303,6 +304,7 @@ Nazaj
 <div style="display: flex; flex-direction: column; gap: 4px">
 <h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em">Programi</h1>
 <div style="font-size: 14px; color: var(--text2)">Celotni programi za vse skupine. Vsak se konča s testom — čez leta se vidi, kaj ti najbolj prinese moč in rast.</div>
+${link('receive', 'Dodaj s kodo QR ›')}
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">${small('Tvoj 1RM v kg (tapni za urejanje)')}${oneRmTiles(data)}</div>
 ${liftHtml(data)}
@@ -355,6 +357,7 @@ export function mount(root, ctx) {
       e.preventDefault();
       if (history.length > 1) history.back(); else ctx.navigate('trening');
     });
+    root.querySelector('[data-action="receive"]').addEventListener('click', () => openReceive(ctx.navigate));
     root.querySelectorAll('[data-edit-rm]').forEach(b => b.addEventListener('click', () => openOneRm({ focus: b.dataset.editRm })));
     wireTools(root);
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => openStart(fullProgramByKey(b.dataset.key))));
@@ -447,5 +450,12 @@ export function mount(root, ctx) {
     }));
   }
   render();
+  // Opened with a scanned program: its start sheet. It leaves the address a moment
+  // later, because coming back from the scanner may draw this screen twice.
+  const full = fullProgramByKey(ctx.params.full), lift = liftProgramByKey(ctx.params.lift), here = location.hash;
+  if (full || lift) {
+    if (full) openStart(full); else openLiftStart(lift);
+    setTimeout(() => { if (location.hash === here) history.replaceState(history.state, '', '#/programi'); }, 1000);
+  }
   return store.subscribe(render);
 }

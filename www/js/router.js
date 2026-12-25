@@ -20,7 +20,8 @@ import * as programi from './screens/programi.js';
 import * as plan from './screens/plan.js';
 import * as predloga from './screens/predloga.js';
 import * as uvod from './screens/uvod.js';
-import { closeAllSheets } from './components/dialog.js';
+import { closeAllSheets, sheetOpen } from './components/dialog.js';
+import { isoDate } from './util.js';
 
 const SCREENS = {
   home: { mod: domov, tab: 'home' },
@@ -81,7 +82,7 @@ function render() {
     entry = { mod: zdravje, tab: null };
   }
   unsaved = null;
-  shown = { route, gate, hash: location.hash };
+  shown = { route, gate, hash: location.hash, day: isoDate(new Date()) };
   history.replaceState({ seen: true }, ''); // tells pages gone back to from new ones
   closeAllSheets();
 
@@ -119,7 +120,8 @@ export function resume() {
   if (hasUnsaved()) return;
   const { route } = parseHash();
   if (route === shown.route && gateFor(route) === shown.gate) {
-    if (KEEP_OPEN.includes(route) || shown.gate) return;
+    // An open sheet stays: it may be waiting for the scanner that covered the app.
+    if (KEEP_OPEN.includes(route) || shown.gate || (sheetOpen() && shown.day === isoDate(new Date()))) return;
     const y = window.scrollY;
     render();
     window.scrollTo(0, y);

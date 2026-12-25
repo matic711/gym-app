@@ -2,6 +2,7 @@ import { store } from '../state.js';
 import { rerenderPreservingFocus, escapeHtml, plural } from '../util.js';
 import { templateMinutes } from '../templates.js';
 import { toast } from '../components/dialog.js';
+import { openShareTemplates, openReceive } from '../components/shareSheets.js';
 
 let query = '';
 
@@ -36,6 +37,8 @@ Začni
   }).join('');
 }
 
+const qrBtn = (action, label) => `<button type="button" data-action="${action}" style="flex: 1 1 140px; min-height: 48px; border: 0; border-radius: 16px; background: var(--fill); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">${label}</button>`;
+
 function shell(templates) {
   return `
 <main style="padding: 28px 20px 0; display: flex; flex-direction: column; gap: 16px">
@@ -65,6 +68,9 @@ ${cardsHtml(templates)}
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
 Ustvari predlogo
 </a>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+${templates.some(t => t.exercises.length) ? qrBtn('share', 'Deli predloge') : ''}${qrBtn('receive', 'Dodaj s kodo QR')}
+</div>
 </main>`;
 }
 
@@ -83,6 +89,8 @@ export function mount(root, ctx) {
       e.preventDefault();
       ctx.navigate('predloga');
     }));
+    root.querySelector('[data-action="share"]')?.addEventListener('click', () => openShareTemplates(store.data.templates));
+    root.querySelector('[data-action="receive"]').addEventListener('click', () => openReceive(ctx.navigate));
     root.querySelector('#predloge-search').addEventListener('input', (e) => {
       query = e.target.value;
       rerenderPreservingFocus(root, () => {

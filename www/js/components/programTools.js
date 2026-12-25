@@ -2,10 +2,12 @@
 // skip the next session, correct the max, come back after a break.
 import { store } from '../state.js';
 import {
-  LIFTS, RM_MIN, RM_MAX, getOneRm
+  LIFTS, RM_MIN, RM_MAX, getOneRm, fullProgramByKey
 } from '../programs.js';
+import { liftProgramByKey } from '../liftPrograms.js';
 import { runningPrograms, runningProgram, maxInfo, correctMax, openEdit, undoEdit, skipNext, lastSkip, undoSkip, isLastSession, breakInfo, applyBreak, keepAfterBreak } from '../programAdmin.js';
 import { ask, openSheet, sheetBtn, toast } from './dialog.js';
+import { openShareProgram } from './shareSheets.js';
 import { escapeHtml, fromIso, fmtDateShort, plural, toNum, fmtKg } from '../util.js';
 
 const link = (tool, key, label, color = 'var(--accentText)') => `<button type="button" data-tool="${tool}" data-prog="${key}" style="border: 0; background: transparent; padding: 9px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
@@ -39,7 +41,7 @@ export function toolsHtml(data, key) {
 ${edits.length ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Popravljeno · ${edits.map(text).join(', ')}`)}${link('undoMax', key, 'Razveljavi')}</div>` : ''}
 ${!edits.length && older.length ? `<div>${small(`Zadnji popravek (${fmtDateShort(fromIso(older[older.length - 1][1].iso))}) · ${older.map(text).join(', ')}`)}</div>` : ''}
 ${skip ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Preskočen trening (${fmtDateShort(fromIso(skip.iso))})`)}${link('undoSkip', key, 'Razveljavi')}</div>` : ''}
-<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('skip', key, 'Preskoči trening')}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}</div>`;
+<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('skip', key, 'Preskoči trening')}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
 }
 
 function openMax(key) {
@@ -107,6 +109,7 @@ export function wireTools(root) {
   const withRun = fn => key => { const r = runningProgram(store.data, key); if (r) { fn(r); store.save(); } };
   on('skip', skip);
   on('max', openMax);
+  on('share', key => { const r = runningProgram(store.data, key); if (r) openShareProgram(r.kind, r.kind === 'full' ? fullProgramByKey(r.entry.key) : liftProgramByKey(r.entry.key)); });
   on('undoMax', withRun(r => r.lifts.forEach(l => undoEdit(r, l))));
   on('undoSkip', withRun(undoSkip));
   on('breakKeep', withRun(keepAfterBreak));

@@ -4,14 +4,12 @@ import { escapeHtml, plural } from '../util.js';
 import { openExercisePicker } from '../components/exercisePicker.js';
 import { ask, toast } from '../components/dialog.js';
 import { weekPlanOf } from '../weekPlan.js';
+import { summaryOf } from '../templates.js';
+import { openShareTemplates } from '../components/shareSheets.js';
 
 const icon = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
 const round = (action, i, label, d, o = {}) => `<button type="button" data-action="${action}" data-i="${i}" aria-label="${escapeHtml(label)}" ${o.off ? 'disabled' : ''} style="width: 40px; height: 44px; border: 0; border-radius: 20px; background: transparent; color: ${o.off ? 'var(--line)' : o.danger ? 'var(--danger)' : 'var(--text2)'}; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">${icon(d)}</button>`;
 const step = (action, i, label, t) => `<button type="button" data-action="${action}" data-i="${i}" aria-label="${label}" style="width: 40px; height: 36px; border: 0; border-radius: 8px; background: var(--fill); color: var(--text); font: inherit; font-size: 18px; cursor: pointer">${t}</button>`;
-
-export function summaryOf(exercises) {
-  return [...new Set(exercises.map(e => e.muscle).filter(Boolean))].slice(0, 3).join(', ');
-}
 
 function template(d, isNew) {
   return `
@@ -38,7 +36,8 @@ ${round('up', i, `${e.name}: premakni gor`, 'M6 15l6-6 6 6', { off: i === 0 })}$
 </div>`).join('')}
 </section>` : '<div style="font-size: 14px; color: var(--text2); text-align: center; padding: 12px">Dodaj vaje, ki jih delaš na tem treningu.</div>'}
 <button type="button" data-action="add" style="height: 52px; border: 0; border-radius: 16px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px">${icon('M12 5v14M5 12h14')}Dodaj vajo</button>
-${isNew ? '' : `<button type="button" data-action="copy" style="height: 44px; border: 0; border-radius: 16px; background: transparent; color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Podvoji predlogo</button>
+${isNew ? '' : `${d.exercises.length ? '<button type="button" data-action="share" style="height: 44px; border: 0; border-radius: 16px; background: transparent; color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Deli s kodo QR</button>' : ''}
+<button type="button" data-action="copy" style="height: 44px; border: 0; border-radius: 16px; background: transparent; color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Podvoji predlogo</button>
 <button type="button" data-action="delete" style="height: 44px; border: 0; border-radius: 16px; background: transparent; color: var(--danger); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Izbriši predlogo</button>`}
 </main>
 <footer style="position: fixed; bottom: 0; box-sizing: border-box; width: 100%; padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); background: var(--bar); border-top: 1px solid var(--line); max-width: 560px; left: 50%; transform: translateX(-50%)">
@@ -87,6 +86,7 @@ export function mount(root, ctx) {
     on('swap', i => openExercisePicker({ title: 'Zamenjaj vajo', group: draft.exercises[i].muscle, onPick: ({ name, muscle }) => change(() => { Object.assign(draft.exercises[i], { name, muscle }); }) }));
     on('save', () => save(false));
     on('copy', () => save(true));
+    on('share', () => openShareTemplates([{ name: draft.name, exercises: draft.exercises }]));
     on('cancel', leave);
     on('delete', async () => {
       const days = weekPlanOf(store.data).days.filter(d => d.templateId === original.id).length;

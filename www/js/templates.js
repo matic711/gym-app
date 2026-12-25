@@ -1,6 +1,11 @@
 // Which template comes next, and how long a workout from it takes.
 import { recentFirst } from './util.js';
 
+// The muscle groups of a template, for its card.
+export function summaryOf(exercises) {
+  return [...new Set(exercises.map(e => e.muscle).filter(Boolean))].slice(0, 3).join(', ');
+}
+
 const nameOf = ex => String(ex.name || '').trim().toLowerCase();
 const DEFAULT_SETS = 3, SET_SEC = 45, DEFAULT_REST = 120;
 

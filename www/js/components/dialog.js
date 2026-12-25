@@ -10,6 +10,7 @@ export function closeTopSheet() {
   top.close();
   return true;
 }
+export const sheetOpen = () => open.length > 0;
 export function closeAllSheets() { while (closeTopSheet()); }
 
 // inner(): html of the sheet; wire(el, sheet) runs after every draw.
@@ -54,6 +55,9 @@ const KINDS = {
   quiet: 'background: transparent; color: var(--text2);'
 };
 export const sheetBtn = (key, label, kind = 'plain', attr = 'data-key') => `<button type="button" ${attr}="${escapeHtml(key)}" style="min-height: 48px; padding: 8px 14px; border: 0; border-radius: 14px; ${KINDS[kind]} font: inherit; font-size: 16px; font-weight: 600; cursor: pointer">${label}</button>`;
+
+// The box of a row that is a checkbox.
+export const tickIcon = on => `<span style="width: 24px; height: 24px; box-sizing: border-box; flex-shrink: 0; border-radius: 7px; display: flex; align-items: center; justify-content: center; ${on ? 'background: var(--accent); color: var(--onAccent)' : 'border: 2px solid var(--text2)'}">${on ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>' : ''}</span>`;
 
 // ask({ title, text, buttons: [{ key, label, kind }] }) → the key, or null when dismissed.
 export function ask({ title, text = '', buttons }) {
