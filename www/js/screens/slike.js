@@ -13,7 +13,7 @@ function template(pose) {
   }
   const chip = (key, label) => {
     const on = (pose || '') === key;
-    return `<button type="button" data-filter="${key}" aria-pressed="${on}" style="height: 34px; padding: 0 12px; border: 0; border-radius: 17px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--card); color: var(--text); box-shadow: var(--shadow);'}">${label}</button>`;
+    return `<button type="button" data-filter="${key}" aria-pressed="${on}" style="height: 40px; padding: 0 12px; border: 0; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0; ${on ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--card); color: var(--text); box-shadow: var(--shadow);'}">${label}</button>`;
   };
   // "First vs latest" for the selected pose, or the pose with the most photos.
   const cmpPose = pose || POSES.map(p => p.key).sort((a, b) => sortedPhotos(data, b).length - sortedPhotos(data, a).length)[0];

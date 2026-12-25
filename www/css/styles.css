@@ -1,7 +1,7 @@
 :root {
   --bg:#F2F4F7; --card:#FFFFFF; --fill:#EEF1F5; --text:#0C1321; --text2:#596375; --line:#E3E7ED;
   --bar:rgba(255,255,255,0.94); --accent:#1F63E8; --accentText:#1A56CC; --accentSoft:#E7EFFD; --onAccent:#FFFFFF;
-  --sleep:#5A4FD6; --mood:#C4561A; --good:#11805B; --danger:#C62828; --shadow:0 1px 3px rgba(16,24,40,0.06);
+  --sleep:#5A4FD6; --mood:#A84A16; --good:#0F7552; --danger:#C62828; --shadow:0 1px 3px rgba(16,24,40,0.06);
   --text-scale: 1;
 }
 
@@ -21,6 +21,13 @@ body {
 button, input, textarea, select { font-family: inherit; color: inherit; }
 a { -webkit-tap-highlight-color: transparent; }
 svg { display: block; }
+
+/* Small buttons and links can be hit in an area of at least 44 × 44 px. */
+button, summary, a[href], input, select, textarea { position: relative; }
+button::before, summary::before, a[href]::before {
+  content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 100%; height: 100%; min-width: 44px; min-height: 44px;
+}
 
 #screen-root {
   min-height: calc(100dvh / var(--text-scale));

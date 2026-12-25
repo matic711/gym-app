@@ -97,7 +97,7 @@ ${goal && start != null ? `<div style="display: flex; flex-direction: column; ga
     const last = lastWith(store.data, iso, e => e.bed && e.wake);
     const quality = [1, 2, 3, 4, 5].map(n => {
       const sel = n === draft.quality;
-      return `<button type="button" role="radio" aria-checked="${sel}" aria-label="Kakovost ${n} od 5" data-pick="quality" data-v="${n}" style="width: 40px; height: 40px; border: 0; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${sel ? 'background: var(--sleep); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${n}</button>`;
+      return `<button type="button" role="radio" aria-checked="${sel}" aria-label="Kakovost ${n} od 5" data-pick="quality" data-v="${n}" style="width: 40px; height: 40px; border: 0; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${sel ? 'background: var(--sleep); color: var(--card);' : 'background: var(--fill); color: var(--text2);'}">${n}</button>`;
     }).join('');
     const time = (key, label) => `<label style="background: var(--fill); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0">
 <span style="font-size: 12px; color: var(--text2)">${label}</span>

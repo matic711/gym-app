@@ -17,7 +17,7 @@ const card = inner => `<section style="background: var(--card); border-radius: 2
 const h2 = t => `<h2 style="margin: 0; font-size: 15px; font-weight: 600">${t}</h2>`;
 const small = (t, color = 'var(--text2)') => `<div style="font-size: 13px; color: ${color}">${t}</div>`;
 const btn = (action, label, primary, extra = '') => `<button type="button" data-action="${action}" ${extra} style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: ${primary ? 'var(--accent)' : 'var(--fill)'}; color: ${primary ? 'var(--onAccent)' : 'var(--text)'}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">${label}</button>`;
-const link = (action, label, color = 'var(--accentText)') => `<button type="button" data-action="${action}" style="border: 0; background: transparent; padding: 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
+const link = (action, label, color = 'var(--accentText)') => `<button type="button" data-action="${action}" style="border: 0; background: transparent; padding: 6px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
 const signed = (v, unit = ' kg') => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${fmtKg(Math.abs(Math.round(v * 10) / 10))}${unit}`);
 
 function oneRmTiles(data) {
@@ -72,7 +72,7 @@ function libraryHtml(data, showLib, hasActive) {
   const st = programsOf(data);
   const doneKeys = new Set(st.history.filter(h => !h.stopped).map(h => h.key));
   const body = GROUPS.map(([g, label]) => [label, FULL_PROGRAMS.filter(p => p.group === g)]).filter(([, list]) => list.length).map(([label, list]) => `<details style="border-top: 1px solid var(--line); padding-top: 10px">
-<summary style="cursor: pointer; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${label} (${list.length})</summary>
+<summary style="cursor: pointer; padding: 6px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${label} (${list.length})</summary>
 <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px">
 ${list.map(p => `<div style="border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
@@ -107,9 +107,9 @@ function resultsHtml(data) {
 ${CORE.map(l => { const x = r.lifts[l]; return `<div style="background: var(--fill); border-radius: 10px; padding: 6px 8px; min-width: 0"><div style="font-size: 11px; color: var(--text2)">${LIFTS[l].label}</div><div style="font-size: 13px; font-weight: 700; color: ${x.diff > 0 ? 'var(--good)' : x.diff < 0 ? 'var(--danger)' : 'var(--text)'}">${x.diff != null ? signed(x.diff, '') : '—'}</div><div style="font-size: 11px; color: var(--text2)">${x.after ? fmtKg(x.after) : fmtKg(x.before)}</div></div>`; }).join('')}
 </div>
 ${small(`Skupaj ${signed(r.totalDiff)}${r.perWeek != null ? ` (${signed(r.perWeek, ' kg/teden')})` : ''} · teža ${signed(r.weight.diff)} · ${r.done}/${r.planned} treningov${r.sleep != null ? ` · spanec ${hm(r.sleep)}` : ''}`, 'var(--text)')}
-<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
 <span style="font-size: 12px; color: var(--text2)">Ocena:</span>
-${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${escapeHtml(h.id)}" data-v="${v}" aria-label="Ocena ${v}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
+${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${escapeHtml(h.id)}" data-v="${v}" aria-label="Ocena ${v}" style="width: 36px; height: 36px; border: 0; border-radius: 18px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
 ${h.stopped && r.prog ? `<button type="button" data-action="resumeFull" data-id="${escapeHtml(h.id)}" style="height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Nadaljuj</button>` : ''}
 ${r.photoPair ? `<button type="button" data-photos="${escapeHtml(`${r.photoPair[0].id}:${r.photoPair[1].id}`)}" style="margin-left: auto; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Slike prej/potem</button>` : ''}
 </div>
@@ -169,12 +169,12 @@ ${small(escapeHtml(p.desc))}
         .map(f => `<div style="margin-top: 8px"><div style="font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em">${f}× na teden</div>${list.filter(p => p.perWeek === f).map(row).join('')}</div>`).join('');
       const nuck = progs.filter(p => !p.source), vault = progs.filter(p => p.source === 'liftvault');
       const group = (title, list, sub) => list.length ? `<details style="margin-top: 8px">
-<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 14px; font-weight: 700">${title}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${list.length} ›</span></summary>
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; padding: 8px 0"><span style="font-size: 14px; font-weight: 700">${title}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${list.length} ›</span></summary>
 ${sub ? small(escapeHtml(sub), 'var(--accentText)') : ''}
 ${byFreq(list)}
 </details>` : '';
       return `<details style="border-top: 1px solid var(--line); padding-top: 10px">
-<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none"><span style="font-size: 15px; font-weight: 700">${lift === 'ohp' ? 'OHP · rame' : LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; padding: 8px 0"><span style="font-size: 15px; font-weight: 700">${lift === 'ohp' ? 'OHP · rame' : LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
 ${benchExp ? small('Bench trenutno teče v bench eksperimentu; program po dvigih bi ga prekinil.', 'var(--mood)') : ''}
 ${group('Greg Nuckols', nuck, nuck[0] && nuck[0].origin)}
 ${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candito, Sheiko, Russian, Gillingham …).')}
@@ -190,7 +190,7 @@ ${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candi
 ${small(`${n ? n.where[0].toUpperCase() + n.where.slice(1) : '—'} · max ${fmtKg(Math.round((n ? liftPrescription(data, entry, n.idx).max : entry.oneRm) * 10) / 10)} kg · dnevi: ${days.length ? days.map(i => DAY_SHORT[i]).join(', ') : '<span style="color: var(--mood)">ni v planu</span>'}`, 'var(--text)')}
 ${n && n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 ${pr ? `<div style="background: var(--fill); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">${small(`Naslednji trening${n.test ? ' · test 1RM' : ''}`)}${pr.exercises.map(e => `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 600">${escapeHtml(e.name)}</span><span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span></div>`).join('')}</div>` : ''}
-${prog && prog.perWeek >= 2 ? `<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="font-size: 13px; color: var(--text2)">Prvi v tednu:</span>${firstWeekDays(prog).map(x => `<button type="button" data-action="firstDay" data-lift="${lift}" data-day="${x.day}" aria-pressed="${(entry.firstDay || 1) === x.day}" style="height: 28px; padding: 0 10px; border: 0; border-radius: 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${(entry.firstDay || 1) === x.day ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${x.day}. dan</button>`).join('')}</div>` : ''}
+${prog && prog.perWeek >= 2 ? `<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="font-size: 13px; color: var(--text2)">Prvi v tednu:</span>${firstWeekDays(prog).map(x => `<button type="button" data-action="firstDay" data-lift="${lift}" data-day="${x.day}" aria-pressed="${(entry.firstDay || 1) === x.day}" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${(entry.firstDay || 1) === x.day ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${x.day}. dan</button>`).join('')}</div>` : ''}
 ${resultsLines(prog, res)}
 ${toolsHtml(data, 'lift:' + lift)}
 <div style="display: flex; gap: 14px">${link('liftDaysEdit', 'Dnevi v planu', 'var(--accentText)').replace('data-action="liftDaysEdit"', 'data-action="liftDaysEdit" data-lift="' + lift + '"')}${link('stopLift', 'Ustavi program', 'var(--danger)').replace('data-action="stopLift"', 'data-action="stopLift" data-lift="' + lift + '"')}</div>

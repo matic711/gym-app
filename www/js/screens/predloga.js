@@ -6,8 +6,8 @@ import { ask } from '../components/dialog.js';
 import { weekPlanOf } from '../weekPlan.js';
 
 const icon = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
-const round = (action, i, label, d, o = {}) => `<button type="button" data-action="${action}" data-i="${i}" aria-label="${escapeHtml(label)}" ${o.off ? 'disabled' : ''} style="width: 38px; height: 38px; border: 0; border-radius: 19px; background: transparent; color: ${o.off ? 'var(--line)' : o.danger ? 'var(--danger)' : 'var(--text2)'}; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">${icon(d)}</button>`;
-const step = (action, i, label, t) => `<button type="button" data-action="${action}" data-i="${i}" aria-label="${label}" style="width: 34px; height: 32px; border: 0; border-radius: 8px; background: var(--fill); color: var(--text); font: inherit; font-size: 18px; cursor: pointer">${t}</button>`;
+const round = (action, i, label, d, o = {}) => `<button type="button" data-action="${action}" data-i="${i}" aria-label="${escapeHtml(label)}" ${o.off ? 'disabled' : ''} style="width: 40px; height: 44px; border: 0; border-radius: 20px; background: transparent; color: ${o.off ? 'var(--line)' : o.danger ? 'var(--danger)' : 'var(--text2)'}; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">${icon(d)}</button>`;
+const step = (action, i, label, t) => `<button type="button" data-action="${action}" data-i="${i}" aria-label="${label}" style="width: 40px; height: 36px; border: 0; border-radius: 8px; background: var(--fill); color: var(--text); font: inherit; font-size: 18px; cursor: pointer">${t}</button>`;
 
 export function summaryOf(exercises) {
   return [...new Set(exercises.map(e => e.muscle).filter(Boolean))].slice(0, 3).join(', ');

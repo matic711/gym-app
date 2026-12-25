@@ -90,7 +90,7 @@ ${small(rec.reason)}${rec.note ? small(rec.note, 'var(--mood)') : ''}`, rec.bloc
     const r = rec.rule;
     const step = String(r.step).replace('.', ',');
     const status = rec.type === 'up'
-      ? `<div style="padding: 6px 10px; border-radius: 10px; background: var(--good); color: var(--onAccent); font-size: 13px; font-weight: 700">Dvigni težo: ${kgText(rec.kg)} kg (+${step})</div>`
+      ? `<div style="padding: 6px 10px; border-radius: 10px; background: var(--good); color: var(--card); font-size: 13px; font-weight: 700">Dvigni težo: ${kgText(rec.kg)} kg (+${step})</div>`
       : rec.type === 'deload' ? small('Zmanjšaj težo in gradi nazaj.', 'var(--danger)')
         : rec.toGo > 0 && rec.type !== 'calib' ? small(`Do ${kgText(rec.nextKg)} kg manjka še ${plural(rec.toGo, ['ponovitev', 'ponovitvi', 'ponovitve', 'ponovitev'])}.`, 'var(--text)') : '';
     return box(`<a href="#/vaja?name=${encodeURIComponent(ex.name)}" style="font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accentText); text-decoration: none">Double progression · ${r.sets} × ${r.min}–${r.max} ›</a>

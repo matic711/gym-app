@@ -10,6 +10,7 @@ import { ask, toast } from '../components/dialog.js';
 import { ALL_PLATES, DEFAULT_PLATES } from '../components/plates.js';
 import { STEPS, setLoadStep } from '../programAdmin.js';
 import { gateUntil } from '../reminders.js';
+import { ACCENTS, isDark } from '../theme.js';
 import { fmtKg } from '../programs.js';
 import { escapeHtml, toNum, plural } from '../util.js';
 
@@ -18,7 +19,7 @@ function segButtons(options, current, onKey) {
   return options.map(o => {
     const [value, label] = Array.isArray(o) ? o : [o, o];
     const on = value === current;
-    return `<button type="button" role="radio" aria-checked="${on}" data-seg="${onKey}" data-v="${value}" style="height: 36px; padding: 0 11px; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12);' : 'background: transparent; color: var(--text2);'}">${label}</button>`;
+    return `<button type="button" role="radio" aria-checked="${on}" data-seg="${onKey}" data-v="${value}" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12);' : 'background: transparent; color: var(--text2);'}">${label}</button>`;
   }).join('');
 }
 
@@ -51,9 +52,10 @@ function template() {
       : s.lastAutoBackupAt ? `Vsak teden, brez slik. Zadnja ${new Date(s.lastAutoBackupAt).toLocaleDateString('sl-SI')} · ${escapeHtml(meta.autoBackupPlace || '')}`
         : `Vsak teden v mapo Dokumenti/Gym aplikacija, brez slik${autoBackupDue(store.data) ? '. Prva ob naslednjem zagonu' : ''}`;
 
-  const swatches = [['#1F63E8', 'Modra'], ['#4F46E5', 'Indigo'], ['#0E7C86', 'Turkizna'], ['#C4561A', 'Oranžna']].map(([hex, label]) => {
-    const on = hex.toLowerCase() === s.accent.toLowerCase();
-    return `<button type="button" role="radio" aria-checked="${on}" aria-label="${label}" data-accent="${hex}" style="width: 28px; height: 28px; border-radius: 14px; border: 0; cursor: pointer; background: ${hex};${on ? ' box-shadow: 0 0 0 2px var(--card), 0 0 0 4px ' + hex + ';' : ''}"></button>`;
+  const swatches = ACCENTS.map(a => {
+    const label = a.name, key = a.key, hex = a[isDark(s) ? 'dark' : 'light'].accent;
+    const on = key.toLowerCase() === s.accent.toLowerCase();
+    return `<button type="button" role="radio" aria-checked="${on}" aria-label="${label}" data-accent="${key}" style="width: 30px; height: 30px; border-radius: 15px; border: 0; cursor: pointer; background: ${hex};${on ? ' box-shadow: 0 0 0 2px var(--card), 0 0 0 4px ' + hex + ';' : ''}"></button>`;
   }).join('');
 
   const t = s.toggles, undoable = undoInfo();
@@ -95,7 +97,7 @@ function template() {
 </div>
 <div style="min-height: 52px; border-top: 1px solid var(--line); padding: 6px 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px">
 <span style="font-size: 16px">Barva poudarka</span>
-<div role="radiogroup" aria-label="Barva poudarka" style="display: flex; gap: 6px">${swatches}</div>
+<div role="radiogroup" aria-label="Barva poudarka" style="display: flex; gap: 14px; padding: 0 4px">${swatches}</div>
 </div>
 <div style="min-height: 52px; border-top: 1px solid var(--line); padding: 6px 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px">
 <span style="font-size: 16px">Velikost</span>
