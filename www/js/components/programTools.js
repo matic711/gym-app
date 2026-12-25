@@ -1,7 +1,7 @@
 // Tools of a running program, the same on Programi, Bench eksperiment and Domov:
 // skip the next session, correct the max, come back after a break.
 import { store } from '../state.js';
-import { LIFTS, fmtKg } from '../programs.js';
+import { LIFTS, RM_MIN, RM_MAX, getOneRm, fmtKg } from '../programs.js';
 import { runningPrograms, runningProgram, maxInfo, correctMax, openEdit, undoEdit, skipNext, lastSkip, undoSkip, isLastSession, breakInfo, applyBreak, keepAfterBreak } from '../programAdmin.js';
 import { ask, openSheet, sheetBtn, toast } from './dialog.js';
 import { escapeHtml, fromIso, fmtDateShort, plural, toNum } from '../util.js';
@@ -37,7 +37,7 @@ export function toolsHtml(data, key) {
 ${edits.length ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Popravljeno · ${edits.map(text).join(', ')}`)}${link('undoMax', key, 'Razveljavi')}</div>` : ''}
 ${!edits.length && older.length ? `<div>${small(`Zadnji popravek (${fmtDateShort(fromIso(older[older.length - 1][1].iso))}) · ${older.map(text).join(', ')}`)}</div>` : ''}
 ${skip ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Preskočen trening (${fmtDateShort(fromIso(skip.iso))})`)}${link('undoSkip', key, 'Razveljavi')}</div>` : ''}
-<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('skip', key, 'Preskoči trening')}${r.lifts.length ? link('max', key, 'Popravi max') : ''}</div>`;
+<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('skip', key, 'Preskoči trening')}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}</div>`;
 }
 
 function openMax(key) {
@@ -49,10 +49,10 @@ function openMax(key) {
   const show = l => { const m = infos.find(x => x.l === l).m; return l in vals ? vals[l] : fmtKg(Math.round(m.kg * q[l] * 10) / 10); };
   const quick = [[0.9, '−10 %'], [0.95, '−5 %'], [0.975, '−2,5 %'], [1.025, '+2,5 %'], [1.05, '+5 %']];
   openSheet({
-    title: 'Popravi max',
-    inner: () => `<div style="font-size: 14px; color: var(--text2); line-height: 1.4">Iz maksa se računajo teže v programu ${escapeHtml(r.name)}. Popravek velja od naslednjega treninga; opravljeni treningi se ne spremenijo.</div>
+    title: 'Popravi teže',
+    inner: () => `<div style="font-size: 14px; color: var(--text2); line-height: 1.4">Za kadar je program ${escapeHtml(r.name)} pretežek ali prelahek. Iz maksa se računajo njegove teže; tvoj 1RM ostane, kot je. Popravek velja od naslednjega treninga.</div>
 ${infos.map(({ l, m }) => `<div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
-<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span style="font-size: 16px; font-weight: 600">${label(l)}</span>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">${label(l)}</span>${getOneRm(data, l) ? `<span style="font-size: 12px; color: var(--text2)">tvoj 1RM ${fmtKg(getOneRm(data, l))} kg</span>` : ''}</span>
 ${m.pctOnly ? `<span style="font-size: 16px; font-weight: 600">${q[l] === 1 ? 'brez spremembe' : pctText(q[l])}</span>` : `<label style="display: flex; align-items: center; gap: 6px; color: var(--text2)"><input type="text" inputmode="decimal" data-max="${l}" aria-label="Max za ${label(l)} v kg" value="${show(l)}" style="width: 88px; height: 44px; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 17px; font-weight: 600; color: var(--text)">kg</label>`}</div>
 <div style="display: flex; gap: 6px; flex-wrap: wrap">${quick.map(([v, t]) => `<button type="button" data-q="${l}" data-v="${v}" aria-pressed="${q[l] === v}" style="min-height: 36px; padding: 0 11px; border: 0; border-radius: 18px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${q[l] === v ? 'background: var(--accent); color: var(--onAccent)' : 'background: var(--fill); color: var(--text)'}">${t}</button>`).join('')}</div>
 ${m.pctOnly ? '<div style="font-size: 12px; color: var(--text2)">Teže tu sledijo zadnjim treningom, zato jih popraviš v odstotkih.</div>' : ''}
@@ -66,7 +66,7 @@ ${sheetBtn('save', 'Shrani', 'primary')}${sheetBtn('cancel', 'Prekliči', 'quiet
         const next = [];
         for (const { l, m } of infos) {
           const kg = l in vals ? toNum(vals[l]) : m.kg * q[l];
-          if (!(kg >= 20 && kg <= 600)) { alert(`Vpiši max za ${label(l)} v kg (20–600).`); return; }
+          if (!(kg >= RM_MIN && kg <= RM_MAX)) { alert(`Vpiši max za ${label(l)} v kg (${RM_MIN}–${RM_MAX}).`); return; }
           // Shown rounded: an untouched field must not count as a correction.
           if (l in vals && Math.abs(kg - m.kg) < 0.06) continue;
           next.push([l, kg]);

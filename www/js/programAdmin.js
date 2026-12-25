@@ -62,6 +62,22 @@ export function correctMax(data, r, lift, kg, why = '', now = new Date()) {
   if (!edits.length) delete r.entry.edits;
   return true;
 }
+// The 1RM of a lift was changed. A program with no session yet simply starts from
+// the new one; for those under way returns [{ r, lift, old, kg }] to ask about.
+export function oneRmChanged(data, lift, kg) {
+  const ask = [];
+  for (const r of runningPrograms(data).filter(x => x.lifts.includes(lift))) {
+    if (!passed(r).length) {
+      if (r.kind === 'full') r.entry.oneRm[lift] = kg; else r.entry[r.kind === 'bench' ? 'basis' : 'oneRm'] = kg;
+      const edits = (r.entry.edits || []).filter(e => e.lift !== lift);
+      if (edits.length) r.entry.edits = edits; else delete r.entry.edits;
+      continue;
+    }
+    const m = maxInfo(data, r, lift);
+    if (m && !m.pctOnly && Math.abs(m.kg - kg) >= 0.5) ask.push({ r, lift, old: m.kg, kg });
+  }
+  return ask;
+}
 // The correction made since the last session, if any (it can still be undone).
 export function openEdit(r, lift) {
   const last = (r.entry.edits || []).filter(e => e.lift === lift).pop();

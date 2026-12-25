@@ -2,8 +2,9 @@ import { toolsHtml, wireTools } from '../components/programTools.js';
 import { store, uid } from '../state.js';
 import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
 import { lineChartHtml } from '../components/lineChart.js';
-import { programsOf, stopFullProgram, fullProgramLifts, estimateOneRm } from '../programs.js';
-import { promptOneRm, tooLightNote } from '../components/oneRm.js';
+import { programsOf, stopFullProgram, fullProgramLifts } from '../programs.js';
+import { openOneRm } from '../components/oneRm.js';
+import { openStartSheet } from '../components/startSheet.js';
 import { liftProgramsOf, liftProgramByKey, stopLiftProgram } from '../liftPrograms.js';
 import {
   PROGRAMS, PER_WEEK, BENCH, programByKey, experimentOf, nextSession, sessionPlan, doneSessions,
@@ -225,7 +226,7 @@ Nazaj
 </div>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
 <button type="button" data-action="editOneRm" style="text-align: left; border: 0; background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); font: inherit; color: var(--text); cursor: pointer">
-<span style="font-size: 12px; color: var(--text2)">1RM (uredi)</span><span style="font-size: 17px; font-weight: 700">${ex.oneRm ? `${fmtKg(ex.oneRm)} kg` : 'Vpiši'}</span></button>
+<span style="font-size: 12px; color: var(--text2)">Tvoj 1RM ›</span><span style="font-size: 17px; font-weight: 700">${ex.oneRm ? `${fmtKg(ex.oneRm)} kg` : 'Vpiši'}</span></button>
 <div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow)">
 <span style="font-size: 12px; color: var(--text2)">Od začetka</span><span style="font-size: 17px; font-weight: 700; color: ${gain > 0 ? 'var(--good)' : 'var(--text)'}">${gain == null ? '—' : `${gain >= 0 ? '+' : '−'}${fmtKg(Math.abs(gain))} kg`}</span></div>
 </div>
@@ -238,21 +239,28 @@ ${resultsHtml(data)}
 
 // Only one program runs at a time: a bench program replaces a full one and a
 // bench program from "Programi po dvigih".
-function okToStopFull() {
+function otherBench() {
   const fullAct = programsOf(store.data).active;
   const full = fullAct && fullProgramLifts(fullAct.key).includes('bench') ? fullAct : null;
   const lp = liftProgramsOf(store.data).active.bench;
-  if (!full && !lp) return true;
-  const what = full ? 'celoten program (Programi)' : `bench program po dvigih (${(liftProgramByKey(lp.key) || {}).name || lp.key})`;
-  if (!confirm(`Teče ${what}. Ga prekinem in začnem bench eksperiment?`)) return false;
-  if (full) stopFullProgram(store.data);
-  if (lp) stopLiftProgram(store.data, 'bench');
-  return true;
+  return {
+    what: full ? 'celoten program (Programi)' : lp ? `bench program po dvigih (${(liftProgramByKey(lp.key) || {}).name || lp.key})` : '',
+    stop: () => { if (full) stopFullProgram(store.data); if (lp) stopLiftProgram(store.data, 'bench'); }
+  };
 }
 
-function lightOk(key, kg) {
-  const note = tooLightNote('bench', key, 'bench', kg);
-  return !note || confirm(`${note}\n\nVseeno začnem?`);
+function openStart(prog, opts = {}) {
+  const other = otherBench();
+  openStartSheet({
+    title: prog.name, origin: prog.origin || '', kind: 'bench', key: prog.key, lifts: ['bench'],
+    warn: other.what ? [`Teče ${escapeHtml(other.what)}. Prekinil se bo, opravljeni treningi ostanejo.`] : [],
+    info: [`${testLabel(prog)} na koncu, bench ${PER_WEEK}× na teden.`],
+    onStart: rm => {
+      other.stop();
+      startProgram(store.data, prog.key, rm.bench, new Date(), opts);
+      store.save();
+    }
+  });
 }
 
 export function mount(root, ctx) {
@@ -265,28 +273,16 @@ export function mount(root, ctx) {
       e.preventDefault();
       if (history.length > 1) history.back(); else ctx.navigate('analitika');
     });
-    const known = () => experimentOf(store.data).oneRm || estimateOneRm(store.data, 'bench');
-    root.querySelectorAll('[data-action="editOneRm"]').forEach(b => b.addEventListener('click', () => {
-      const ex = experimentOf(store.data);
-      const kg = promptOneRm('Tvoj trenutni 1RM na benchu (kg):', 'Bench', known());
-      if (!kg) return;
-      ex.oneRm = kg;
-      if (ex.active && !doneSessions(store.data, ex.active.id).length) ex.active.basis = kg;
-      store.save();
-    }));
-    root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => {
-      const p = programByKey(b.dataset.key);
-      const kg = promptOneRm(`${p.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, 'Bench', known());
-      if (!kg || !lightOk(p.key, kg) || !okToStopFull()) return;
-      startProgram(store.data, p.key, kg);
-      store.save();
-    }));
+    root.querySelectorAll('[data-action="editOneRm"]').forEach(b => b.addEventListener('click', () => openOneRm({ focus: 'bench' })));
+    root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => openStart(programByKey(b.dataset.key))));
     root.querySelector('[data-action="toggleAll"]')?.addEventListener('click', () => { showAll = !showAll; render(); });
     root.querySelector('[data-action="toggleOthers"]')?.addEventListener('click', () => { showOthers = !showOthers; render(); });
     root.querySelector('[data-action="acceptPlan"]')?.addEventListener('click', () => {
       const ex = experimentOf(store.data);
       if (ex.active && !confirm('Trenutni program se prekine (opravljeni treningi ostanejo). Sprejmem načrt?')) return;
-      if (!okToStopFull()) return;
+      const other = otherBench();
+      if (other.what && !confirm(`Teče ${other.what}. Ga prekinem in začnem bench eksperiment?`)) return;
+      other.stop();
       acceptPlan(store.data);
       store.save();
     });
@@ -298,10 +294,7 @@ export function mount(root, ctx) {
     root.querySelector('[data-action="startPlanNext"]')?.addEventListener('click', () => {
       const ps = planStatus(store.data);
       if (!ps || !ps.next) return;
-      const kg = promptOneRm(`${ps.next.prog.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, 'Bench', known());
-      if (!kg || !lightOk(ps.next.key, kg) || !okToStopFull()) return;
-      startProgram(store.data, ps.next.key, kg, new Date(), { weeks: ps.next.weeks, planIdx: ps.next.idx });
-      store.save();
+      openStart(ps.next.prog, { weeks: ps.next.weeks, planIdx: ps.next.idx });
     });
     root.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
       const h = experimentOf(store.data).history.find(x => x.id === b.dataset.rate);

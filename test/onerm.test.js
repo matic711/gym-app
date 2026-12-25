@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData, migrate } from '../www/js/state.js';
-import { getOneRm, setOneRm, readOneRm, startFullProgram } from '../www/js/programs.js';
+import { getOneRm, setOneRm, readOneRm, startFullProgram, programsOf, LIFTS, FULL_PROGRAMS } from '../www/js/programs.js';
 import { experimentOf, startProgram, acceptPlan, planStatus, nextSession } from '../www/js/experiment.js';
-import { LIFT_PROGRAMS, startLiftProgram } from '../www/js/liftPrograms.js';
+import { LIFT_PROGRAMS, startLiftProgram, liftProgramsOf } from '../www/js/liftPrograms.js';
+import { oneRmChanged, correctMax, maxInfo, runningProgram } from '../www/js/programAdmin.js';
 import { dropMadeUpBenchMax } from '../www/js/repairs.js';
 import { person } from './support/person.js';
 
@@ -65,4 +66,37 @@ test('uporabljen ali verjeten 1RM 110 kg ostane', () => {
   bench(weak, 60, 5);
   assert.equal(dropMadeUpBenchMax(weak), true);
   assert.equal(getOneRm(person(10), 'bench') > 0, true);
+});
+
+const train = (d, tag, key, iso) => d.workouts.push({ id: 'w' + iso, dateISO: iso, name: 'x', durationMin: 60, exercises: [{ name: LIFTS.squat.name, muscle: 'Quads', sets: [{ kg: 80, reps: 5, done: true }], [key]: tag }] });
+
+test('nov 1RM: program brez treninga začne iz njega, tekoči vpraša', () => {
+  const d = fresh();
+  setOneRm(d, 'squat', 100);
+  startLiftProgram(d, LIFT_PROGRAMS.find(p => p.lift === 'squat').key, 100, {}, new Date(2026, 4, 4));
+  const entry = liftProgramsOf(d).active.squat;
+  assert.deepEqual(oneRmChanged(d, 'squat', 110), []);
+  assert.equal(entry.oneRm, 110);
+  assert.deepEqual(oneRmChanged(d, 'bench', 80), []); // another lift
+  assert.equal(entry.oneRm, 110);
+
+  train(d, { id: entry.id, idx: 0 }, 'liftProgram', '2026-05-04');
+  const [x, ...more] = oneRmChanged(d, 'squat', 120);
+  assert.equal(more.length, 0);
+  assert.equal(x.kg, 120);
+  assert.equal(entry.oneRm, 110); // nothing changes until the answer
+  assert.ok(correctMax(d, x.r, 'squat', x.kg, 'manual'));
+  assert.equal(maxInfo(d, runningProgram(d, 'lift:squat'), 'squat').kg, 120);
+  assert.deepEqual(oneRmChanged(d, 'squat', 120), []); // already uses it
+});
+
+test('nov 1RM velja tudi za še nezačeta celoten program in bench eksperiment', () => {
+  const d = fresh();
+  startFullProgram(d, FULL_PROGRAMS[0].key, { bench: 80, squat: 100, deadlift: 120, ohp: 50 });
+  oneRmChanged(d, 'squat', 105);
+  assert.equal(programsOf(d).active.oneRm.squat, 105);
+  const e = fresh();
+  startProgram(e, 'sheiko', 60);
+  oneRmChanged(e, 'bench', 65);
+  assert.equal(experimentOf(e).active.basis, 65);
 });
