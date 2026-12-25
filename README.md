@@ -4,6 +4,8 @@ Mobilna aplikacija za sledenje treningom (Capacitor + čisti JavaScript, brez og
 Koda je bila obnovljena iz nameščenega APK-ja (`com.gymapp.mobile`).
 
 ## Zasloni (`www/js/screens/`)
+- **uvod** – prvi zagon nove namestitve (in po „Izbriši vse podatke“): obnovitev iz kopije, tedenski cilj,
+  kaj spremljaš in kateri opomniki naj bodo vklopljeni
 - **domov** – tedenski cilj, naslednji trening, današnji vnosi (teža, spanec, počutje), volumen
 - **trening / novTrening** – seznam treningov in vnos novega treninga
 - **predloge** – predloge treningov (Push, Pull, Noge …)
@@ -59,8 +61,12 @@ brez dovoljenja za kamero), lastni izdelki s črtno kodo, ki jih skener potem na
 iz baze se shranijo lokalno za uporabo brez povezave. Povzetek na Domov, v koledarju in poročilih.
 
 ## Jutranji vpis
-Dokler današnji dan ni vpisan (od 4:00 naprej), aplikacija pokaže samo zaslon „Dobro jutro“
-(izklopiš v Nastavitve → Opomniki → Zakleni aplikacijo do vpisa). Obvestilo pride ob nastavljeni uri
+Pri novem uporabniku so opomniki, alarm in zaklep izklopljeni, dokler jih ne vklopi v uvodu ali v
+Nastavitvah (`QUIET` v `state.js`), zato telefon prej tudi ne vpraša za dovoljenje za obvestila. Manjkajoče
+nastavitve v starejših podatkih in kopijah se dopolnijo z dosedanjimi vrednostmi (`defaultSettings`).
+
+Z vklopljenim zaklepom aplikacija pokaže samo zaslon „Dobro jutro“, dokler današnji dan ni vpisan (od 4:00
+naprej; Nastavitve → Opomniki → Zakleni aplikacijo do vpisa). Obvestilo pride ob nastavljeni uri
 in se ponavlja (+1 h, +2 h, +3 h, +5 h, +9 h, 21:00), dokler dan ni vpisan.
 
 ## Analiza forme (`www/js/analysis.js`)

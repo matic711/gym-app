@@ -129,6 +129,12 @@ async function sync(data) {
   });
 }
 
+// Reminders are on, but the phone does not let the app show any.
+export async function notificationsBlocked(data) {
+  if (!Capacitor.isNativePlatform() || !planNotifications(data).length) return false;
+  return (await LocalNotifications.checkPermissions()).display === 'denied';
+}
+
 // Opens the screen a notification points to (e.g. a report) when it is tapped.
 export function onNotificationOpen(handler) {
   if (!Capacitor.isNativePlatform()) return;

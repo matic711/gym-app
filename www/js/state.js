@@ -60,7 +60,7 @@ function seedTemplates() {
 // A brand-new install (nothing in localStorage yet). Only the example templates:
 // made-up workouts and check-ins would end up in the user's own statistics.
 function seedData() {
-  return { ...emptyData(), templates: seedTemplates(), meta: { englishExerciseNames: true } };
+  return { ...emptyData(), templates: seedTemplates() };
 }
 
 // Nothing in it that the user made: no logs, no programs, only the example
@@ -76,6 +76,12 @@ export function isPristine(data) {
   return !data.templates.length || sig(data.templates) === sig(seedTemplates());
 }
 
+// Nobody has answered the intro (screens/uvod.js) yet. Data with anything of the
+// user's in it is never covered by it.
+export const needsIntro = data => !!(data.meta && data.meta.intro) && isPristine(data);
+
+// Also fills in what older data and backups lack, so a value here must stay as it
+// was for people who already use the app. What a new user starts with: QUIET.
 export function defaultSettings() {
   return {
     userName: '',
@@ -105,14 +111,20 @@ export function defaultSettings() {
   };
 }
 
-// A true blank slate — used when the user explicitly deletes all data.
+// Nothing rings, locks or asks for a permission until the user turns it on.
+const QUIET = { remindMorning: false, morningAlarm: false, morningGate: false, remindTraining: false, reportWeekly: false, reportMonthly: false };
+
+// A true blank slate: a new install, or after the user deletes everything.
 function emptyData() {
+  const settings = defaultSettings();
+  Object.assign(settings.toggles, QUIET);
   return {
-    settings: defaultSettings(),
+    settings,
     templates: [],
     workouts: [],
     wellness: {},
-    activeWorkout: null
+    activeWorkout: null,
+    meta: { englishExerciseNames: true, intro: true }
   };
 }
 

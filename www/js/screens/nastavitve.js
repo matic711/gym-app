@@ -1,17 +1,19 @@
-import { store, isPristine } from '../state.js';
-import { readBackup } from '../importData.js';
+import { store } from '../state.js';
 import { goalsOf, suggestGoals, ownProducts } from '../nutrition.js';
 import { openOwnProducts } from '../components/foodSheets.js';
 import { APP_VERSION, checkForUpdate, openDownload } from '../updates.js';
-import { photoList, removeAllPhotoFiles, countMissing } from '../photos.js';
-import { restoreBackup, undoRestore, undoInfo, forgetAllUndo, aboutData } from '../restore.js';
+import { photoList, removeAllPhotoFiles } from '../photos.js';
+import { undoInfo, forgetAllUndo } from '../restore.js';
+import { BACKUP_INPUT, wireBackupInput, undoLastRestore } from '../components/restoreFile.js';
+import { switchRow } from '../components/switchRow.js';
 import { toCsv, exportBackup, exportFile, autoBackupDue } from '../backup.js';
 import { ask, toast } from '../components/dialog.js';
 import { ALL_PLATES, DEFAULT_PLATES } from '../components/plates.js';
 import { STEPS, setLoadStep } from '../programAdmin.js';
 import { gateUntil } from '../reminders.js';
+import { notificationsBlocked } from '../notifications.js';
 import { ACCENTS, isDark } from '../theme.js';
-import { escapeHtml, toNum, plural, fmtKg } from '../util.js';
+import { escapeHtml, toNum, fmtKg } from '../util.js';
 
 // options: labels, or [value, label] pairs
 function segButtons(options, current, onKey) {
@@ -20,19 +22,6 @@ function segButtons(options, current, onKey) {
     const on = value === current;
     return `<button type="button" role="radio" aria-checked="${on}" data-seg="${onKey}" data-v="${value}" style="height: 36px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${on ? 'background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12);' : 'background: transparent; color: var(--text2);'}">${label}</button>`;
   }).join('');
-}
-
-function switchRow(label, sub, on, action, first) {
-  const track = `width: 51px; height: 31px; flex-shrink: 0; border: 0; border-radius: 16px; padding: 2px; cursor: pointer; display: flex; transition: background 0.2s; background: ${on ? 'var(--accent)' : 'var(--fill)'}; justify-content: ${on ? 'flex-end' : 'flex-start'};`;
-  const knob = 'width: 27px; height: 27px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.25);';
-  return `
-<div style="min-height: 60px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; ${first ? '' : 'border-top: 1px solid var(--line);'}">
-<div style="display: flex; flex-direction: column; gap: 2px">
-<span style="font-size: 16px">${label}</span>
-${sub ? `<span style="font-size: 12px; color: var(--text2)">${sub}</span>` : ''}
-</div>
-<button type="button" aria-label="${label}" aria-pressed="${on}" data-toggle="${action}" style="${track}"><span style="${knob}"></span></button>
-</div>`;
 }
 
 function restLabel(sec) {
@@ -164,6 +153,7 @@ ${t.nutrition ? (() => {
 <span style="font-size: 16px">Ura jutranjega vpisa</span>
 <span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${escapeHtml(s.morningTime || '07:30')}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
 </button>
+<div data-blocked hidden style="border-top: 1px solid var(--line); padding: 12px 16px; font-size: 14px; line-height: 1.4; color: var(--danger)">Telefon aplikaciji ne dovoli obvestil, zato opomniki in alarm ne pridejo. Dovoli jih v nastavitvah telefona: Aplikacije → Gym aplikacija → Obvestila.</div>
 ${switchRow('Jutranji vpis', 'Obvestilo vsako jutro, ponavlja se do vpisa', t.remindMorning, 'remindMorning', false)}
 ${switchRow('Jutranji alarm', 'Zvok, ki se ponavlja na 5–30 min in ga ne moreš odriniti, dokler ne vpišeš', t.morningAlarm, 'morningAlarm', false)}
 ${switchRow('Zakleni aplikacijo do vpisa', `Zjutraj do ${lockText} brez vpisa ne moreš naprej, potem te čaka na Domov`, t.morningGate, 'morningGate', false)}
@@ -229,7 +219,7 @@ ${undoable ? `<button type="button" data-action="undoRestore" style="width: 100%
 <button type="button" data-action="checkUpdate" style="height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0">Preveri</button>
 </div>
 </section>
-<input type="file" id="import-file-input" accept="application/json,.json,text/plain" style="display:none">
+${BACKUP_INPUT}
 </main>`;
 }
 
@@ -237,55 +227,8 @@ export function mount(root, ctx) {
   function render() {
     root.innerHTML = template();
     wire();
-  }
-
-  // A backup file replaces everything: the question says what goes, and the
-  // current data can be brought back.
-  async function restore(text) {
-    const { data, files, lost, error } = readBackup(text);
-    if (error) { alert(error); return; }
-    const noPhoto = await countMissing(data, files), empty = isPristine(store.data);
-    const bad = (lost ? `<br><br><span style="color: var(--danger)">Poškodovano, bo izpuščeno: ${escapeHtml(lost)}.</span>` : '')
-      + (noPhoto ? `<br><br>${noPhoto === data.photos.length ? 'Slik ni v tej kopiji, ohranijo se le njihovi datumi.' : `Brez slikovne datoteke: ${plural(noPhoto, ['slika', 'sliki', 'slike', 'slik'])}.`} Slike so le v kopiji, ki jo narediš z »Ustvari kopijo zdaj«.` : '');
-    if (!empty || bad) {
-      const yes = await ask({
-        title: empty ? 'Obnovim iz kopije?' : 'Zamenjam vse podatke s kopijo?',
-        text: `V kopiji: ${escapeHtml(aboutData(data))}.${bad}${empty ? '' : `<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki bodo zamenjani, zamenjavo pa lahko 30 dni razveljaviš v Nastavitvah.`}`,
-        buttons: [{ key: 'yes', label: 'Obnovi iz kopije', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
-      });
-      if (yes !== 'yes') return;
-    }
-    let r;
-    try {
-      try { r = await restoreBackup(data, files); } catch (e) {
-        if (e.code !== 'undo') throw e;
-        const go = await ask({
-          title: 'Zamenjave ne bo mogoče razveljaviti',
-          text: `Trenutnih podatkov ni bilo mogoče shraniti na stran (${escapeHtml(e.message)}). Najprej raje ustvari varnostno kopijo.`,
-          buttons: [{ key: 'no', label: 'Prekliči', kind: 'primary' }, { key: 'yes', label: 'Vseeno obnovi', kind: 'plain' }]
-        });
-        if (go !== 'yes') return;
-        r = await restoreBackup(data, files, { force: true });
-      }
-    } catch (e) {
-      alert('Obnovitev ni uspela: ' + ((e && e.message) || e));
-      return;
-    }
-    if (r.photoError) alert(`Podatki so obnovljeni, vseh slik pa ni bilo mogoče shraniti: ${r.photoError}`);
-    toast(`Obnovljeno: ${aboutData(store.data)}.`, r.undo ? { action: 'Razveljavi', onAction: undo, ms: 10000 } : {});
-  }
-
-  async function undo() {
-    const u = undoInfo();
-    if (!u) return;
-    const yes = await ask({
-      title: 'Razveljavim obnovitev?',
-      text: `Vrnejo se podatki od prej: ${escapeHtml(u.about)}.<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki se izbrišejo, tudi vpisi po obnovitvi.`,
-      buttons: [{ key: 'yes', label: 'Vrni prejšnje podatke', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
-    });
-    if (yes !== 'yes') return;
-    try { await undoRestore(); } catch (e) { alert('Prejšnjih podatkov ni bilo mogoče vrniti: ' + ((e && e.message) || e)); return; }
-    toast(`Vrnjeno: ${aboutData(store.data)}.`);
+    const note = root.querySelector('[data-blocked]');
+    notificationsBlocked(store.data).then(no => { note.hidden = !no; }).catch(() => {});
   }
 
   function setSetting(patch) {
@@ -316,6 +259,9 @@ export function mount(root, ctx) {
       const key = btn.getAttribute('data-toggle');
       const t = { ...store.data.settings.toggles };
       t[key] = btn.getAttribute('aria-pressed') !== 'true';
+      // The alarm is a louder morning reminder: it never rings without it.
+      if (key === 'morningAlarm' && t[key]) t.remindMorning = true;
+      if (key === 'remindMorning' && !t[key]) t.morningAlarm = false;
       setSetting({ toggles: t });
     }));
     root.querySelector('[data-action="editProfile"]').addEventListener('click', (e) => {
@@ -390,17 +336,8 @@ export function mount(root, ctx) {
       btn.textContent = 'Ustvari kopijo zdaj';
       if (ok) setSetting({ lastBackupAt: Date.now() });
     });
-    const fileInput = root.querySelector('#import-file-input');
-    root.querySelectorAll('[data-action="restoreBackup"]').forEach(btn => btn.addEventListener('click', () => fileInput.click()));
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => restore(reader.result);
-      reader.readAsText(file);
-      fileInput.value = '';
-    });
-    root.querySelector('[data-action="undoRestore"]')?.addEventListener('click', undo);
+    wireBackupInput(root);
+    root.querySelector('[data-action="undoRestore"]')?.addEventListener('click', undoLastRestore);
     root.querySelector('[data-action="checkUpdate"]').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       const status = root.querySelector('#update-status');

@@ -1,6 +1,6 @@
 // Made-up data of someone who trains by programs, made with the app's own
 // functions: the workout of each day is built, filled in as suggested and saved.
-import { uid, emptyData, migrate } from '../../www/js/state.js';
+import { uid, emptyData, defaultSettings, migrate } from '../../www/js/state.js';
 import { addDays, isoDate, toNum } from '../../www/js/util.js';
 import { LIFT_PROGRAMS, startLiftProgram, stopLiftProgram } from '../../www/js/liftPrograms.js';
 import { startFullProgram, stopFullProgram, setOneRm } from '../../www/js/programs.js';
@@ -35,7 +35,7 @@ export function trainOn(data, now) {
 
 // `weeks` of training that end on `end`.
 export function person(weeks = 10, end = new Date(2026, 11, 20, 18)) {
-  const data = emptyData();
+  const data = { ...emptyData(), settings: defaultSettings(), meta: { englishExerciseNames: true } }; // an app in use, long past the intro
   data.templates = [
     { id: uid(), name: 'Zgornji del', summary: 'prsa, hrbet', exercises: [{ name: 'Incline Bench Press', muscle: 'Chest', sets: 3 }, { name: 'Barbell Row', muscle: 'Back', sets: 4 }, { name: 'Lateral Raise', muscle: 'Shoulders', sets: 3 }] },
     { id: uid(), name: 'Noge', summary: '', exercises: [{ name: 'Leg Press', muscle: 'Quads', sets: 3 }, { name: 'Standing Calf Raise', muscle: 'Calves' }] }

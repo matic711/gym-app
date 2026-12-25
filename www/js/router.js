@@ -1,5 +1,5 @@
 import { renderTabBar } from './components/tabbar.js';
-import { store } from './state.js';
+import { store, needsIntro } from './state.js';
 import { needsMorningCheckin } from './reminders.js';
 import * as domov from './screens/domov.js';
 import * as trening from './screens/trening.js';
@@ -19,6 +19,7 @@ import * as slike from './screens/slike.js';
 import * as programi from './screens/programi.js';
 import * as plan from './screens/plan.js';
 import * as predloga from './screens/predloga.js';
+import * as uvod from './screens/uvod.js';
 import { closeAllSheets } from './components/dialog.js';
 
 const SCREENS = {
@@ -43,7 +44,7 @@ const SCREENS = {
 };
 
 let currentUnmount = null;
-let shown = { route: '', gate: false, hash: '' };
+let shown = { route: '', gate: '', hash: '' };
 // Set by a screen (ctx.unsaved) that knows whether it has unsaved changes.
 let unsaved = null;
 const hasUnsaved = () => !!unsaved && unsaved();
@@ -63,14 +64,19 @@ function parseHash() {
   return { route: route || 'home', params };
 }
 
-const gateFor = route => needsMorningCheckin(store.data) && !(route === 'nov' && store.data.activeWorkout);
+// What covers the app: the intro of a new install, or the morning check-in,
+// which only a workout already in progress may skip.
+function gateFor(route) {
+  if (needsIntro(store.data)) return 'uvod';
+  return needsMorningCheckin(store.data) && !(route === 'nov' && store.data.activeWorkout) ? 'jutro' : '';
+}
 
 function render() {
   let { route, params } = parseHash();
   let entry = SCREENS[route] || SCREENS.home;
-  // Morning check-in comes first; only a workout already in progress may skip it.
   const gate = gateFor(route);
-  if (gate) {
+  if (gate === 'uvod') entry = { mod: uvod, tab: null };
+  if (gate === 'jutro') {
     params = { jutro: '1' };
     entry = { mod: zdravje, tab: null };
   }

@@ -243,6 +243,7 @@ export function readBackup(raw) {
   if (d.trash != null) d.trash = list(d.trash).filter(isObj).map(t => ({ at: num(t.at, 0) ?? 0, pos: num(t.pos, 0) ?? 0, workout: cleanWorkout(t.workout, { exercises: 0, sets: 0 }) })).filter(t => t.workout);
   d.settings = cleanSettings(d.settings);
   d.meta = isObj(d.meta) ? d.meta : {};
+  delete d.meta.intro; // whoever has a backup is not new here
   if (d.meta.seenReports != null) d.meta.seenReports = list(d.meta.seenReports).filter(k => typeof k === 'string');
   const mornings = {};
   for (const [iso, e] of Object.entries(isObj(d.wellness) ? d.wellness : {})) {
