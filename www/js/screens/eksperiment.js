@@ -3,7 +3,7 @@ import { store, uid } from '../state.js';
 import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { programsOf, stopFullProgram, fullProgramLifts, estimateOneRm } from '../programs.js';
-import { promptOneRm } from '../components/oneRm.js';
+import { promptOneRm, tooLightNote } from '../components/oneRm.js';
 import { liftProgramsOf, liftProgramByKey, stopLiftProgram } from '../liftPrograms.js';
 import {
   PROGRAMS, PER_WEEK, BENCH, programByKey, experimentOf, nextSession, sessionPlan, doneSessions,
@@ -250,6 +250,11 @@ function okToStopFull() {
   return true;
 }
 
+function lightOk(key, kg) {
+  const note = tooLightNote('bench', key, 'bench', kg);
+  return !note || confirm(`${note}\n\nVseeno začnem?`);
+}
+
 export function mount(root, ctx) {
   let showAll = false, showOthers = false;
   function render() {
@@ -272,7 +277,7 @@ export function mount(root, ctx) {
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => {
       const p = programByKey(b.dataset.key);
       const kg = promptOneRm(`${p.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, 'Bench', known());
-      if (!kg || !okToStopFull()) return;
+      if (!kg || !lightOk(p.key, kg) || !okToStopFull()) return;
       startProgram(store.data, p.key, kg);
       store.save();
     }));
@@ -294,7 +299,7 @@ export function mount(root, ctx) {
       const ps = planStatus(store.data);
       if (!ps || !ps.next) return;
       const kg = promptOneRm(`${ps.next.prog.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, 'Bench', known());
-      if (!kg || !okToStopFull()) return;
+      if (!kg || !lightOk(ps.next.key, kg) || !okToStopFull()) return;
       startProgram(store.data, ps.next.key, kg, new Date(), { weeks: ps.next.weeks, planIdx: ps.next.idx });
       store.save();
     });

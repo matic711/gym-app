@@ -10,7 +10,7 @@ import { experimentOf, stopProgram as stopBenchProgram } from '../experiment.js'
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
 import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLiftSession, liftPrescription, liftResults, startLiftProgram, stopLiftProgram, resumeLiftProgram, liftNextWhere, liftDone, activeLiftPrograms, firstWeekDays } from '../liftPrograms.js';
 import { toolsHtml, wireTools } from '../components/programTools.js';
-import { promptOneRm, rmError, RM_HINT } from '../components/oneRm.js';
+import { promptOneRm, rmError, RM_HINT, tooLightNote } from '../components/oneRm.js';
 import { DAY_SHORT, liftDays, setLiftDays, applyTodayProgram, partLabel } from '../weekPlan.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;
@@ -267,6 +267,7 @@ function openLiftStart(prog) {
 <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">1RM ${LIFTS[prog.lift].label}</span><span style="font-size: 12px; color: var(--text2)">${known ? 'zadnji 1RM' : est ? 'ocena iz treningov' : 'vpiši največjo težo za eno ponovitev'}</span></span>
 <span style="display: flex; align-items: center; gap: 6px"><input type="text" inputmode="decimal" data-one-rm value="${known || est ? fmtKg(known || est) : ''}" placeholder="kg" style="width: 84px; height: 40px; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 16px; font-weight: 600; color: var(--text)"><span style="color: var(--text2)">kg</span></span>
 </label>
+<div data-light style="font-size: 13px; color: var(--mood)"></div>
 ${prog.stance ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Glavna stoja (nasprotna je druga)</span><div style="display: flex; gap: 8px">${chip('data-stance', 'conv', 'Klasična', stance === 'conv')}${chip('data-stance', 'sumo', 'Sumo', stance === 'sumo')}</div></div>` : ''}
 <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Dnevi v tednu (${prog.perWeek}× na teden${prog.perWeek <= 3 ? '; vsaj dan premora vmes' : ''})</span><div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div></div>
 ${week1.length >= 2 ? `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">Prvi trening v tednu</span><div style="display: flex; gap: 8px; flex-wrap: wrap">${week1.map(x => chip('data-first', x.day, `${x.day}. dan`, firstDay === x.day)).join('')}</div>${week1.map(x => `<div style="font-size: 12px; color: ${firstDay === x.day ? 'var(--text)' : 'var(--text2)'}">${x.day}. dan — ${escapeHtml(x.text)}</div>`).join('')}<div style="font-size: 12px; color: var(--text2)">Vrstni red velja za vse tedne razen testnega (tam je lažji dan pred testom).</div></div>` : ''}
@@ -280,6 +281,9 @@ ${small(escapeHtml(prog.desc))}
   }
   function wire() {
     const rmInput = overlay.querySelector('[data-one-rm]');
+    const checkLight = () => { overlay.querySelector('[data-light]').textContent = tooLightNote('lift', prog.key, prog.lift, readOneRm(rmInput.value)); };
+    rmInput.addEventListener('input', checkLight);
+    checkLight();
     overlay.querySelectorAll('[data-stance]').forEach(b => b.onclick = () => { const v = rmInput.value; stance = b.dataset.stance; overlay.innerHTML = body(); overlay.querySelector('[data-one-rm]').value = v; wire(); });
     overlay.querySelectorAll('[data-first]').forEach(b => b.onclick = () => { const v = rmInput.value; firstDay = Number(b.dataset.first); overlay.innerHTML = body(); overlay.querySelector('[data-one-rm]').value = v; wire(); });
     overlay.querySelectorAll('[data-wd]').forEach(b => b.onclick = () => {
@@ -332,18 +336,19 @@ ${resultsHtml(data)}
 function openStart(prog, onDone) {
   const data = store.data;
   const values = {};
+  const needed = fullProgramLifts(prog.key);
   const rowsHtml = CORE.map(l => {
     const known = getOneRm(data, l);
     const est = known ? null : estimateOneRm(data, l);
     values[l] = known || est || '';
     return `<label style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
-<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">${LIFTS[l].label}</span><span style="font-size: 12px; color: var(--text2)">${known ? 'zadnji 1RM' : est ? 'ocena iz treningov' : 'ni podatka'}</span></span>
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">${LIFTS[l].label}</span><span style="font-size: 12px; color: var(--text2)">${known ? 'zadnji 1RM' : est ? 'ocena iz treningov' : needed.includes(l) ? 'ni podatka' : 'neobvezno, samo za test na koncu'}</span></span>
 <span style="display: flex; align-items: center; gap: 6px"><input type="text" inputmode="decimal" data-rm="${l}" value="${values[l] ? fmtKg(values[l]) : ''}" placeholder="kg" style="width: 84px; height: 40px; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 16px; font-weight: 600; color: var(--text)"><span style="color: var(--text2)">kg</span></span>
 </label>`;
   }).join('');
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
-  const uses = fullProgramLifts(prog.key);
+  const uses = needed;
   const bench = uses.includes('bench') && experimentOf(data).active;
   const other = programsOf(data).active;
   const lifts = activeLiftPrograms(data).filter(e => uses.includes(e.lift));
@@ -353,6 +358,7 @@ function openStart(prog, onDone) {
 <div style="overflow-y: auto; padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: flex; flex-direction: column; gap: 12px">
 <div style="font-size: 13px; color: var(--text2)">Teže programa in testi na koncu izhajajo iz 1RM. Popravi, če ne drži. ${RM_HINT}</div>
 ${rowsHtml}
+<div data-light style="font-size: 13px; color: var(--mood); display: flex; flex-direction: column; gap: 6px"></div>
 ${bench ? '<div style="font-size: 13px; color: var(--mood)">Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${other ? '<div style="font-size: 13px; color: var(--mood)">Trenutni program se bo prekinil (opravljeni treningi ostanejo).</div>' : ''}
 ${lifts.length ? `<div style="font-size: 13px; color: var(--mood)">Ustavili se bodo programi po dvigih za ${lifts.map(e => LIFTS[e.lift].label).join(', ')}, ker jih trenira tudi ta program (opravljeni treningi ostanejo, lahko jih kasneje nadaljuješ).</div>` : ''}
@@ -365,6 +371,11 @@ ${keep.length ? `<div style="font-size: 13px; color: var(--text2)">${keep.map(e 
   const close = () => overlay.remove();
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   overlay.querySelector('[data-cancel]').onclick = close;
+  const checkLight = () => {
+    overlay.querySelector('[data-light]').innerHTML = needed.map(l => tooLightNote('full', prog.key, l, readOneRm(overlay.querySelector(`[data-rm="${l}"]`).value))).filter(Boolean).map(t => `<div>${t}</div>`).join('');
+  };
+  overlay.querySelectorAll('[data-rm]').forEach(i => i.addEventListener('input', checkLight));
+  checkLight();
   let days = [...(FULL_DAYS[prog.days] || MANY_DAYS[prog.days] || [0, 2, 4])];
   const paintDays = () => overlay.querySelectorAll('[data-fwd]').forEach(b => {
     const on = days.includes(Number(b.dataset.fwd));
@@ -381,7 +392,8 @@ ${keep.length ? `<div style="font-size: 13px; color: var(--text2)">${keep.map(e 
   overlay.querySelector('[data-go]').onclick = () => {
     const oneRm = {};
     for (const l of CORE) {
-      const kg = readOneRm(overlay.querySelector(`[data-rm="${l}"]`).value);
+      const typed = overlay.querySelector(`[data-rm="${l}"]`).value, kg = readOneRm(typed);
+      if (!needed.includes(l) && !typed.trim()) continue; // the program doesn't train it
       if (!kg) { alert(rmError(LIFTS[l].label)); return; }
       oneRm[l] = kg;
     }

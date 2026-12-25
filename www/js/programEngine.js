@@ -6,7 +6,7 @@
 // cycle's max.
 import { exerciseHistory } from './stats.js';
 import { EXERCISE_LIBRARY } from './exercises.js';
-import { editsAt, ratio, stepAt, floorStep, roundStep } from './programTweaks.js';
+import { editsAt, ratio, stepAt, floorStep, roundStep, BAR } from './programTweaks.js';
 
 export const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
 export const r25 = kg => Math.round(kg / 2.5) * 2.5;
@@ -183,7 +183,12 @@ export function makeEngine({ data, S, done, startOf, liftOf, nameOf, isMain, max
           const w = r.w;
           let kg = null;
           if (typeof w === 'number') kg = max != null ? f25(max * (e.mf || 1) * w / 100) : null;
-          else if (w.pct != null) kg = max != null ? f25((max + (w.maxAdd || 0)) * (e.mf || 1) * w.pct / 100 + (w.add || 0)) : null;
+          else if (w.pct != null) {
+            const top = max != null ? (max + (w.maxAdd || 0)) * (e.mf || 1) : null;
+            kg = top != null ? f25(top * w.pct / 100 + (w.add || 0)) : null;
+            // "minus 35 kg" suits a heavy bench; from a light one at most half comes off, and not below the bar.
+            if (kg != null && w.add < 0) kg = Math.max(kg, f25(Math.min(BAR, top / 2)));
+          }
           else if (w === 'same') kg = prev;
           else if (w === 'feel') kg = byFeel();
           else if (w === 'bw') kg = 0;

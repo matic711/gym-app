@@ -7,6 +7,7 @@
 // all the others; `at` is the session that was next.
 
 export const DEFAULT_STEP = 2.5;
+export const BAR = 20; // kg, the empty bar
 const clean = x => Math.round(x * 1000) / 1000;
 export const floorStep = (kg, step = DEFAULT_STEP) => clean(Math.floor(kg / step + 1e-9) * step);
 export const roundStep = (kg, step = DEFAULT_STEP) => clean(Math.round(kg / step) * step);
