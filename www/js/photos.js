@@ -193,7 +193,8 @@ export async function restorePhotoFiles(files, onProgress) {
       await write(fileOf(id, true), toJpeg(img, THUMB, 0.75).b64);
       if (img.close) img.close();
     } catch (e) { /* the photo itself is there; thumbnail falls back to it */ }
-    if (onProgress) onProgress(++i, ids.length);
+    i++;
+    if (onProgress) onProgress(i, ids.length);
   }
   urlCache.clear();
   return i;

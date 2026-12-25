@@ -82,11 +82,22 @@ in se ponavlja (+1 h, +2 h, +3 h, +5 h, +9 h, 21:00), dokler dan ni vpisan.
 
 Podatki se hranijo lokalno (`localStorage`, ključ `gymapp:v1`), glej `www/js/state.js`.
 
+## Obnovitev iz kopije (`www/js/importData.js`, `www/js/restore.js`)
+Datoteka se najprej preveri: popravljivi zapisi se popravijo, neberljivi se izpustijo in preštejejo, izračuni
+se preizkusijo na kopiji. Šele po potrditvi se podatki zamenjajo. Prejšnji se prej shranijo v datoteko v
+aplikaciji (zadnji trije, 30 dni), zato zamenjavo lahko razveljaviš v Nastavitvah.
+Če glavni zapis manjka ali je poškodovan, aplikacija ob zagonu uporabi zadnjo dnevno kopijo in to pove.
+
 ## Razvoj
 ```
 npm install
 npm run serve      # zgradi bundle in zažene v brskalniku
+npm test           # testi (Node, brez telefona); `npm test import` zažene samo test/import.test.js
 ```
+
+Testi (`test/`) preverijo selitev starih podatkov, varnostno kopijo, obnovitev in razveljavitev, predloge
+teže ter teže vseh treningov vseh programov. Podatki v njih so izmišljeni (`test/support/person.js`).
+GitHub Actions jih zažene pred gradnjo: če kateri ne uspe, se nova različica ne objavi.
 
 ## Namestitev na telefon (GitHub Actions)
 Ob vsakem pushu na `main` ali `claude/fitness-app-dev-foj4jp` GitHub Actions zgradi APK in ga objavi

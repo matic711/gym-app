@@ -47,6 +47,10 @@ jobs:
 
       - run: npm ci
 
+      # Nothing is built or released unless every test passes.
+      - name: Tests
+        run: npm test
+
       - name: Build web bundle
         run: npx esbuild www/js/app.js --bundle --format=esm --outfile=www/js/app.bundle.js --define:__APP_VERSION__=\"$APP_VERSION\"
 

@@ -261,7 +261,7 @@ export function readBackup(raw) {
   if (d.nutrition != null) d.nutrition = cleanNutrition(isObj(d.nutrition) ? d.nutrition : {}, lost);
 
   const files = {};
-  for (const [id, b64] of Object.entries(rawFiles)) if (safeId(id) && typeof b64 === 'string' && /^[A-Za-z0-9+/=\s]+$/.test(b64)) files[safeId(id)] = b64;
+  for (const [id, b64] of Object.entries(rawFiles)) if (safeId(id) && typeof b64 === 'string' && b64 && !/[^A-Za-z0-9+/=\s]/.test(b64)) files[safeId(id)] = b64;
   if (d.photos != null) {
     const photos = list(d.photos);
     d.photos = photos.filter(p => isObj(p) && safeId(p.id) && day(p.dateISO))

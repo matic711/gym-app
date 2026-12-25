@@ -4,6 +4,7 @@
   "private": true,
   "description": "Gym aplikacija – sledenje treningom, predloge, zdravje in analitika (Capacitor)",
   "scripts": {
+    "test": "node test/run.mjs",
     "build": "esbuild www/js/app.js --bundle --format=esm --outfile=www/js/app.bundle.js",
     "serve": "npm run build && npx http-server www -c-1",
     "android": "npm run build && npx cap sync android && npx cap open android",
