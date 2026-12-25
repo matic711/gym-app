@@ -1,4 +1,5 @@
-import { store, usable, isPristine } from '../state.js';
+import { store, isPristine } from '../state.js';
+import { readBackup } from '../importData.js';
 import { goalsOf, suggestGoals, ownProducts } from '../nutrition.js';
 import { openOwnProducts } from '../components/foodSheets.js';
 import { APP_VERSION, checkForUpdate, openDownload } from '../updates.js';
@@ -240,18 +241,13 @@ export function mount(root, ctx) {
   // A backup file replaces everything: the question says what goes, and the
   // current data can be brought back.
   async function restore(text) {
-    let data = null;
-    try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
-    if (!usable(data) || !data.settings) {
-      alert('Datoteke ni bilo mogoče prebrati. Izberi datoteko .json, ki jo je naredila ta aplikacija.');
-      return;
-    }
-    const files = data.photoFiles;
-    delete data.photoFiles;
-    if (!isPristine(store.data)) {
+    const { data, files, lost, error } = readBackup(text);
+    if (error) { alert(error); return; }
+    const bad = lost ? `<br><br><span style="color: var(--danger)">Poškodovano, bo izpuščeno: ${escapeHtml(lost)}.</span>` : '', empty = isPristine(store.data);
+    if (!empty || lost) {
       const yes = await ask({
-        title: 'Zamenjam vse podatke s kopijo?',
-        text: `V kopiji: ${escapeHtml(aboutData(data))}.<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki bodo zamenjani, zamenjavo pa lahko 30 dni razveljaviš v Nastavitvah.`,
+        title: empty ? 'Obnovim iz kopije?' : 'Zamenjam vse podatke s kopijo?',
+        text: `V kopiji: ${escapeHtml(aboutData(data))}.${bad}${empty ? '' : `<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki bodo zamenjani, zamenjavo pa lahko 30 dni razveljaviš v Nastavitvah.`}`,
         buttons: [{ key: 'yes', label: 'Obnovi iz kopije', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
       });
       if (yes !== 'yes') return;

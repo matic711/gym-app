@@ -75,7 +75,7 @@ export function isPristine(data) {
   return !data.templates.length || sig(data.templates) === sig(seedTemplates());
 }
 
-function defaultSettings() {
+export function defaultSettings() {
   return {
     userName: '',
     themePick: null,
@@ -223,4 +223,4 @@ class Store {
 }
 
 export const store = new Store();
-export { uid, isoDate, addDays, dowMon, migrate, usable };
+export { uid, isoDate, addDays, dowMon, migrate, usable, emptyData };
