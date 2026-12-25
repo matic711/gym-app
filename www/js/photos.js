@@ -1,7 +1,8 @@
 // Progress photos. The images are files in the app's private storage
-// (Directory.Data): they survive app updates and don't show up in the phone's
-// gallery. The list (date, pose) is part of the app data. Backups include the
-// images, so they move to a new phone with everything else.
+// (Directory.Data): they survive app updates, don't show up in the phone's
+// gallery and stay out of Google's backup of the phone (android-res/xml names
+// the folder). The list (date, pose) is part of the app data. The copy made by
+// hand in Nastavitve includes the images, so they move to a new phone with it.
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 
@@ -96,6 +97,21 @@ export async function removePhotoFiles(ids) {
       try { await Filesystem.deleteFile({ path: fileOf(id, thumb), directory: Directory.Data }); } catch (e) { /* already gone */ }
     }
     urlCache.delete(id); urlCache.delete(id + 't');
+  }
+}
+
+// Taking a photo from the app leaves its full-size original in the app's folder
+// on the shared storage, where neither the gallery nor this app shows it.
+const CAMERA = { path: 'Pictures', directory: Directory.External };
+export async function cameraOriginals() {
+  try {
+    const { files } = await Filesystem.readdir(CAMERA);
+    return files.filter(f => /^JPEG_\d{8}_\d{6}_-?\d+\.jpg$/.test(f.name));
+  } catch (e) { return []; } // no photo was ever taken
+}
+export async function removeCameraOriginals(files) {
+  for (const f of files) {
+    try { await Filesystem.deleteFile({ ...CAMERA, path: `${CAMERA.path}/${f.name}` }); } catch (e) { /* already gone */ }
   }
 }
 
@@ -201,6 +217,7 @@ export async function restorePhotoFiles(files, onProgress) {
 }
 
 export async function removeAllPhotoFiles() {
+  await removeCameraOriginals(await cameraOriginals());
   try { await Filesystem.rmdir({ path: DIR, directory: Directory.Data, recursive: true }); } catch (e) { /* nothing there */ }
   urlCache.clear();
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Google's backup of the phone gets the app's data, but
+     no photos: not the progress photos, nor the camera originals and the weekly
+     copies in the app's folder on the shared storage. -->
+<full-backup-content>
+    <exclude domain="file" path="slike/" />
+    <exclude domain="external" path="." />
+</full-backup-content>

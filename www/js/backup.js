@@ -105,6 +105,12 @@ export async function exportFile(filename, mime, content) {
   }
 }
 
+export async function shareFiles(uris) {
+  try { await Share.share({ files: uris, dialogTitle: 'Deli ali shrani slike' }); } catch (err) {
+    if (!cancelled(err)) alert('Deljenje ni uspelo: ' + (err && err.message ? err.message : err));
+  }
+}
+
 // Is the weekly copy due? Nothing to copy → no.
 export function autoBackupDue(data, now = Date.now()) {
   const s = data.settings;

@@ -92,6 +92,12 @@ jobs:
           # Progress photos: lets the WebView's file input open the camera app (Android 11+ package visibility)
           sed -i 's#</manifest>#    <queries><intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent></queries>\n</manifest>#' android/app/src/main/AndroidManifest.xml
           grep -q 'IMAGE_CAPTURE' android/app/src/main/AndroidManifest.xml
+          # Google's backup of the phone: the data yes, the photos no
+          mkdir -p android/app/src/main/res/xml
+          cp android-res/xml/*.xml android/app/src/main/res/xml/
+          sed -i 's#android:allowBackup="true"#android:allowBackup="true"\n        android:fullBackupContent="@xml/backup_rules"\n        android:dataExtractionRules="@xml/data_extraction_rules"#' android/app/src/main/AndroidManifest.xml
+          grep -q '@xml/backup_rules' android/app/src/main/AndroidManifest.xml
+          grep -q '@xml/data_extraction_rules' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
       # A release build: USB debugging gives no direct access to the app's data.
@@ -119,6 +125,9 @@ jobs:
           grep '^package:' badging.txt
           grep -q "^package: name='com.gymapp.mobile' versionCode='$VERSION_CODE' versionName='$APP_VERSION'" badging.txt || fail "Napačno ime paketa ali različica."
           ! grep -q '^application-debuggable' badging.txt || fail "APK je razhroščevalni."
+
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml gym-app.apk > manifest.txt
+          grep -q 'fullBackupContent' manifest.txt && grep -q 'dataExtractionRules' manifest.txt || fail "Manjkajo pravila za Googlovo kopijo."
 
       - name: Publish release
         env:

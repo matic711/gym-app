@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: the same for Google's backup. Moving straight from one
+     phone to another (device-transfer) has no rule, so it takes the photos along. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="slike/" />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+</data-extraction-rules>

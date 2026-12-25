@@ -88,6 +88,11 @@ in se ponavlja (+1 h, +2 h, +3 h, +5 h, +9 h, 21:00), dokler dan ni vpisan.
 
 Podatki se hranijo lokalno (`localStorage`, ključ `gymapp:v1`), glej `www/js/state.js`.
 
+Slike napredka so datoteke v zasebni mapi aplikacije (`www/js/photos.js`). V Googlovo varnostno kopijo telefona
+gredo podatki, slike pa ne (`android-res/xml`, v manifest jih vpiše GitHub Actions). Pri neposrednem prenosu
+s telefona na telefon (Android 12 in novejši) Android prenese tudi slike. Izvirnik, ki ga ob fotografiranju iz
+aplikacije pusti fotoaparat, se po shranjevanju izbriše; starejše pokaže zaslon Slike napredka.
+
 ## Obnovitev iz kopije (`www/js/importData.js`, `www/js/restore.js`)
 Datoteka se najprej preveri: popravljivi zapisi se popravijo, neberljivi se izpustijo in preštejejo, izračuni
 se preizkusijo na kopiji. Šele po potrditvi se podatki zamenjajo. Prejšnji se prej shranijo v datoteko v

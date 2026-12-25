@@ -126,7 +126,7 @@ ${list.map(p => `<button type="button" data-photo-open="${escapeHtml(p.id)}" ari
 <img data-photo="${escapeHtml(p.id)}" data-thumb="1" alt="" style="width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--fill)">
 <span style="font-size: 12px; font-weight: 600; padding: 4px 0 6px">${poseLabel(p.pose)}</span>
 </button>`).join('')}
-</div>` : '<div style="font-size: 14px; color: var(--text2)">Ta dan ni slik. Slike ostanejo samo v aplikaciji (ne v galeriji telefona) in so del varnostne kopije.</div>'}
+</div>` : '<div style="font-size: 14px; color: var(--text2)">Ta dan ni slik. Slike so shranjene v aplikaciji: ni jih v galeriji telefona in ne gredo v Googlovo varnostno kopijo.</div>'}
 </section>`;
 }
 

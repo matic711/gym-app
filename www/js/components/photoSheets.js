@@ -1,6 +1,6 @@
 import { store } from '../state.js';
 import { escapeHtml, fromIso, fmtDate, fmtNum1, plural } from '../util.js';
-import { POSES, poseLabel, addPhoto, deletePhoto, setPose, sortedPhotos, photoList, showPhoto } from '../photos.js';
+import { POSES, poseLabel, addPhoto, deletePhoto, setPose, sortedPhotos, photoList, showPhoto, cameraOriginals, removeCameraOriginals } from '../photos.js';
 
 function sheet(title, bodyHtml) {
   const overlay = document.createElement('div');
@@ -40,6 +40,12 @@ ${btn('gallery', 'Izberi iz galerije', false)}
 <input type="file" accept="image/*" capture="environment" data-input="camera" hidden>
 <input type="file" accept="image/*" multiple data-input="gallery" hidden>`);
   const status = s.body.querySelector('[data-status]');
+  const before = cameraOriginals();
+  // The photo is saved: its original goes, older ones stay until the user decides (Slike napredka).
+  const dropOriginals = async () => {
+    const old = new Set((await before).map(f => f.name));
+    await removeCameraOriginals((await cameraOriginals()).filter(f => !old.has(f.name)));
+  };
   function wirePoses() {
     s.body.querySelectorAll('[data-pose]').forEach(b => {
       b.onclick = () => {
@@ -63,6 +69,8 @@ ${btn('gallery', 'Izberi iz galerije', false)}
         status.textContent = files.length > 1 ? `Shranjujem ${saved + 1} od ${files.length} …` : 'Shranjujem …';
         try { await addPhoto(store.data, f, { dateISO, pose }); saved++; } catch (e) { status.textContent = 'Slike ni bilo mogoče shraniti: ' + (e && e.message ? e.message : e); }
       }
+      if (saved) store.persist(store.data);
+      if (saved === files.length && kind === 'camera') await dropOriginals();
       if (saved) store.save();
       if (saved === files.length) s.close();
       else s.body.querySelectorAll('button').forEach(b => { b.disabled = false; });

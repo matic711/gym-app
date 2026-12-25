@@ -205,6 +205,7 @@ ${undoable ? `<button type="button" data-action="undoRestore" style="width: 100%
 <span style="font-size: 16px">Razveljavi obnovitev</span><span style="font-size: 12px; color: var(--text2)">${new Date(undoable.at).toLocaleString('sl-SI')} · prej ${escapeHtml(undoable.about)}</span>
 </button>` : ''}
 </section>
+<p style="margin: 0 16px; font-size: 12px; line-height: 1.45; color: var(--text2)">Če imaš v telefonu vključeno Googlovo varnostno kopiranje, Android vanj shranjuje tudi podatke te aplikacije, slik pa ne.</p>
 
 <section style="margin-top: 16px; background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
 <button type="button" data-action="deleteAll" style="width: 100%; min-height: 52px; border: 0; background: transparent; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 600; color: var(--danger); cursor: pointer">Izbriši vse podatke</button>

@@ -1,7 +1,9 @@
 import { store, isoDate } from '../state.js';
 import { escapeHtml, fromIso, fmtDate, fmtNum1, plural } from '../util.js';
-import { POSES, poseLabel, sortedPhotos, hydratePhotos } from '../photos.js';
+import { POSES, poseLabel, sortedPhotos, hydratePhotos, cameraOriginals, removeCameraOriginals } from '../photos.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
+import { ask, toast } from '../components/dialog.js';
+import { shareFiles } from '../backup.js';
 
 function template(pose) {
   const data = store.data;
@@ -32,7 +34,7 @@ Nazaj
 <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 10px">
 <div style="display: flex; flex-direction: column; gap: 4px">
 <h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em">Slike napredka</h1>
-<div style="font-size: 14px; color: var(--text2)">${plural(sortedPhotos(data).length, ['slika', 'sliki', 'slike', 'slik'])} · samo v aplikaciji, del varnostne kopije</div>
+<div style="font-size: 14px; color: var(--text2)">${plural(sortedPhotos(data).length, ['slika', 'sliki', 'slike', 'slik'])} · v aplikaciji, ne v galeriji</div>
 </div>
 <button type="button" data-action="add" style="height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; flex-shrink: 0">+ Danes</button>
 </div>
@@ -50,7 +52,30 @@ ${ps.map(p => `<button type="button" data-open="${escapeHtml(p.id)}" style="bord
 </button>`).join('')}
 </div>
 </section>`).join('') : `<section style="background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); font-size: 14px; color: var(--text2)">${pose ? 'Ni slik s to pozo.' : 'Še ni slik. Dodaš jih tukaj ali v koledarju pod izbranim dnem.'}</section>`}
+<div data-originals></div>
+<p style="margin: 0 4px; font-size: 13px; line-height: 1.45; color: var(--text2)">Slik ni v galeriji telefona in ne gredo v Googlovo varnostno kopijo. Zato so varne pred izgubo le v kopiji, ki jo narediš v Nastavitvah z »Ustvari kopijo zdaj«. Samodejna tedenska kopija je brez slik.</p>
 </main>`;
+}
+
+// Full-size originals left behind by the camera: only the user knows whether
+// they are still needed.
+async function showOriginals(box) {
+  const files = await cameraOriginals(), size = files.reduce((n, f) => n + (f.size || 0), 0);
+  if (!size) return;
+  const about = `${plural(files.length, ['izvirnik', 'izvirnika', 'izvirniki', 'izvirnikov'])}, ${fmtNum1(size / 1048576)} MB`;
+  box.innerHTML = `<button type="button" style="width: 100%; min-height: 52px; border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--text); cursor: pointer"><span style="font-size: 15px; font-weight: 600">Izvirniki s fotoaparata</span><span style="font-size: 13px; color: var(--text2)">${about}. Ostali so v telefonu, čeprav jih aplikacija ne potrebuje.</span></button>`;
+  box.querySelector('button').addEventListener('click', async () => {
+    const answer = await ask({
+      title: 'Izvirniki s fotoaparata',
+      text: `Ko sliko posnameš iz aplikacije, fotoaparat pusti tudi izvirnik v polni velikosti (${about}). Med njimi so lahko tudi izvirniki slik, ki jih v aplikaciji ni več. Slike napredka so shranjene posebej in ostanejo.`,
+      buttons: [{ key: 'share', label: 'Shrani drugam', kind: 'plain' }, { key: 'delete', label: 'Izbriši izvirnike', kind: 'danger' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
+    });
+    if (answer === 'share') await shareFiles(files.filter(f => f.size).map(f => f.uri));
+    if (answer !== 'delete') return;
+    await removeCameraOriginals(files);
+    box.innerHTML = '';
+    toast('Izvirniki so izbrisani.');
+  });
 }
 
 export function mount(root, ctx) {
@@ -74,6 +99,7 @@ export function mount(root, ctx) {
       openPhotoViewer(l[l.length - 1].id, { compare: true });
     });
     hydratePhotos(root, store.data);
+    showOriginals(root.querySelector('[data-originals]'));
   }
   render();
   return store.subscribe(render);
