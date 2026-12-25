@@ -2,7 +2,8 @@ import { toolsHtml, wireTools } from '../components/programTools.js';
 import { store, uid } from '../state.js';
 import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
 import { lineChartHtml } from '../components/lineChart.js';
-import { programsOf, stopFullProgram, fullProgramLifts } from '../programs.js';
+import { programsOf, stopFullProgram, fullProgramLifts, estimateOneRm } from '../programs.js';
+import { promptOneRm } from '../components/oneRm.js';
 import { liftProgramsOf, liftProgramByKey, stopLiftProgram } from '../liftPrograms.js';
 import {
   PROGRAMS, PER_WEEK, BENCH, programByKey, experimentOf, nextSession, sessionPlan, doneSessions,
@@ -101,7 +102,7 @@ ${showOthers ? pickList(data, next) : ''}`);
 function pickList(data, next) {
   const ex = experimentOf(data);
   const doneKeys = new Set(ex.history.filter(h => !h.stopped).map(h => h.key));
-  return (`${small(`Vsi programi: bench ${PER_WEEK}× na teden. Teže so izračunane iz tvojega 1RM (${fmtKg(ex.oneRm)} kg).`)}
+  return (`${small(`Vsi programi: bench ${PER_WEEK}× na teden. ${ex.oneRm ? `Teže so izračunane iz tvojega 1RM (${fmtKg(ex.oneRm)} kg).` : 'Teže se izračunajo iz tvojega 1RM, ki ga vpišeš ob začetku.'}`)}
 ${[['known', 'Znani programi'], ['method', 'Splošne metode']].map(([g, label]) => `<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); padding-top: 4px">${label}</div>
 ${PROGRAMS.filter(p => p.group === g).map(p => `<div style="border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
@@ -110,7 +111,7 @@ ${PROGRAMS.filter(p => p.group === g).map(p => `<div style="border-top: 1px soli
 </div>
 ${p.origin ? small(escapeHtml(p.origin), 'var(--accentText)') : ''}
 ${small(p.desc)}
-${small(`${testLabel(p)}${p.test === 'reps' ? ` (${fmtKg(repsTestKg(ex.oneRm))} kg)` : ''}`, 'var(--text)')}
+${small(`${testLabel(p)}${p.test === 'reps' && ex.oneRm ? ` (${fmtKg(repsTestKg(ex.oneRm))} kg)` : ''}`, 'var(--text)')}
 <div>${btn('start', p.key === next.key ? 'Začni (predlagan naslednji)' : 'Začni', p.key === next.key, `data-key="${p.key}"`)}</div>
 </div>`).join('')}`).join('')}`);
 }
@@ -124,6 +125,7 @@ const untilLabel = iso => { const d = fromIso(iso); return `${d.getDate()}. ${MO
 function planHtml(data) {
   const ex = experimentOf(data);
   const ps = planStatus(data);
+  if (!ps && !ex.oneRm) return card(`${h2('Načrt treh programov')}${small('Trije programi po 6 tednov, vsak se konča s testom 1RM. Napoved in teže se izračunajo iz tvojega 1RM na benchu.')}${btn('editOneRm', 'Vpiši 1RM', true)}`);
   if (!ps) {
     const plan = makePlan(data);
     const base = plan.basis;
@@ -208,7 +210,7 @@ function template(data, showAll, showOthers) {
   const ex = experimentOf(data);
   const n = nextSession(data);
   const first = ex.history.length ? ex.history[0].basis : (ex.active ? ex.active.basis : ex.oneRm);
-  const gain = ex.oneRm - first;
+  const gain = ex.oneRm ? ex.oneRm - first : null;
   return `
 <header style="padding: 16px 12px 0 8px">
 <a href="#" data-action="back" style="height: 44px; padding: 0 8px; display: inline-flex; align-items: center; gap: 2px; color: var(--accentText); text-decoration: none; font-size: 16px; font-weight: 500">
@@ -223,9 +225,9 @@ Nazaj
 </div>
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
 <button type="button" data-action="editOneRm" style="text-align: left; border: 0; background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); font: inherit; color: var(--text); cursor: pointer">
-<span style="font-size: 12px; color: var(--text2)">1RM (uredi)</span><span style="font-size: 17px; font-weight: 700">${fmtKg(ex.oneRm)} kg</span></button>
+<span style="font-size: 12px; color: var(--text2)">1RM (uredi)</span><span style="font-size: 17px; font-weight: 700">${ex.oneRm ? `${fmtKg(ex.oneRm)} kg` : 'Vpiši'}</span></button>
 <div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow)">
-<span style="font-size: 12px; color: var(--text2)">Od začetka</span><span style="font-size: 17px; font-weight: 700; color: ${gain > 0 ? 'var(--good)' : 'var(--text)'}">${gain >= 0 ? '+' : '−'}${fmtKg(Math.abs(gain))} kg</span></div>
+<span style="font-size: 12px; color: var(--text2)">Od začetka</span><span style="font-size: 17px; font-weight: 700; color: ${gain > 0 ? 'var(--good)' : 'var(--text)'}">${gain == null ? '—' : `${gain >= 0 ? '+' : '−'}${fmtKg(Math.abs(gain))} kg`}</span></div>
 </div>
 ${planStatus(data) ? '' : planHtml(data)}
 ${n ? activeHtml(data, n, showAll) : pickHtml(data, showOthers)}
@@ -258,24 +260,20 @@ export function mount(root, ctx) {
       e.preventDefault();
       if (history.length > 1) history.back(); else ctx.navigate('analitika');
     });
-    root.querySelector('[data-action="editOneRm"]').addEventListener('click', () => {
+    const known = () => experimentOf(store.data).oneRm || estimateOneRm(store.data, 'bench');
+    root.querySelectorAll('[data-action="editOneRm"]').forEach(b => b.addEventListener('click', () => {
       const ex = experimentOf(store.data);
-      const val = prompt('Tvoj trenutni 1RM na benchu (kg):', fmtKg(ex.oneRm));
-      const num = parseFloat(String(val || '').replace(',', '.'));
-      if (num >= 20 && num <= 400) {
-        ex.oneRm = Math.round(num * 2) / 2;
-        if (ex.active && !doneSessions(store.data, ex.active.id).length) ex.active.basis = ex.oneRm;
-        store.save();
-      }
-    });
+      const kg = promptOneRm('Tvoj trenutni 1RM na benchu (kg):', 'Bench', known());
+      if (!kg) return;
+      ex.oneRm = kg;
+      if (ex.active && !doneSessions(store.data, ex.active.id).length) ex.active.basis = kg;
+      store.save();
+    }));
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => {
-      const ex = experimentOf(store.data);
       const p = programByKey(b.dataset.key);
-      if (!okToStopFull()) return;
-      const val = prompt(`${p.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, fmtKg(ex.oneRm));
-      if (val === null) return;
-      const num = parseFloat(String(val).replace(',', '.'));
-      startProgram(store.data, p.key, num >= 20 && num <= 400 ? Math.round(num * 2) / 2 : ex.oneRm);
+      const kg = promptOneRm(`${p.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, 'Bench', known());
+      if (!kg || !okToStopFull()) return;
+      startProgram(store.data, p.key, kg);
       store.save();
     }));
     root.querySelector('[data-action="toggleAll"]')?.addEventListener('click', () => { showAll = !showAll; render(); });
@@ -293,14 +291,11 @@ export function mount(root, ctx) {
       store.save();
     });
     root.querySelector('[data-action="startPlanNext"]')?.addEventListener('click', () => {
-      const ex = experimentOf(store.data);
       const ps = planStatus(store.data);
       if (!ps || !ps.next) return;
-      if (!okToStopFull()) return;
-      const val = prompt(`${ps.next.prog.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, fmtKg(ex.oneRm));
-      if (val === null) return;
-      const num = parseFloat(String(val).replace(',', '.'));
-      startProgram(store.data, ps.next.key, num >= 20 && num <= 400 ? Math.round(num * 2) / 2 : ex.oneRm, new Date(), { weeks: ps.next.weeks, planIdx: ps.next.idx });
+      const kg = promptOneRm(`${ps.next.prog.name}: teže bodo izračunane iz 1RM. Potrdi ali popravi 1RM (kg):`, 'Bench', known());
+      if (!kg || !okToStopFull()) return;
+      startProgram(store.data, ps.next.key, kg, new Date(), { weeks: ps.next.weeks, planIdx: ps.next.idx });
       store.save();
     });
     root.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {

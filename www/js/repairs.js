@@ -1,11 +1,27 @@
 // One-off corrections of older data.
 import { liftProgramsOf, liftPrescription } from './liftPrograms.js';
 import { programsOf, sessionPrescription } from './programs.js';
-import { experimentOf, sessionPlan, isBench } from './experiment.js';
+import { experimentOf, sessionPlan, isBench, BENCH } from './experiment.js';
 import { fromIso } from './util.js';
-import { statsChanged } from './stats.js';
+import { statsChanged, exerciseHistory, e1rm } from './stats.js';
 
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// New installs used to get a bench 1RM of 110 kg that nobody had typed in. It
+// stays with everyone who has used it or trains bench at about that level;
+// otherwise it is removed, so that no program starts with someone else's weights.
+export function dropMadeUpBenchMax(data) {
+  data.meta = data.meta || {};
+  if (data.meta.benchMaxChecked) return false;
+  data.meta.benchMaxChecked = true;
+  const ex = experimentOf(data), lifts = liftProgramsOf(data), full = programsOf(data);
+  if (ex.oneRm !== 110 || ex.active || (ex.history || []).length || ex.plan) return false;
+  if (lifts.active.bench || lifts.history.some(h => h.lift === 'bench') || full.active || full.history.length) return false;
+  const best = Math.max(0, ...exerciseHistory(data, BENCH).flatMap(h => h.work).filter(s => Number(s.reps) >= 1 && Number(s.reps) <= 10).map(s => e1rm(Number(s.kg) || 0, Number(s.reps))));
+  if (best >= 88) return false; // 80 % of it
+  ex.oneRm = null;
+  return true;
+}
 
 // Marks the warm-up sets of earlier program workouts (saved before warm-ups had
 // their own mark): sets before the first working set whose weight is one of the

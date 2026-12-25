@@ -166,7 +166,8 @@ export function repsTestKg(basis) { return r25(basis * 0.85); }
 // ---- state ------------------------------------------------------------------
 
 export function experimentOf(data) {
-  if (!data.experiment) data.experiment = { oneRm: 110, active: null, history: [] };
+  // No 1RM until the user types it in: every weight comes from it.
+  if (!data.experiment) data.experiment = { oneRm: null, active: null, history: [] };
   return data.experiment;
 }
 
@@ -448,6 +449,7 @@ export function resultText(r) {
 export function startProgram(data, key, oneRm, now = new Date(), opts = {}) {
   const ex = experimentOf(data);
   if (oneRm > 0) ex.oneRm = oneRm;
+  if (!(ex.oneRm > 0)) return;
   ex.active = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key, startISO: isoDate(now), basis: ex.oneRm, ...startStep(data) };
   if (opts.weeks) ex.active.weeks = opts.weeks;
   if (opts.planIdx != null) ex.active.planIdx = opts.planIdx;
@@ -538,6 +540,7 @@ export function planStatus(data) {
 
 export function acceptPlan(data, now = new Date()) {
   const ex = experimentOf(data);
+  if (!(ex.oneRm > 0)) return;
   if (ex.active) stopProgram(data, now);
   ex.plan = makePlan(data, now);
 }

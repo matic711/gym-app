@@ -320,8 +320,7 @@ export function programsOf(data) {
 }
 
 export function getOneRm(data, lift) {
-  if (lift === 'bench') return experimentOf(data).oneRm;
-  const v = programsOf(data).oneRm[lift];
+  const v = lift === 'bench' ? experimentOf(data).oneRm : programsOf(data).oneRm[lift];
   return v > 0 ? v : null;
 }
 
@@ -329,6 +328,15 @@ export function setOneRm(data, lift, kg) {
   if (!(kg > 0)) return;
   if (lift === 'bench') experimentOf(data).oneRm = kg;
   else programsOf(data).oneRm[lift] = kg;
+}
+
+export const RM_MIN = 10, RM_MAX = 500;
+
+// A typed 1RM in kg ("102,5"), or null when it is not a usable number.
+export function readOneRm(text) {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(?:kg)?\s*$/i.exec(String(text ?? ''));
+  const kg = m ? Math.round(Number(m[1].replace(',', '.')) * 2) / 2 : 0;
+  return kg >= RM_MIN && kg <= RM_MAX ? kg : null;
 }
 
 // A starting point from the last half year of training (best set, Epley).

@@ -6,7 +6,7 @@ import { startNotices } from './components/notices.js';
 import { closeTopSheet } from './components/dialog.js';
 import { runAutoBackup } from './backup.js';
 import { expireUndo } from './restore.js';
-import { tagOldWarmups } from './repairs.js';
+import { tagOldWarmups, dropMadeUpBenchMax } from './repairs.js';
 import { resumeRest } from './restTimer.js';
 import { App } from '@capacitor/app';
 
@@ -17,7 +17,7 @@ if (window.matchMedia) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(store.data.settings));
 }
 
-try { tagOldWarmups(store.data); store.persist(store.data); } catch (e) { console.warn('Oznaka ogrevalnih serij:', e); }
+try { tagOldWarmups(store.data); dropMadeUpBenchMax(store.data); store.persist(store.data); } catch (e) { console.warn('Popravki starih podatkov:', e); }
 
 // Keep phone reminders in line with what has already been logged.
 syncNotifications(store.data, 0);
