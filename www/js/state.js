@@ -27,9 +27,9 @@ function dowMon(d) {
   return (d.getDay() + 6) % 7;
 }
 
-// A brand-new install (nothing in localStorage yet).
-function seedData() {
-  const templates = [
+// The example templates of a brand-new install.
+function seedTemplates() {
+  return [
     { id: uid(), name: 'Push', summary: 'prsa, rame, triceps', exercises: [
       { name: 'Bench Press', muscle: 'Chest' },
       { name: 'Incline Bench Press', muscle: 'Chest' },
@@ -54,10 +54,25 @@ function seedData() {
       { name: 'Standing Calf Raise', muscle: 'Calves' }
     ] }
   ];
+}
 
-  // Only the example templates: made-up workouts and check-ins would end up in
-  // the user's own statistics.
-  return { ...emptyData(), templates, meta: { englishExerciseNames: true } };
+// A brand-new install (nothing in localStorage yet). Only the example templates:
+// made-up workouts and check-ins would end up in the user's own statistics.
+function seedData() {
+  return { ...emptyData(), templates: seedTemplates(), meta: { englishExerciseNames: true } };
+}
+
+// Nothing in it that the user made: no logs, no programs, only the example
+// templates (or none). Such data can be replaced without asking.
+export function isPristine(data) {
+  const any = o => !!o && Object.keys(o).length > 0;
+  const runs = st => !!st && (any(st.active) || any(st.history));
+  const sig = list => list.map(t => [t.name, ...t.exercises.map(e => e.name)].join('|')).join('\n');
+  if (data.workouts.length || any(data.wellness) || data.activeWorkout || any(data.photos)) return false;
+  if (data.nutrition && (any(data.nutrition.log) || any(data.nutrition.products))) return false;
+  if (runs(data.programs) || runs(data.liftPrograms) || runs(data.experiment)) return false;
+  if (data.weekPlan && data.weekPlan.days.some(d => d.templateId || any(d.lifts))) return false;
+  return !data.templates.length || sig(data.templates) === sig(seedTemplates());
 }
 
 function defaultSettings() {

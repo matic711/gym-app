@@ -90,11 +90,17 @@ export async function addPhoto(data, file, { dateISO, pose }) {
   return p;
 }
 
-export async function deletePhoto(data, id) {
-  for (const thumb of [false, true]) {
-    try { await Filesystem.deleteFile({ path: fileOf(id, thumb), directory: Directory.Data }); } catch (e) { /* already gone */ }
+export async function removePhotoFiles(ids) {
+  for (const id of ids) {
+    for (const thumb of [false, true]) {
+      try { await Filesystem.deleteFile({ path: fileOf(id, thumb), directory: Directory.Data }); } catch (e) { /* already gone */ }
+    }
+    urlCache.delete(id); urlCache.delete(id + 't');
   }
-  urlCache.delete(id); urlCache.delete(id + 't');
+}
+
+export async function deletePhoto(data, id) {
+  await removePhotoFiles([id]);
   data.photos = photoList(data).filter(p => p.id !== id);
 }
 

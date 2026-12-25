@@ -5,6 +5,7 @@ import { syncNotifications, onNotificationOpen } from './notifications.js';
 import { startNotices } from './components/notices.js';
 import { closeTopSheet } from './components/dialog.js';
 import { runAutoBackup } from './backup.js';
+import { expireUndo } from './restore.js';
 import { tagOldWarmups } from './repairs.js';
 import { resumeRest } from './restTimer.js';
 import { App } from '@capacitor/app';
@@ -37,4 +38,4 @@ startRouter();
 resumeRest(); // a rest that was running when the app was closed
 startNotices();
 onNotificationOpen((route, params) => navigate(route, params));
-setTimeout(backup, 3000);
+setTimeout(() => { backup(); expireUndo().catch(e => console.warn('Stara kopija pred obnovitvijo:', e)); }, 3000);

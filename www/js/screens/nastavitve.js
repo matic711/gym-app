@@ -1,15 +1,16 @@
-import { store, migrate, usable } from '../state.js';
+import { store, usable, isPristine } from '../state.js';
 import { goalsOf, suggestGoals, ownProducts } from '../nutrition.js';
 import { openOwnProducts } from '../components/foodSheets.js';
 import { APP_VERSION, checkForUpdate, openDownload } from '../updates.js';
-import { photoList, restorePhotoFiles, removeAllPhotoFiles } from '../photos.js';
+import { photoList, removeAllPhotoFiles } from '../photos.js';
+import { restoreBackup, undoRestore, undoInfo, forgetAllUndo, aboutData } from '../restore.js';
 import { toCsv, exportBackup, exportFile, autoBackupDue } from '../backup.js';
 import { ask, toast } from '../components/dialog.js';
 import { ALL_PLATES, DEFAULT_PLATES } from '../components/plates.js';
 import { STEPS, setLoadStep } from '../programAdmin.js';
 import { gateUntil } from '../reminders.js';
 import { fmtKg } from '../programs.js';
-import { escapeHtml, toNum, plural, fmtDate, fromIso } from '../util.js';
+import { escapeHtml, toNum } from '../util.js';
 
 // options: labels, or [value, label] pairs
 function segButtons(options, current, onKey) {
@@ -54,7 +55,7 @@ function template() {
     return `<button type="button" role="radio" aria-checked="${on}" aria-label="${label}" data-accent="${hex}" style="width: 28px; height: 28px; border-radius: 14px; border: 0; cursor: pointer; background: ${hex};${on ? ' box-shadow: 0 0 0 2px var(--card), 0 0 0 4px ' + hex + ';' : ''}"></button>`;
   }).join('');
 
-  const t = s.toggles;
+  const t = s.toggles, undoable = undoInfo();
 
   return `
 <main style="padding: 28px 20px 0; display: flex; flex-direction: column; gap: 8px; font-size: 16px">
@@ -208,6 +209,9 @@ ${switchRow('Samodejna kopija', autoText, t.autoBackup !== false, 'autoBackup', 
 <span style="display: flex; flex-direction: column; gap: 2px; text-align: left"><span style="font-size: 16px">Obnovi iz kopije</span><span style="font-size: 12px; color: var(--text2)">Datoteka .json iz te aplikacije</span></span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--text2)"><path d="M9 6l6 6-6 6"></path></svg>
 </button>
+${undoable ? `<button type="button" data-action="undoRestore" style="width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 8px 16px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; font: inherit; color: var(--text); cursor: pointer">
+<span style="font-size: 16px">Razveljavi obnovitev</span><span style="font-size: 12px; color: var(--text2)">${new Date(undoable.at).toLocaleString('sl-SI')} · prej ${escapeHtml(undoable.about)}</span>
+</button>` : ''}
 </section>
 
 <section style="margin-top: 16px; background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
@@ -231,6 +235,58 @@ export function mount(root, ctx) {
   function render() {
     root.innerHTML = template();
     wire();
+  }
+
+  // A backup file replaces everything: the question says what goes, and the
+  // current data can be brought back.
+  async function restore(text) {
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
+    if (!usable(data) || !data.settings) {
+      alert('Datoteke ni bilo mogoče prebrati. Izberi datoteko .json, ki jo je naredila ta aplikacija.');
+      return;
+    }
+    const files = data.photoFiles;
+    delete data.photoFiles;
+    if (!isPristine(store.data)) {
+      const yes = await ask({
+        title: 'Zamenjam vse podatke s kopijo?',
+        text: `V kopiji: ${escapeHtml(aboutData(data))}.<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki bodo zamenjani, zamenjavo pa lahko 30 dni razveljaviš v Nastavitvah.`,
+        buttons: [{ key: 'yes', label: 'Obnovi iz kopije', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
+      });
+      if (yes !== 'yes') return;
+    }
+    let r;
+    try {
+      try { r = await restoreBackup(data, files); } catch (e) {
+        if (e.code !== 'undo') throw e;
+        const go = await ask({
+          title: 'Zamenjave ne bo mogoče razveljaviti',
+          text: `Trenutnih podatkov ni bilo mogoče shraniti na stran (${escapeHtml(e.message)}). Najprej raje ustvari varnostno kopijo.`,
+          buttons: [{ key: 'no', label: 'Prekliči', kind: 'primary' }, { key: 'yes', label: 'Vseeno obnovi', kind: 'plain' }]
+        });
+        if (go !== 'yes') return;
+        r = await restoreBackup(data, files, { force: true });
+      }
+    } catch (e) {
+      alert('Obnovitev ni uspela: ' + ((e && e.message) || e));
+      return;
+    }
+    if (r.photoError) alert(`Podatki so obnovljeni, vseh slik pa ni bilo mogoče shraniti: ${r.photoError}`);
+    toast(`Obnovljeno: ${aboutData(store.data)}.`, r.undo ? { action: 'Razveljavi', onAction: undo, ms: 10000 } : {});
+  }
+
+  async function undo() {
+    const u = undoInfo();
+    if (!u) return;
+    const yes = await ask({
+      title: 'Razveljavim obnovitev?',
+      text: `Vrnejo se podatki od prej: ${escapeHtml(u.about)}.<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki se izbrišejo, tudi če si jih vpisal po obnovitvi.`,
+      buttons: [{ key: 'yes', label: 'Vrni prejšnje podatke', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
+    });
+    if (yes !== 'yes') return;
+    try { await undoRestore(); } catch (e) { alert('Prejšnjih podatkov ni bilo mogoče vrniti: ' + ((e && e.message) || e)); return; }
+    toast(`Vrnjeno: ${aboutData(store.data)}.`);
   }
 
   function setSetting(patch) {
@@ -341,37 +397,11 @@ export function mount(root, ctx) {
       const file = fileInput.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = async () => {
-        let parsed = null;
-        try { parsed = JSON.parse(reader.result); } catch (e) { /* not JSON */ }
-        if (!usable(parsed) || !parsed.settings) {
-          alert('Datoteke ni bilo mogoče prebrati. Izberi datoteko .json, ki jo je naredila ta aplikacija.');
-          return;
-        }
-        const files = parsed.photoFiles;
-        delete parsed.photoFiles;
-        const last = d => d.workouts.map(w => w.dateISO).sort().pop();
-        const about = d => `${plural(d.workouts.length, ['trening', 'treninga', 'treningi', 'treningov'])}${last(d) ? `, zadnji ${fmtDate(fromIso(last(d)))} ${last(d).slice(0, 4)}` : ''}`;
-        const now = store.data;
-        if (now.workouts.length || Object.keys(now.wellness).length) {
-          const yes = await ask({
-            title: 'Zamenjam vse podatke s kopijo?',
-            text: `V kopiji: ${about(parsed)}.<br>Zdaj v aplikaciji: ${about(now)}. Ti podatki bodo zamenjani.`,
-            buttons: [{ key: 'yes', label: 'Obnovi iz kopije', kind: 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
-          });
-          if (yes !== 'yes') return;
-        }
-        let restored = 0;
-        if (files && typeof files === 'object') {
-          try { restored = await restorePhotoFiles(files); } catch (e) { alert('Nekaterih slik ni bilo mogoče obnoviti: ' + (e && e.message ? e.message : e)); }
-        }
-        store.data = migrate(parsed);
-        store.save();
-        toast(`Obnovljeno: ${about(store.data)}${restored ? `, slik ${restored}` : ''}.`);
-      };
+      reader.onload = () => restore(reader.result);
       reader.readAsText(file);
       fileInput.value = '';
     });
+    root.querySelector('[data-action="undoRestore"]')?.addEventListener('click', undo);
     root.querySelector('[data-action="checkUpdate"]').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       const status = root.querySelector('#update-status');
@@ -396,7 +426,7 @@ export function mount(root, ctx) {
     });
     root.querySelector('[data-action="deleteAll"]').addEventListener('click', () => {
       if (confirm('Izbrišem vse podatke aplikacije (treningi, predloge, počutje, slike, nastavitve)? Tega ni mogoče razveljaviti. Samodejne kopije v mapi Dokumenti ostanejo.')) {
-        removeAllPhotoFiles();
+        forgetAllUndo().then(removeAllPhotoFiles);
         store.reset();
         ctx.navigate('home');
       }
