@@ -65,6 +65,9 @@ kalorije in makrohranila glede na cilje (ročno ali „Predlagaj cilje“ iz tel
 iskanje v bazi Open Food Facts, skeniranje črtne kode (Google ML Kit skener, `www/js/scanner.js`,
 brez dovoljenja za kamero), lastni izdelki s črtno kodo, ki jih skener potem najde. Uporabljeni izdelki
 iz baze se shranijo lokalno za uporabo brez povezave. Povzetek na Domov, v koledarju in poročilih.
+Zvezdica pri količini doda živilo med priljubljena (`nutrition.favorites`, ključi izdelkov): v „Dodaj“ so na vrhu
+in predlagajo zadnjo vpisano količino. „Kopiraj iz drugega dne“ (`components/copyDay.js`) doda izbrane obroke
+k že vpisanim, ničesar ne prepiše in se da razveljaviti.
 
 ## Jutranji vpis
 Pri novem uporabniku so opomniki, alarm in zaklep izklopljeni, dokler jih ne vklopi v uvodu ali v

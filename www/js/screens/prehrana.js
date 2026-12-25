@@ -1,16 +1,10 @@
 import { store } from '../state.js';
-import { isoDate, addDays, fromIso, fmtDate, fmtNum, escapeHtml } from '../util.js';
-import { MEALS, dayTotals, goalsOf, macrosFor, nutritionEnabled, ensureNutrition } from '../nutrition.js';
+import { isoDate, addDays, fromIso, relDay, fmtNum, escapeHtml } from '../util.js';
+import { MEALS, dayTotals, goalsOf, macrosFor, nutritionEnabled, ensureNutrition, daysToCopy } from '../nutrition.js';
 import { openAddFood, openAmount, openOwnProducts } from '../components/foodSheets.js';
+import { openCopyDay } from '../components/copyDay.js';
 
 function f0(n) { return fmtNum(Math.round(n || 0)); }
-
-function relLabel(d, today) {
-  const diff = Math.round((fromIso(isoDate(d)) - fromIso(isoDate(today))) / 86400000);
-  if (diff === 0) return `Danes, ${fmtDate(d)}`;
-  if (diff === -1) return `Včeraj, ${fmtDate(d)}`;
-  return fmtDate(d);
-}
 
 function macroBar(label, value, goal, color) {
   const pct = goal ? Math.min(100, Math.round(value / goal * 100)) : 0;
@@ -56,7 +50,7 @@ ${meal.entries.map((e, i) => {
 <h1 style="margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em">Prehrana</h1>
 <div style="display: flex; align-items: center; justify-content: space-between; background: var(--card); border-radius: 14px; padding: 0 4px; box-shadow: var(--shadow)">
 <button type="button" aria-label="Prejšnji dan" data-action="prevDay" style="width: 44px; height: 44px; border: 0; background: transparent; color: var(--accentText); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<div style="font-size: 15px; font-weight: 600">${relLabel(selected, today)}</div>
+<div style="font-size: 15px; font-weight: 600">${relDay(selected, today)}</div>
 <button type="button" aria-label="Naslednji dan" data-action="nextDay" ${isToday ? 'disabled' : ''} style="width: 44px; height: 44px; border: 0; background: transparent; color: ${isToday ? 'var(--text2)' : 'var(--accentText)'}; display: flex; align-items: center; justify-content: center; cursor: ${isToday ? 'default' : 'pointer'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
 </div>
 </header>
@@ -82,6 +76,7 @@ ${macroBar('Maščobe', t.fat, g.fat, 'var(--mood)')}
 
 ${mealsHtml}
 
+${daysToCopy(data, iso).length ? '<button type="button" data-action="copyDay" style="min-height: 48px; border: 0; border-radius: 16px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Kopiraj iz drugega dne</button>' : ''}
 <div style="display: flex; justify-content: space-between; gap: 10px; padding: 0 2px 8px">
 <button type="button" data-action="ownProducts" style="border: 0; background: transparent; color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 8px 0">Moji izdelki</button>
 <a href="#/nastavitve" style="color: var(--accentText); font-size: 15px; font-weight: 600; text-decoration: none; padding: 8px 0">Cilji ›</a>
@@ -106,10 +101,11 @@ export function mount(root, ctx) {
     root.querySelectorAll('[data-entry]').forEach(b => b.addEventListener('click', () => {
       const e = (store.data.nutrition.log[iso] || []).find(x => x.id === b.dataset.entry);
       if (!e) return;
-      const product = (e.productKey && store.data.nutrition.products[e.productKey]) || { name: e.name, brand: e.brand, code: e.code, per100: e.per100, servingG: e.servingG };
+      const product = (e.productKey && store.data.nutrition.products[e.productKey]) || { key: e.productKey, name: e.name, brand: e.brand, code: e.code, per100: e.per100, servingG: e.servingG };
       openAmount({ iso, meal: e.meal, product: { ...product, per100: e.per100 }, entry: e });
     }));
     root.querySelector('[data-action="ownProducts"]').addEventListener('click', openOwnProducts);
+    root.querySelector('[data-action="copyDay"]')?.addEventListener('click', () => openCopyDay(iso));
   }
   render();
   return store.subscribe(render);

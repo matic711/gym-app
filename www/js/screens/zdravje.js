@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { isoDate, addDays, fmtDate, fmtDateShort, fromIso, escapeHtml, toNum, daysApart } from '../util.js';
+import { isoDate, addDays, relDay, fmtDateShort, fromIso, escapeHtml, toNum } from '../util.js';
 import { SKIP_REASONS, skipOf } from '../reminders.js';
 import { sleepMinutes } from '../analysis.js';
 
@@ -15,13 +15,6 @@ function lastWith(data, iso, has) {
   let best = null;
   for (const [d, e] of Object.entries(data.wellness)) if (d < iso && has(e) && (!best || d > best.iso)) best = { iso: d, e };
   return best;
-}
-
-function relLabel(date, today) {
-  const diff = daysApart(isoDate(today), isoDate(date));
-  if (diff === 0) return `Danes, ${fmtDate(date)}`;
-  if (diff === -1) return `Včeraj, ${fmtDate(date)}`;
-  return fmtDate(date);
 }
 
 const num1 = w => (w == null ? '' : (Math.round(w * 10) / 10).toFixed(1).replace('.', ','));
@@ -153,13 +146,13 @@ ${on('trackEnergy') ? scale('energy', 'Energija') : ''}${on('trackStress') ? sca
 <main style="padding: 28px 20px 0; display: flex; flex-direction: column; gap: 16px">
 <header style="display: flex; flex-direction: column; gap: 12px">
 ${gate ? `<div style="display: flex; flex-direction: column; gap: 4px">
-<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${relLabel(selectedDate, today)}</div>
+<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${relDay(selectedDate, today)}</div>
 <h1 style="margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em">Dobro jutro</h1>
 <div style="font-size: 15px; color: var(--text2)">${needWeight ? 'Teža je obvezna. Kar drugega pustiš prazno, ostane prazno.' : 'Vpiši vsaj eno stvar. Kar pustiš prazno, ostane prazno.'}</div>
 </div>` : `<h1 style="margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em">Počutje</h1>
 <div style="display: flex; align-items: center; justify-content: space-between; background: var(--card); border-radius: 14px; padding: 0 4px; box-shadow: var(--shadow)">
 ${nav('prevDay', 'Prejšnji dan', 'M15 5l-7 7 7 7', false)}
-<div style="font-size: 15px; font-weight: 600">${relLabel(selectedDate, today)}</div>
+<div style="font-size: 15px; font-weight: 600">${relDay(selectedDate, today)}</div>
 ${nav('nextDay', 'Naslednji dan', 'M9 5l7 7-7 7', isToday)}
 </div>`}
 </header>

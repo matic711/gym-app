@@ -66,6 +66,9 @@ export function averageIntake(data, fromIso, toIso) {
 
 // ---- products
 
+// The key a logged food is found by, also when its product was never saved.
+const keyOf = p => p.key || (p.code ? `code:${p.code}` : `name:${p.name}`);
+
 function productKey(p) { return p.code ? `code:${p.code}` : p.key || `own:${uid()}`; }
 
 export function allProducts(data) {
@@ -84,7 +87,30 @@ export function saveProduct(data, product) {
 }
 
 export function deleteProduct(data, key) {
-  delete ensureNutrition(data).products[key];
+  const n = ensureNutrition(data);
+  delete n.products[key];
+  if (n.favorites) n.favorites = n.favorites.filter(k => k !== key);
+}
+
+// ---- favourites: keys of products, in the order they were added
+
+const favoriteKeys = data => (data.nutrition && data.nutrition.favorites) || [];
+export const isFavorite = (data, p) => favoriteKeys(data).includes(keyOf(p));
+export const favoriteProducts = data => favoriteKeys(data).map(k => ensureNutrition(data).products[k]).filter(Boolean);
+
+export function setFavorite(data, p, on) {
+  const n = ensureNutrition(data), key = keyOf(p);
+  if (on && !n.products[key]) saveProduct(data, { source: 'log', ...p, key });
+  n.favorites = [...favoriteKeys(data).filter(k => k !== key), ...(on ? [key] : [])];
+}
+
+// The amount of this food logged last, or null.
+export function lastGrams(data, p) {
+  const { log } = ensureNutrition(data), key = keyOf(p);
+  for (const iso of Object.keys(log).sort().reverse()) {
+    for (const e of [...log[iso]].reverse()) if (keyOf({ ...e, key: e.productKey }) === key && e.grams > 0) return e.grams;
+  }
+  return null;
 }
 
 export function findByCode(data, code) {
@@ -98,7 +124,7 @@ export function recentProducts(data, limit = 15) {
   const days = Object.keys(n.log).sort().reverse();
   for (const iso of days) {
     for (const e of [...n.log[iso]].reverse()) {
-      const key = e.productKey || (e.code ? `code:${e.code}` : `name:${e.name}`);
+      const key = keyOf({ ...e, key: e.productKey });
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(n.products[key] || { key, name: e.name, brand: e.brand, code: e.code, per100: e.per100, servingG: e.servingG, source: 'log' });
@@ -113,7 +139,7 @@ export function searchLocal(data, query) {
   if (!q) return [];
   return allProducts(data)
     .filter(p => `${p.name} ${p.brand || ''} ${p.code || ''}`.toLowerCase().includes(q))
-    .sort((a, b) => (a.source === 'own' ? -1 : 0) - (b.source === 'own' ? -1 : 0) || a.name.localeCompare(b.name))
+    .sort((a, b) => isFavorite(data, b) - isFavorite(data, a) || (b.source === 'own') - (a.source === 'own') || a.name.localeCompare(b.name))
     .slice(0, 30);
 }
 
@@ -218,6 +244,28 @@ export function removeEntry(data, iso, id) {
   n.log[iso] = list.filter(x => x.id !== id);
   if (!n.log[iso].length) delete n.log[iso];
   return () => { if (gone) (n.log[iso] = n.log[iso] || []).splice(at, 0, gone); };
+}
+
+// ---- copying from another day
+
+// Up to 14 days with food to copy from: the ones before this day, latest first,
+// then the ones after it.
+export function daysToCopy(data, iso) {
+  const { log } = ensureNutrition(data), days = Object.keys(log).filter(d => log[d].length).sort();
+  return [...days.filter(d => d < iso).reverse(), ...days.filter(d => d > iso)].slice(0, 14);
+}
+
+// Adds the entries of these meals to what the day already has.
+export function copyMeals(data, from, to, meals) {
+  const n = ensureNutrition(data);
+  const added = MEALS.filter(m => meals.includes(m.key)).flatMap(m => dayTotals(data, from).byMeal[m.key].entries)
+    .map(e => ({ ...e, per100: { ...e.per100 }, id: uid(), at: Date.now() }));
+  if (added.length) n.log[to] = [...(n.log[to] || []), ...added];
+  const ids = new Set(added.map(e => e.id));
+  return { count: added.length, undo: () => {
+    n.log[to] = (n.log[to] || []).filter(e => !ids.has(e.id));
+    if (!n.log[to].length) delete n.log[to];
+  } };
 }
 
 // Rough starting goals from bodyweight: protein 2 g/kg, fat 0.9 g/kg,

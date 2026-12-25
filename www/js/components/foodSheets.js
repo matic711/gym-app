@@ -4,7 +4,8 @@ import { store } from '../state.js';
 import { escapeHtml, fmtNum } from '../util.js';
 import {
   MEALS, macrosFor, recentProducts, searchLocal, searchOff, lookupBarcode,
-  addEntry, updateEntry, removeEntry, saveProduct, deleteProduct, ownProducts, readAmount, MAX_GRAMS, MAX_KCAL
+  addEntry, updateEntry, removeEntry, saveProduct, deleteProduct, ownProducts, readAmount, MAX_GRAMS, MAX_KCAL,
+  isFavorite, setFavorite, favoriteProducts, lastGrams
 } from '../nutrition.js';
 import { scanBarcode } from '../scanner.js';
 import { toast } from './dialog.js';
@@ -15,14 +16,16 @@ const INPUT = 'height: 44px; box-sizing: border-box; border: 0; border-radius: 1
 const LABEL = 'font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text2)';
 const BTN = 'height: 44px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 14px';
 
-function sheet(title, bodyHtml) {
+const starIcon = (on, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg>`;
+
+function sheet(title, bodyHtml, extraHtml = '') {
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: flex-end;';
   overlay.innerHTML = `
 <div style="background: var(--bg); width: 100%; max-width: 560px; margin: 0 auto; max-height: calc(88vh / var(--text-scale)); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden">
 <div style="padding: 16px 20px 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0">
-<h2 style="margin: 0; font-size: 19px; font-weight: 700; min-width: 0">${title}</h2>
-<button type="button" data-sheet-close aria-label="Zapri" style="width: 40px; height: 40px; border: 0; border-radius: 20px; background: var(--fill); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
+<h2 style="margin: 0; font-size: 19px; font-weight: 700; min-width: 0; flex-grow: 1; overflow-wrap: anywhere">${title}</h2>
+${extraHtml}<button type="button" data-sheet-close aria-label="Zapri" style="width: 40px; height: 40px; border: 0; border-radius: 20px; background: var(--fill); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
 </button>
 </div>
@@ -35,9 +38,9 @@ function sheet(title, bodyHtml) {
   return { el: overlay, body: overlay.querySelector('[data-sheet-body]'), close };
 }
 
-function productRow(p, i) {
+function productRow(p, i, first = !i) {
   const kcal = p.per100 && p.per100.kcal != null ? `${fmtNum(p.per100.kcal)} kcal / 100 g` : 'brez hranilnih vrednosti';
-  return `<button type="button" data-pick="${i}" style="width: 100%; text-align: left; border: 0; border-top: ${i ? '1px solid var(--line)' : '0'}; background: transparent; padding: 10px 2px; font: inherit; color: var(--text); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center">
+  return `<button type="button" data-pick="${i}" style="width: 100%; text-align: left; border: 0; border-top: ${first ? '0' : '1px solid var(--line)'}; background: transparent; padding: 10px 2px; font: inherit; color: var(--text); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center">
 <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
 <span style="font-size: 15px; font-weight: 600">${escapeHtml(p.name)}${p.source === 'own' ? ' <span style="font-size: 11px; font-weight: 700; color: var(--accentText)">MOJ</span>' : ''}</span>
 <span style="font-size: 12px; color: var(--text2)">${escapeHtml([p.brand, kcal].filter(Boolean).join(' · '))}</span>
@@ -69,10 +72,12 @@ Skeniraj
   const statusEl = s.el.querySelector('[data-status]');
   let items = [];
 
-  function renderList(title, list, extra = '') {
-    items = list;
-    listEl.innerHTML = (title ? `<div style="${LABEL}; padding: 4px 0 2px">${title}</div>` : '') +
-      (list.length ? list.map(productRow).join('') : '') + extra;
+  // groups: [title, products]; an empty one is left out.
+  function renderList(groups, extra = '') {
+    const shown = groups.filter(([, list]) => list.length);
+    items = shown.flatMap(([, list]) => list);
+    let at = 0;
+    listEl.innerHTML = shown.map(([title, list], g) => `<div style="${LABEL}; padding: ${g ? 16 : 4}px 0 2px">${title}</div>${list.map((p, i) => productRow(p, at++, !i)).join('')}`).join('') + extra;
     listEl.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
       const p = items[Number(b.dataset.pick)];
       s.close();
@@ -86,12 +91,13 @@ Skeniraj
     const q = input.value.trim();
     statusEl.textContent = '';
     if (!q) {
-      const recent = recentProducts(store.data);
-      renderList(recent.length ? 'Nedavno' : '', recent, recent.length ? '' : '<div style="font-size: 14px; color: var(--text2); padding: 8px 0">Poišči izdelek, skeniraj črtno kodo ali dodaj svojega.</div>');
+      const favorites = favoriteProducts(store.data);
+      const recent = recentProducts(store.data, 15 + favorites.length).filter(p => !isFavorite(store.data, p)).slice(0, 15);
+      renderList([['Priljubljeno', favorites], ['Nedavno', recent]], favorites.length || recent.length ? '' : '<div style="font-size: 14px; color: var(--text2); padding: 8px 0">Poišči izdelek, skeniraj črtno kodo ali dodaj svojega.</div>');
       return;
     }
     const local = searchLocal(store.data, q);
-    renderList(local.length ? 'Moji in shranjeni' : '', local, q.length >= 2
+    renderList([['Moji in shranjeni', local]], q.length >= 2
       ? `<button type="button" data-action="online" style="${BTN}; width: 100%; margin-top: 8px; background: var(--accentSoft); color: var(--accentText)">Išči »${escapeHtml(q)}« v bazi Open Food Facts</button>` : '');
   }
 
@@ -105,7 +111,7 @@ Skeniraj
       const seen = new Set(local.map(p => p.code).filter(Boolean));
       const merged = [...local, ...res.filter(p => !seen.has(p.code))];
       statusEl.textContent = res.length ? '' : 'V bazi ni zadetkov. Dodaj izdelek sam.';
-      renderList(merged.length ? 'Rezultati' : '', merged);
+      renderList([['Rezultati', merged]]);
     } catch (e) {
       statusEl.textContent = 'Baza ni dosegljiva (ni povezave?). Izdelek lahko dodaš ročno.';
     }
@@ -145,7 +151,8 @@ Skeniraj
 export function openAmount({ iso, meal, product, entry, typed }) {
   const per = product.per100 || entry.per100;
   const serving = product.servingG || (entry && entry.servingG) || null;
-  let grams = entry ? entry.grams : serving || 100;
+  // A favourite comes with the amount it was eaten in last time.
+  const grams = entry ? entry.grams : (isFavorite(store.data, product) && lastGrams(store.data, product)) || serving || 100;
   let curMeal = entry ? entry.meal : meal;
   const chips = [...new Set([serving, 50, 100, 150, 200].filter(Boolean))];
 
@@ -169,7 +176,25 @@ ${MEALS.map(m => `<button type="button" data-meal="${m.key}" style="height: 34px
 ${entry ? `<button type="button" data-action="delete" style="${BTN}; background: var(--fill); color: var(--danger)">Izbriši</button>` : ''}
 <button type="button" data-action="save" style="${BTN}; background: var(--accent); color: var(--onAccent)">${entry ? 'Shrani' : 'Dodaj'}</button>
 </div>
-${product.source === 'own' ? `<button type="button" data-action="editProduct" style="${BTN}; background: transparent; color: var(--accentText)">Uredi izdelek</button>` : ''}`);
+${product.source === 'own' ? `<button type="button" data-action="editProduct" style="${BTN}; background: transparent; color: var(--accentText)">Uredi izdelek</button>` : ''}`,
+  `<button type="button" data-action="favorite" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0"></button>`);
+
+  const star = s.el.querySelector('[data-action="favorite"]');
+  function paintStar() {
+    const on = isFavorite(store.data, product);
+    star.innerHTML = starIcon(on, 24);
+    star.style.color = on ? 'var(--accentText)' : 'var(--text2)';
+    star.setAttribute('aria-pressed', on);
+    star.setAttribute('aria-label', 'Priljubljeno');
+  }
+  star.addEventListener('click', () => {
+    const on = !isFavorite(store.data, product);
+    setFavorite(store.data, { ...product, per100: per }, on);
+    store.save();
+    paintStar();
+    toast(on ? 'Dodano med priljubljena živila.' : 'Odstranjeno iz priljubljenih.', { ms: 2000 });
+  });
+  paintStar();
 
   const gIn = s.el.querySelector('#food-grams');
   const preview = s.el.querySelector('[data-preview]');
@@ -254,8 +279,10 @@ ${editing ? `<button type="button" data-action="delete" style="${BTN}; backgroun
       per100: { kcal: Math.round(kcal), protein, carbs, fat },
       servingG: serving || null
     };
+    const favorite = editing && isFavorite(store.data, prefill);
     if (editing && product.key === undefined) deleteProduct(store.data, prefill.key); // barcode changed
     const saved = saveProduct(store.data, product);
+    if (favorite && saved.key !== prefill.key) setFavorite(store.data, saved, true);
     store.save();
     s.close();
     if (onSaved) onSaved(saved);
