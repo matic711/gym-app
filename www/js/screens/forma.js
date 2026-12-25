@@ -111,7 +111,7 @@ ${lineChartHtml(points, { fmt: v => `${v >= 0 ? '+' : '−'}${Math.abs(Math.roun
 </section>
 
 <section style="background: var(--card); border-radius: 22px; padding: 14px 18px 6px; display: flex; flex-direction: column; box-shadow: var(--shadow)">
-<h2 style="margin: 0 0 2px; font-size: 15px; font-weight: 600">Kaj vpliva na tvoje lifte</h2>
+<h2 style="margin: 0 0 2px; font-size: 15px; font-weight: 600">Kaj vpliva na tvoje dvige</h2>
 <div style="font-size: 13px; color: var(--text2); padding-bottom: 4px">Iz jutranjih vpisov na dneve treningov</div>
 ${rep.factors.map(factorHtml).join('')}
 </section>
@@ -130,7 +130,8 @@ ${list.length ? list.map((x, i) => `<a href="#/vaja?name=${encodeURIComponent(x.
 
 <details style="background: var(--card); border-radius: 22px; padding: 14px 18px; box-shadow: var(--shadow); font-size: 14px; color: var(--text2)">
 <summary style="font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer">Kako se računa</summary>
-<p style="margin: 10px 0 0">Vsako vajo na treningu primerjam s srednjo vrednostjo tvojih zadnjih (do 6) treningov iste vaje. Serije z različnim številom ponovitev so preračunane na primerljivo moč — prikazan je samo odstotek, ne ocena 1RM.</p>
+<p style="margin: 10px 0 0">»Moč« primerja najboljši trening vsake vaje v zadnjih 4 tednih z najboljšim v 4 tednih pred tem, pri podobnem številu ponovitev. En lažji teden zato ne šteje kot nazadovanje. Za sodbo sta potrebna vsaj dva treninga iste vaje v vsakem obdobju. Kjer težo vnaprej določa program, štejejo samo testi in serije do odpovedi.</p>
+<p style="margin: 8px 0 0">»Forma po treningih«: vsako vajo na treningu primerjam s srednjo vrednostjo tvojih zadnjih (do 6) treningov iste vaje. Serije z različnim številom ponovitev so preračunane na primerljivo moč — prikazan je samo odstotek, ne ocena 1RM.</p>
 <p style="margin: 8px 0 0">„Moč glede na težo“ deli moč s telesno težo tistega dne. Če med cutom moč pade sorazmerno s težo, to ni lenarjenje; opozorilo dobiš, ko pade tudi moč glede na težo.</p>
 <p style="margin: 8px 0 0">Vplive računam tako, da treninge razdelim na polovico z višjo in polovico z nižjo vrednostjo (npr. spanec) in primerjam njuno povprečno formo. Potrebnih je vsaj 8 treningov z vpisom tistega dne.</p>
 </details>

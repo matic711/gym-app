@@ -1,7 +1,7 @@
 import { store } from '../state.js';
 import { isoDate, addDays, fromIso, startOfWeek, fmtDateShort, workoutVolume, fmtNum, fmtNum1, escapeHtml, plural, MONTHS, MONTHS_SHORT } from '../util.js';
 import { allExercises, exerciseHistory } from '../stats.js';
-import { formReport, exerciseSessions, sleepMinutes, hm } from '../analysis.js';
+import { formReport, exerciseSessions, strengthChange, sleepMinutes, hm } from '../analysis.js';
 import { detectPlateaus } from '../plateau.js';
 import { workingSets } from '../progression.js';
 import { recordsIn } from '../reports.js';
@@ -80,25 +80,17 @@ function wellnessValues(data, from, to, pick) {
   return Object.entries(data.wellness).filter(([iso]) => iso >= from && iso <= to).map(([, e]) => pick(e)).filter(v => v != null && !Number.isNaN(v));
 }
 
-// ---- strength: each exercise's strength index relative to its own average
+// ---- strength: the chart shows each exercise relative to its own average, the
+// headline compares the best lifts with those of the whole previous period.
 function strengthData(data, p) {
-  const sessions = exerciseSessions(data);
-  const abs = [], rel = [], points = [];
+  const sessions = exerciseSessions(data), points = [];
   for (const list of sessions.values()) {
-    const inP = list.filter(s => s.dateISO >= p.startIso && s.dateISO <= p.dataEndIso);
-    if (!inP.length) continue;
+    const inP = list.filter(s => s.effort !== 'planned' && s.dateISO >= p.startIso && s.dateISO <= p.dataEndIso);
     const base = mean(inP.map(s => s.idx));
     for (const s of inP) points.push({ dateISO: s.dateISO, rel: s.idx / base });
-    if (p.prevStartIso) {
-      const inPrev = list.filter(s => s.dateISO >= p.prevStartIso && s.dateISO <= p.prevEndIso);
-      if (inPrev.length) {
-        abs.push(base / mean(inPrev.map(s => s.idx)) - 1);
-        const r1 = mean(inP.filter(s => s.bw).map(s => s.idx / s.bw)), r0 = mean(inPrev.filter(s => s.bw).map(s => s.idx / s.bw));
-        if (r1 && r0) rel.push(r1 / r0 - 1);
-      }
-    }
   }
-  return { change: mean(abs), relChange: mean(rel), points };
+  const c = p.prevStartIso ? strengthChange(sessions, p.startIso, p.dataEndIso, p.prevStartIso, isoDate(addDays(p.start, -1))) : { n: 0, change: null, relChange: null };
+  return { ...c, points };
 }
 
 function topLifts(data, p) {
@@ -268,7 +260,7 @@ function template(vm, rangeKey, showAllEx) {
   const sFmt = v => `${v >= 0 ? '+' : '−'}${sSpread < 6 ? fmtNum1(Math.abs(v)) : Math.abs(Math.round(v))} %`;
   const strengthCard = card('a-moc', 'Moč', 'var(--accentText)',
     big(vm.strength.change == null ? '—' : `${vm.strength.change >= 0 ? '+' : '−'}${fmtNum1(Math.abs(vm.strength.change) * 100)}`, vm.strength.change == null ? '' : '%') +
-    `<span style="font-size: 12px; color: var(--text2)">${vm.strength.change != null ? (vm.p.key === 'week' ? 'glede na prejšnji teden' : vm.p.key === 'month' ? 'glede na prejšnji mesec' : 'glede na prejšnje obdobje') : vm.hasPrev ? 'ni primerjave s prejšnjim obdobjem' : 'izberi krajše obdobje za primerjavo'}</span>`,
+    `<span style="font-size: 12px; color: var(--text2)">${vm.strength.change != null ? `najboljši dvigi glede na ${vm.p.key === 'week' ? 'prejšnji teden' : vm.p.key === 'month' ? 'prejšnji mesec' : 'prejšnje obdobje'}` : vm.hasPrev ? 'premalo treningov za primerjavo' : 'izberi krajše obdobje za primerjavo'}</span>`,
     vm.strength.relChange != null ? small('Glede na telesno težo', `${vm.strength.relChange >= 0 ? '+' : '−'}${fmtNum1(Math.abs(vm.strength.relChange) * 100)} %`) : '',
     (vm.strengthChart.length > 1 ? `<div style="font-size: 12px; color: var(--text2)">Moč po treningih glede na začetek obdobja</div>` + lineChartHtml(vm.strengthChart, { fmt: sFmt, height: 110 }) : vm.strengthChart.length ? '' : noData) +
     (liftsHtml ? `<div><div style="font-size: 12px; font-weight: 600; color: var(--text2); padding-bottom: 2px">Najtežji dvigi v obdobju</div>${liftsHtml}</div>` : ''));

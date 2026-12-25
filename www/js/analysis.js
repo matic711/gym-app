@@ -1,8 +1,9 @@
 // Training form analysis: how sleep, stress, energy and bodyweight relate to
 // lift performance, and whether strength is trending down over the last weeks
 // once bodyweight changes (e.g. a cut) are taken into account.
-import { isoDate, addDays, fromIso, workoutVolume, workSets, daysApart } from './util.js';
+import { isoDate, addDays, fromIso, workoutVolume, workSets, daysApart, plural } from './util.js';
 import { e1rm } from './stats.js';
+import { effortOf } from './effort.js';
 
 const WINDOW_DAYS = 28;
 
@@ -42,18 +43,22 @@ function weightNear(data, iso) {
   return null;
 }
 
-// How strong one exercise was in one workout. Sets with different rep counts
-// are made comparable with an estimate; the number itself is never shown,
-// only how it compares to the lifter's own recent sessions.
-function strengthIndex(ex) {
-  let best = 0;
-  for (const s of workSets(ex)) {
-    const reps = Number(s.reps) || 0;
-    if (reps > 0 && reps <= 15) best = Math.max(best, e1rm(s.kg, reps));
+// How strong one exercise was in one workout: its best set, in a program the
+// one to failure. Sets with different rep counts are made comparable with an
+// estimate; the number itself is never shown, only how it compares to the
+// lifter's own recent sessions.
+function bestSet(ex, limit) {
+  let best = { idx: 0, reps: 0 };
+  const all = workSets(ex), atLimit = limit ? all.filter(s => limit.includes(Number(s.kg))) : [];
+  for (const s of atLimit.length ? atLimit : all) {
+    const reps = Number(s.reps) || 0, idx = reps > 0 && reps <= 15 ? e1rm(s.kg, reps) : 0;
+    if (idx > best.idx) best = { idx, reps };
   }
   return best;
 }
 
+// Every exercise with its sessions, oldest first. Those with effort 'planned'
+// had their weight set by a program and say nothing about strength.
 export function exerciseSessions(data) {
   const byEx = new Map();
   const workouts = [...data.workouts].sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0));
@@ -62,15 +67,42 @@ export function exerciseSessions(data) {
     // The same exercise twice in one workout is one session: its best set counts.
     const best = new Map();
     for (const ex of w.exercises) {
-      const idx = strengthIndex(ex), key = ex.name.trim().toLowerCase();
-      if (idx && idx > (best.get(key) || 0)) best.set(key, idx);
+      const effort = effortOf(data, w, ex), key = ex.name.trim().toLowerCase();
+      const s = bestSet(ex, effort && effort.kg);
+      if (s.idx && s.idx > (best.get(key) || { idx: 0 }).idx) best.set(key, { ...s, effort: effort && effort.kind });
     }
-    for (const [key, idx] of best) {
+    for (const [key, s] of best) {
       if (!byEx.has(key)) byEx.set(key, []);
-      byEx.get(key).push({ workoutId: w.id, dateISO: w.dateISO, idx, bw });
+      byEx.get(key).push({ workoutId: w.id, dateISO: w.dateISO, bw, ...s });
     }
   }
   return byEx;
+}
+
+const NEAR_REPS = 3;      // 5 and 8 reps can be compared, 1 and 8 cannot
+const MIN_IN_PERIOD = 2;  // one lighter workout is not a trend (a test or a set to failure is enough)
+const MOST = 0.1;         // what one exercise can add: a new machine is not −40 % of strength
+
+// Strength in one period against an earlier one: the best session of every
+// exercise against its best session with similar reps. Averages would call every
+// light week a loss. Exercises that can't be judged are left out.
+export function strengthChange(sessions, from, to, prevFrom, prevTo) {
+  const abs = [], rel = [];
+  let planned = 0;
+  for (const list of sessions.values()) {
+    const all = list.filter(s => s.dateISO >= from && s.dateISO <= to);
+    const cur = all.filter(s => s.effort !== 'planned').sort((a, b) => b.idx - a.idx);
+    const prev = list.filter(s => s.dateISO >= prevFrom && s.dateISO <= prevTo && s.effort !== 'planned');
+    const enough = xs => xs.length >= MIN_IN_PERIOD || xs.some(s => s.effort === 'max');
+    const near = s => prev.filter(p => Math.abs(p.reps - s.reps) <= NEAR_REPS);
+    const top = enough(cur) && enough(prev) ? cur.find(s => near(s).length) : null;
+    if (!top) { if (all.length && cur.length < all.length) planned++; continue; }
+    const before = near(top).reduce((a, p) => (p.idx > a.idx ? p : a));
+    const clip = v => Math.max(-MOST, Math.min(MOST, v));
+    abs.push(clip(top.idx / before.idx - 1));
+    if (top.bw && before.bw) rel.push(clip(top.idx / top.bw / (before.idx / before.bw) - 1));
+  }
+  return { n: abs.length, planned, change: mean(abs), relChange: rel.length ? mean(rel) : null };
 }
 
 // Per workout: how much stronger/weaker than the median of the previous
@@ -78,7 +110,8 @@ export function exerciseSessions(data) {
 export function sessionPerformances(data) {
   const byEx = exerciseSessions(data);
   const perWorkout = new Map();
-  for (const sessions of byEx.values()) {
+  for (const all of byEx.values()) {
+    const sessions = all.filter(s => s.effort !== 'planned');
     sessions.forEach((s, i) => {
       const prev = sessions.slice(Math.max(0, i - 6), i).filter(p => daysApart(p.dateISO, s.dateISO) <= 120);
       if (prev.length < 2) return;
@@ -134,14 +167,7 @@ export function trend(data, now = new Date()) {
   const curFrom = isoDate(addDays(now, -(WINDOW_DAYS - 1))), curTo = isoDate(now);
   const prevFrom = isoDate(addDays(now, -(2 * WINDOW_DAYS - 1))), prevTo = isoDate(addDays(now, -WINDOW_DAYS));
 
-  const abs = [], rel = [];
-  for (const sessions of exerciseSessions(data).values()) {
-    const a1 = windowMean(sessions, curFrom, curTo, s => s.idx), a0 = windowMean(sessions, prevFrom, prevTo, s => s.idx);
-    if (a1 == null || a0 == null) continue;
-    abs.push(a1 / a0 - 1);
-    const r1 = windowMean(sessions, curFrom, curTo, s => s.bw ? s.idx / s.bw : null), r0 = windowMean(sessions, prevFrom, prevTo, s => s.bw ? s.idx / s.bw : null);
-    if (r1 != null && r0 != null) rel.push(r1 / r0 - 1);
-  }
+  const strength = strengthChange(exerciseSessions(data), curFrom, curTo, prevFrom, prevTo);
 
   const wellnessList = Object.entries(data.wellness).map(([dateISO, e]) => ({ dateISO, e }));
   const w1 = windowMean(wellnessList, curFrom, curTo, x => x.e.weight || null), w0 = windowMean(wellnessList, prevFrom, prevTo, x => x.e.weight || null);
@@ -164,9 +190,9 @@ export function trend(data, now = new Date()) {
 
   const recentFrom = isoDate(addDays(now, -13));
   return {
-    exCount: abs.length,
-    absChange: mean(abs),
-    relChange: rel.length ? mean(rel) : null,
+    exCount: strength.n, plannedCount: strength.planned,
+    absChange: strength.change,
+    relChange: strength.relChange,
     weightChange: w1 != null && w0 != null ? w1 / w0 - 1 : null,
     weightNow: w1, weightBefore: w0,
     volumeChange: v0 ? v1 / v0 - 1 : null,
@@ -192,24 +218,27 @@ export function formReport(data, now = new Date()) {
 
   let strengthLevel = null;
   if (!t.exCount) {
-    items.push({ level: 'info', title: 'Premalo podatkov za trend', text: 'Primerjava moči potrebuje treninge z istimi vajami v zadnjih 4 tednih in v 4 tednih pred tem.' });
+    items.push(t.plannedCount
+      ? { level: 'info', title: 'Po programu', text: 'Teže določa program, zato iz njih ni mogoče sklepati o moči. Primerjava bo spet po testu ali seriji do odpovedi.' }
+      : { level: 'info', title: 'Premalo podatkov za trend', text: 'Primerjava moči potrebuje vsaj dva treninga z isto vajo v zadnjih 4 tednih in dva v 4 tednih pred tem.' });
   } else {
     const A = t.absChange, R = t.relChange, W = t.weightChange;
-    if (R != null && R <= -0.03) {
+    const than = `v primerjavi s prejšnjimi 4 tedni (${plural(t.exCount, ['vaja', 'vaji', 'vaje', 'vaj'])})`;
+    const left = t.plannedCount ? ` Vaje, ki jim težo določa program, niso vštete (${t.plannedCount}).` : '';
+    if (A <= -0.04 && (R == null || R <= -0.03)) {
       strengthLevel = 'bad';
-      items.push({ level: 'bad', title: 'Nazaduješ', text: `Glede na telesno težo si v zadnjih 4 tednih šibkejši za ${pct(R).slice(1)} kot prej. Tega ne pojasni sprememba teže.` });
-    } else if (R == null && A <= -0.04) {
-      strengthLevel = 'bad';
-      items.push({ level: 'bad', title: 'Nazaduješ', text: `Moč je v zadnjih 4 tednih ${pct(A)} glede na prejšnje 4 tedne. Vpisuj težo, da bo analiza upoštevala tudi cut.` });
+      items.push({ level: 'bad', title: 'Nazaduješ', text: R == null
+        ? `Najboljši dvigi so ${pct(A)} ${than}. Vpisuj težo, da bo analiza upoštevala tudi hujšanje.${left}`
+        : `Najboljši dvigi so ${pct(A)}, glede na telesno težo ${pct(R)}, ${than}. Tega ne pojasni sprememba teže.${left}` });
     } else if (A <= -0.02 && W != null && W < -0.01 && R != null) {
       strengthLevel = 'info';
-      items.push({ level: 'info', title: 'Moč pada zaradi nižje teže', text: `Absolutno ${pct(A)}, teža ${pct(W)}, glede na težo pa ${pct(R)}. Med cutom je to pričakovano — ne lenariš.` });
-    } else if (A >= 0.02 || (R != null && R >= 0.02)) {
+      items.push({ level: 'info', title: 'Moč pada zaradi nižje teže', text: `Najboljši dvigi ${pct(A)}, teža ${pct(W)}, glede na težo pa ${pct(R)}. Med hujšanjem je to pričakovano.${left}` });
+    } else if (A >= 0.005 || (R != null && R >= 0.02 && A > -0.01)) {
       strengthLevel = 'good';
-      items.push({ level: 'good', title: 'Napreduješ', text: `Moč ${pct(A)}${R != null ? `, glede na težo ${pct(R)}` : ''} v primerjavi s prejšnjimi 4 tedni.` });
+      items.push({ level: 'good', title: 'Napreduješ', text: `Najboljši dvigi ${pct(A)}${R != null ? `, glede na težo ${pct(R)}` : ''} ${than}.${left}` });
     } else {
       strengthLevel = 'warn';
-      items.push({ level: 'warn', title: 'Stagnacija', text: `Moč ${pct(A)}${R != null ? `, glede na težo ${pct(R)}` : ''} — zadnje 4 tedne ni napredka.` });
+      items.push({ level: 'warn', title: 'Stagnacija', text: `Najboljši dvigi ${pct(A)}${R != null ? `, glede na težo ${pct(R)}` : ''} ${than}.${left}` });
     }
   }
 
