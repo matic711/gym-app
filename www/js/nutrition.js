@@ -178,23 +178,37 @@ export async function lookupBarcode(data, code) {
 
 // ---- log entries
 
+// Typed amounts: one decimal comma or point, no thousands separators ("1.250,5"
+// used to be read as 1,25 g). Null when it is not a number within the limits.
+export const MAX_GRAMS = 5000, MAX_KCAL = 1000;
+export function readAmount(text, min, max) {
+  const s = String(text ?? '').trim();
+  if (!/^\d+([.,]\d{1,2})?$/.test(s)) return null;
+  const n = Number(s.replace(',', '.'));
+  return n >= min && n <= max ? n : null;
+}
+
+// What an entry remembers of its product.
+const productFields = p => ({
+  productKey: p.key || (p.code ? `code:${p.code}` : null),
+  name: p.name, brand: p.brand || '', code: p.code || '',
+  per100: { ...p.per100 }, servingG: p.servingG || null
+});
+
 export function addEntry(data, iso, product, grams, meal) {
   const n = ensureNutrition(data);
   if (product.source === 'off' && product.code) saveProduct(data, product); // cache for offline reuse
   const entry = {
-    id: uid(), meal, grams: Number(grams) || 0, at: Date.now(),
-    productKey: product.key || (product.code ? `code:${product.code}` : null),
-    name: product.name, brand: product.brand || '', code: product.code || '',
-    per100: { ...product.per100 }, servingG: product.servingG || null
+    id: uid(), meal, grams: Number(grams) || 0, at: Date.now(), ...productFields(product)
   };
   (n.log[iso] = n.log[iso] || []).push(entry);
   return entry;
 }
 
-export function updateEntry(data, iso, id, patch) {
-  const list = dayEntries(data, iso);
-  const e = list.find(x => x.id === id);
-  if (e) Object.assign(e, patch);
+// The entry takes the values the sheet showed, also when the product was corrected there.
+export function updateEntry(data, iso, id, product, grams, meal) {
+  const e = dayEntries(data, iso).find(x => x.id === id);
+  if (e) Object.assign(e, { grams, meal }, productFields({ ...product, key: product.key || e.productKey }));
 }
 
 export function removeEntry(data, iso, id) {
