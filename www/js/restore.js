@@ -64,11 +64,16 @@ export async function forgetAllUndo() { for (const u of list()) await forget(u);
 // Writes the current data aside and checks that it can be read back.
 async function keepCurrent(now) {
   const u = { at: now, about: aboutData(store.data) };
-  await Filesystem.writeFile({ ...fileOf(u), data: JSON.stringify(store.data) });
-  const back = await read(u);
-  if (back.workouts.length !== store.data.workouts.length) throw new Error('kopija trenutnih podatkov ni popolna');
-  setList([...list(), u]);
-  return u;
+  try {
+    await Filesystem.writeFile({ ...fileOf(u), data: JSON.stringify(store.data) });
+    const back = await read(u);
+    if (back.workouts.length !== store.data.workouts.length) throw new Error('kopija trenutnih podatkov ni popolna');
+    setList([...list(), u]);
+    return u;
+  } catch (e) {
+    try { await Filesystem.deleteFile(fileOf(u)); } catch (x) { /* nothing was written */ }
+    throw e;
+  }
 }
 
 // These describe this phone and the copies on it, not the data.

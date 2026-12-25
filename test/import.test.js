@@ -93,3 +93,27 @@ test('__proto__ iz datoteke se ne upošteva', () => {
   assert.equal(r.data.zlo, undefined);
   assert.equal({}.zlo, undefined);
 });
+
+test('naključno pokvarjene datoteke: uvoz jih popravi ali zavrne, nikoli ne odpove', () => {
+  let seed = 7;
+  const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const small = person(4), junk = [null, undefined, '', 'abc', -1, 1e9, 0, [], {}, [null], true, '2026-13-45', { id: 5 }, NaN];
+  for (let i = 0; i < 400; i++) {
+    const d = copy(small);
+    for (let k = 0; k < 3; k++) {
+      let at = d;
+      for (let depth = rnd(7); depth > 0; depth--) {
+        const next = Object.values(at).filter(v => v && typeof v === 'object' && Object.keys(v).length);
+        if (!next.length) break;
+        at = next[rnd(next.length)];
+      }
+      const keys = Object.keys(at);
+      const bad = junk[rnd(junk.length)];
+      at[keys[rnd(keys.length)]] = bad && typeof bad === 'object' ? copy(bad) : bad;
+    }
+    const text = JSON.stringify(d);
+    const r = readBackup(text);
+    if (r.error) continue;
+    assert.equal(readBackup(JSON.stringify(r.data)).lost, '', 'popravljeni podatki so že v redu');
+  }
+});

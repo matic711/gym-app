@@ -11,7 +11,7 @@ const base = person(3), other = migrate({ ...emptyData(), workouts: [copy(base.w
 const B64 = '/9j/4AAQSkZJRg==', DAY = 86400000, NOW = Date.UTC(2026, 11, 20);
 const photos = () => [...files.keys()].filter(k => /slike/.test(k)).map(k => k.replace(/.*\//, '')).sort();
 beforeEach(() => {
-  localStorage.clear(); files.clear(); state.failWrites = false;
+  localStorage.clear(); files.clear(); state.failWrites = state.cutWrites = false;
   store.data = copy(base); store.save();
   for (const p of base.photos) files.set(`DATA/slike/${p.id}.jpg`, B64);
 });
@@ -44,6 +44,14 @@ test('če trenutnih podatkov ni mogoče shraniti na stran, se nič ne zamenja', 
   const r = await restoreBackup(copy(other), null, { now: NOW, force: true });
   assert.equal(r.undo, false);
   assert.equal(store.data.workouts.length, 1);
+});
+
+test('napol zapisana kopija se zazna in ne ostane v aplikaciji', async () => {
+  state.cutWrites = true;
+  await assert.rejects(restoreBackup(copy(other), null, { now: NOW }), e => e.code === 'undo');
+  assert.deepEqual(copy(store.data), copy(base));
+  assert.equal(undoInfo(), null);
+  assert.equal([...files.keys()].filter(k => /pred-obnovitvijo/.test(k)).length, 0);
 });
 
 test('prevelika kopija: vse ostane, kot je bilo', async () => {
