@@ -4,7 +4,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 import { photoList, readPhotoB64 } from './photos.js';
-import { isoDate } from './util.js';
+import { isoDate, fromIso, fmtDate, plural } from './util.js';
 
 const WEEK_MS = 7 * 86400000;
 const AUTO_DIR = 'Gym aplikacija';
@@ -37,6 +37,12 @@ function downloadViaBrowser(filename, mime, content) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+function warnMissing(missing, total) {
+  if (!missing.length) return;
+  const days = [...new Set(missing.map(p => p.dateISO))].sort();
+  alert(`V kopiji ${missing.length === total ? 'ni nobene slike' : `manjka ${plural(missing.length, ['slika', 'sliki', 'slike', 'slik'])} od ${total}`} (${days.slice(0, 3).map(iso => fmtDate(fromIso(iso))).join(', ')}${days.length > 3 ? ' …' : ''}): datotek ni bilo mogoče prebrati. Vsi drugi podatki so v kopiji. Če imaš starejšo kopijo s temi slikami, je ne prepiši.`);
+}
+
 // A plain <a download> click on a blob: URL is a no-op in the Android
 // WebView (there is no DownloadManager wired up for it) — the file must be
 // written to disk via the native Filesystem plugin, then handed to the
@@ -44,12 +50,15 @@ function downloadViaBrowser(filename, mime, content) {
 // Full backup: the app data plus every progress photo (base64) in one JSON file,
 // so a new phone gets everything back. Written piece by piece, so a backup with
 // many photos never has to cross the native bridge in one go.
+// Photos whose file cannot be read are counted and named before the copy is
+// saved, so that an older, complete copy is not replaced by it unknowingly.
 export async function exportBackup(data, onProgress) {
   const name = 'gym-aplikacija-kopija.json';
-  const photos = photoList(data);
+  const photos = photoList(data), missing = [];
   if (!Capacitor.isNativePlatform()) {
     const files = {};
-    for (const p of photos) { try { files[p.id] = await readPhotoB64(p); } catch (e) { /* missing file */ } }
+    for (const p of photos) { try { files[p.id] = await readPhotoB64(p); } catch (e) { missing.push(p); } }
+    warnMissing(missing, photos.length);
     downloadViaBrowser(name, 'application/json', JSON.stringify({ ...data, photoFiles: files }));
     return true;
   }
@@ -60,12 +69,13 @@ export async function exportBackup(data, onProgress) {
     for (const p of photos) {
       if (onProgress) onProgress(++i, photos.length);
       let b64;
-      try { b64 = await readPhotoB64(p); } catch (e) { continue; }
+      try { b64 = await readPhotoB64(p); } catch (e) { missing.push(p); continue; }
       await Filesystem.appendFile({ path: name, data: `${first ? '' : ','}${JSON.stringify(p.id)}:"${b64}"`, directory: Directory.Cache, encoding: Encoding.UTF8 });
       first = false;
     }
     await Filesystem.appendFile({ path: name, data: '}}', directory: Directory.Cache, encoding: Encoding.UTF8 });
     const { uri } = await Filesystem.getUri({ path: name, directory: Directory.Cache });
+    warnMissing(missing, photos.length);
     await Share.share({ title: name, url: uri, dialogTitle: 'Shrani varnostno kopijo (Drive, Datoteke …)' });
     return true;
   } catch (err) {

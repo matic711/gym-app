@@ -132,12 +132,44 @@ export async function photoUrl(p, thumb) {
   return url;
 }
 
+// Loads a photo into its <img>. On the phone a missing file shows only once the
+// image fails to load: first the full photo is tried instead of the small one,
+// then a box says that the picture is not there.
+export async function showPhoto(img, p, thumb) {
+  const gone = () => {
+    const box = document.createElement('span');
+    box.dataset.missing = p.id;
+    box.style.cssText = img.style.cssText + '; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; box-sizing: border-box; font-size: 12px; color: inherit; opacity: 0.75';
+    box.textContent = thumb ? 'Slike ni v telefonu' : 'Slike ni v telefonu. Vrneš jo iz varnostne kopije, ki vsebuje slike.';
+    img.replaceWith(box);
+  };
+  const load = async small => {
+    try {
+      const url = await photoUrl(p, small);
+      img.onerror = () => { urlCache.delete(p.id + (small ? 't' : '')); if (small) load(false); else gone(); };
+      img.src = url;
+    } catch (e) { gone(); }
+  };
+  await load(thumb);
+}
+
+// How many photos of `data` would have no picture: not in `files` (of a backup)
+// and not on the phone either.
+export async function countMissing(data, files = {}) {
+  let n = 0;
+  for (const p of photoList(data)) {
+    if (files[p.id]) continue;
+    try { await Filesystem.stat({ path: fileOf(p.id), directory: Directory.Data }); } catch (e) { n++; }
+  }
+  return n;
+}
+
 // Fills every <img data-photo="id"> (data-thumb="1" for the small version) under root.
 export function hydratePhotos(root, data) {
   root.querySelectorAll('img[data-photo]').forEach(async img => {
     const p = photoList(data).find(x => x.id === img.dataset.photo);
     if (!p) return;
-    try { img.src = await photoUrl(p, img.dataset.thumb === '1'); } catch (e) { img.alt = 'Slike ni mogoče naložiti'; }
+    showPhoto(img, p, img.dataset.thumb === '1');
   });
 }
 

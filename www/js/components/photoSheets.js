@@ -1,6 +1,6 @@
 import { store } from '../state.js';
 import { escapeHtml, fromIso, fmtDate, fmtNum1 } from '../util.js';
-import { POSES, poseLabel, addPhoto, deletePhoto, setPose, sortedPhotos, photoList, photoUrl } from '../photos.js';
+import { POSES, poseLabel, addPhoto, deletePhoto, setPose, sortedPhotos, photoList, showPhoto } from '../photos.js';
 
 function sheet(title, bodyHtml) {
   const overlay = document.createElement('div');
@@ -127,9 +127,9 @@ ${canCompare ? `<button type="button" data-v="compare" style="${btnStyle} ${cmp 
 <button type="button" data-v="delete" style="${btnStyle} color: #ff6b6b;">Izbriši</button>
 </div>
 </div>`;
-    overlay.querySelectorAll('img[data-full]').forEach(async el => {
+    overlay.querySelectorAll('img[data-full]').forEach(el => {
       const x = photoList(store.data).find(q => q.id === el.dataset.full);
-      try { el.src = await photoUrl(x, false); } catch (e) { el.alt = 'Slike ni mogoče naložiti'; }
+      showPhoto(el, x, false);
     });
     overlay.querySelector('[data-v="close"]').onclick = close;
     overlay.querySelector('[data-v="prev"]').onclick = () => { if (i > 0) { curId = same[i - 1].id; render(); } };

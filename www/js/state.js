@@ -143,7 +143,7 @@ const usable = d => !!d && typeof d === 'object' && !Array.isArray(d) && Array.i
 class Store {
   constructor() {
     this.listeners = new Set();
-    this.recovery = null;   // { from: 'daily' | 'none', dateISO } after unreadable data was found
+    this.recovery = null;   // { from: 'daily' | 'none', dateISO, missing } after the data was unreadable or gone
     this.saveError = null;  // the last save failed (storage full)
     this.onSaveState = null; // called when saving starts or stops failing
     this.data = this.load();
@@ -152,13 +152,18 @@ class Store {
   }
   load() {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seeded = seedData();
-      this.persist(seeded);
-      return seeded;
-    }
     let parsed = this.parse(raw);
-    if (!parsed) {
+    if (!raw) {
+      // Either a new install, or the data disappeared: deleting everything in the
+      // app also deletes the daily copy, so a copy that is still there is used.
+      parsed = this.parse(localStorage.getItem(DAILY_KEY));
+      if (!parsed) {
+        const seeded = seedData();
+        this.persist(seeded);
+        return seeded;
+      }
+      this.recovery = { from: 'daily', missing: true, dateISO: localStorage.getItem(DAILY_DATE) || '', kept: true };
+    } else if (!parsed) {
       // Unreadable data is never thrown away or replaced silently: the raw text
       // is kept, and the last daily copy takes over.
       const dateISO = localStorage.getItem(DAILY_DATE) || '';
@@ -169,7 +174,11 @@ class Store {
       if (!parsed) parsed = emptyData();
     }
     // A failed migration must never fall through to reseeding real data.
-    try { return migrate(parsed); } catch (e) { console.warn('Migracija ni uspela:', e); return parsed; }
+    try {
+      const data = migrate(parsed);
+      if (this.recovery && this.recovery.missing && isPristine(data)) this.recovery = null; // nothing was lost
+      return data;
+    } catch (e) { console.warn('Migracija ni uspela:', e); return parsed; }
   }
   parse(raw) {
     if (!raw) return null;

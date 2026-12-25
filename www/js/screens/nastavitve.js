@@ -3,7 +3,7 @@ import { readBackup } from '../importData.js';
 import { goalsOf, suggestGoals, ownProducts } from '../nutrition.js';
 import { openOwnProducts } from '../components/foodSheets.js';
 import { APP_VERSION, checkForUpdate, openDownload } from '../updates.js';
-import { photoList, removeAllPhotoFiles } from '../photos.js';
+import { photoList, removeAllPhotoFiles, countMissing } from '../photos.js';
 import { restoreBackup, undoRestore, undoInfo, forgetAllUndo, aboutData } from '../restore.js';
 import { toCsv, exportBackup, exportFile, autoBackupDue } from '../backup.js';
 import { ask, toast } from '../components/dialog.js';
@@ -11,7 +11,7 @@ import { ALL_PLATES, DEFAULT_PLATES } from '../components/plates.js';
 import { STEPS, setLoadStep } from '../programAdmin.js';
 import { gateUntil } from '../reminders.js';
 import { fmtKg } from '../programs.js';
-import { escapeHtml, toNum } from '../util.js';
+import { escapeHtml, toNum, plural } from '../util.js';
 
 // options: labels, or [value, label] pairs
 function segButtons(options, current, onKey) {
@@ -243,8 +243,10 @@ export function mount(root, ctx) {
   async function restore(text) {
     const { data, files, lost, error } = readBackup(text);
     if (error) { alert(error); return; }
-    const bad = lost ? `<br><br><span style="color: var(--danger)">Poškodovano, bo izpuščeno: ${escapeHtml(lost)}.</span>` : '', empty = isPristine(store.data);
-    if (!empty || lost) {
+    const noPhoto = await countMissing(data, files), empty = isPristine(store.data);
+    const bad = (lost ? `<br><br><span style="color: var(--danger)">Poškodovano, bo izpuščeno: ${escapeHtml(lost)}.</span>` : '')
+      + (noPhoto ? `<br><br>${noPhoto === data.photos.length ? 'Slik ni v tej kopiji, ohranijo se le njihovi datumi.' : `Brez slikovne datoteke: ${plural(noPhoto, ['slika', 'sliki', 'slike', 'slik'])}.`} Slike so le v kopiji, ki jo narediš z »Ustvari kopijo zdaj«.` : '');
+    if (!empty || bad) {
       const yes = await ask({
         title: empty ? 'Obnovim iz kopije?' : 'Zamenjam vse podatke s kopijo?',
         text: `V kopiji: ${escapeHtml(aboutData(data))}.${bad}${empty ? '' : `<br><br>Zdaj v aplikaciji: ${escapeHtml(aboutData(store.data))}. Ti podatki bodo zamenjani, zamenjavo pa lahko 30 dni razveljaviš v Nastavitvah.`}`,

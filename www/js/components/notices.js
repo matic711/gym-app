@@ -23,13 +23,13 @@ async function showRecovery() {
   if (!r) return;
   const day = /^\d{4}-\d{2}-\d{2}$/.test(r.dateISO) ? fmtDate(fromIso(r.dateISO)) : '';
   const answer = await ask({
-    title: 'Podatkov ni bilo mogoče prebrati',
+    title: r.missing ? 'Podatki so izginili' : 'Podatkov ni bilo mogoče prebrati',
     text: r.from === 'daily'
-      ? `Shranjeni podatki so poškodovani, zato aplikacija uporablja zadnjo dnevno kopijo${day ? ` (${day})` : ''}. Preveri, ali manjka zadnji trening.`
+      ? `${r.missing ? 'Shranjenih podatkov ni več' : 'Shranjeni podatki so poškodovani'}, zato aplikacija uporablja zadnjo dnevno kopijo${day ? ` (${day})` : ''}. Preveri, ali manjka zadnji trening.`
       : 'Shranjeni podatki so poškodovani in dnevne kopije ni. Aplikacija je zato prazna. Podatke obnoviš iz varnostne kopije.',
     buttons: [
       ...(r.from === 'none' ? [{ key: 'restore', label: 'Obnovi iz kopije', kind: 'primary' }] : []),
-      ...(store.brokenRaw() ? [{ key: 'raw', label: 'Shrani poškodovane podatke', kind: 'plain' }] : []),
+      ...(!r.missing && store.brokenRaw() ? [{ key: 'raw', label: 'Shrani poškodovane podatke', kind: 'plain' }] : []),
       { key: 'ok', label: r.from === 'none' ? 'Nadaljuj s praznimi podatki' : 'V redu', kind: r.from === 'none' ? 'quiet' : 'primary' }
     ]
   });
