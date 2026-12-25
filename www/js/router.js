@@ -43,7 +43,10 @@ const SCREENS = {
 };
 
 let currentUnmount = null;
-let shown = { route: '', gate: false };
+let shown = { route: '', gate: false, hash: '' };
+// Set by a screen (ctx.unsaved) that knows whether it has unsaved changes.
+let unsaved = null;
+const hasUnsaved = () => !!unsaved && unsaved();
 // Screens with work in progress: coming back to the app must not rebuild them.
 const KEEP_OPEN = ['nov', 'uredi', 'predloga'];
 
@@ -71,7 +74,9 @@ function render() {
     params = { jutro: '1' };
     entry = { mod: zdravje, tab: null };
   }
-  shown = { route, gate };
+  unsaved = null;
+  shown = { route, gate, hash: location.hash };
+  history.replaceState({ seen: true }, ''); // tells pages gone back to from new ones
   closeAllSheets();
 
   const screenRoot = document.getElementById('screen-root');
@@ -89,7 +94,7 @@ function render() {
   screenRoot.scrollTop = 0;
   window.scrollTo(0, 0);
 
-  const ctx = { navigate, params, refresh: render };
+  const ctx = { navigate, params, refresh: render, unsaved: fn => { unsaved = fn; } };
   const result = entry.mod.mount(screenRoot, ctx);
   if (typeof result === 'function') currentUnmount = result;
 
@@ -105,6 +110,7 @@ function render() {
 // The app came back to the front: re-check the morning lock and the date, but
 // leave a workout or an unsaved edit as it is, and keep the scroll position.
 export function resume() {
+  if (hasUnsaved()) return;
   const { route } = parseHash();
   if (route === shown.route && gateFor(route) === shown.gate) {
     if (KEEP_OPEN.includes(route) || shown.gate) return;
@@ -116,8 +122,21 @@ export function resume() {
   render();
 }
 
+// Every way out of a screen (the phone's Back, a link, a notification) ends up
+// here. With unsaved changes it asks first; "no" puts the address back while
+// the screen stays as it is.
+function onHashChange() {
+  if (unsaved && location.hash === shown.hash) return;
+  if (hasUnsaved() && !confirm('Zavržem spremembe?')) {
+    if (history.state && history.state.seen) history.pushState({ seen: true }, '', shown.hash); // Back left this page
+    else history.back(); // a link added one
+    return;
+  }
+  render();
+}
+
 export function startRouter() {
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', onHashChange);
   if (!location.hash) location.hash = '#/home';
   render();
 }

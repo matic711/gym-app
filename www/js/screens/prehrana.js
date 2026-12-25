@@ -99,9 +99,9 @@ export function mount(root, ctx) {
   function render() {
     root.innerHTML = template(selected);
     const iso = isoDate(selected);
-    root.querySelector('[data-action="prevDay"]').addEventListener('click', () => { selected = addDays(selected, -1); history.replaceState(null, '', `#/prehrana?date=${isoDate(selected)}`); render(); });
+    root.querySelector('[data-action="prevDay"]').addEventListener('click', () => { selected = addDays(selected, -1); history.replaceState(history.state, '', `#/prehrana?date=${isoDate(selected)}`); render(); });
     const next = root.querySelector('[data-action="nextDay"]');
-    if (!next.disabled) next.addEventListener('click', () => { selected = addDays(selected, 1); history.replaceState(null, '', `#/prehrana?date=${isoDate(selected)}`); render(); });
+    if (!next.disabled) next.addEventListener('click', () => { selected = addDays(selected, 1); history.replaceState(history.state, '', `#/prehrana?date=${isoDate(selected)}`); render(); });
     root.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => openAddFood({ iso, meal: b.dataset.add })));
     root.querySelectorAll('[data-entry]').forEach(b => b.addEventListener('click', () => {
       const e = (store.data.nutrition.log[iso] || []).find(x => x.id === b.dataset.entry);

@@ -373,7 +373,7 @@ export function mount(root, ctx) {
     root.innerHTML = template(computeViewModel(rangeKey), rangeKey, showAllEx);
     root.querySelectorAll('[data-action="range"]').forEach(btn => btn.addEventListener('click', () => {
       rangeKey = btn.dataset.key;
-      history.replaceState(null, '', `#/analitika?range=${rangeKey}`);
+      history.replaceState(history.state, '', `#/analitika?range=${rangeKey}`);
       render();
     }));
     root.querySelector('[data-action="toggleExercises"]')?.addEventListener('click', () => { showAllEx = !showAllEx; render(); });

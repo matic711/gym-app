@@ -54,6 +54,7 @@ export function mount(root, ctx) {
   let dirty = false;
   root.style.paddingBottom = 'calc(96px + env(safe-area-inset-bottom, 0px) + 20px)';
 
+  ctx.unsaved(() => dirty);
   const leave = () => ctx.navigate('predloge');
   const change = fn => { fn(); dirty = true; render(); };
 
@@ -86,7 +87,7 @@ export function mount(root, ctx) {
     on('swap', i => openExercisePicker({ title: 'Zamenjaj vajo', group: draft.exercises[i].muscle, onPick: ({ name, muscle }) => change(() => { Object.assign(draft.exercises[i], { name, muscle }); }) }));
     on('save', () => save(false));
     on('copy', () => save(true));
-    on('cancel', () => { if (dirty && !confirm('Zavržem spremembe?')) return; leave(); });
+    on('cancel', leave);
     on('delete', async () => {
       const days = weekPlanOf(store.data).days.filter(d => d.templateId === original.id).length;
       const a = await ask({
@@ -97,6 +98,7 @@ export function mount(root, ctx) {
       if (a !== 'yes') return;
       store.data.templates = store.data.templates.filter(t => t.id !== original.id);
       for (const d of weekPlanOf(store.data).days) if (d.templateId === original.id) d.templateId = null;
+      dirty = false;
       store.save();
       leave();
     });

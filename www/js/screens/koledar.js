@@ -210,7 +210,7 @@ export function mount(root, ctx) {
     const d = fromIso(iso);
     state.month = new Date(d.getFullYear(), d.getMonth(), 1);
     // Remember the day so "back" from a workout or entry returns here.
-    history.replaceState(null, '', `#/koledar?date=${iso}`);
+    history.replaceState(history.state, '', `#/koledar?date=${iso}`);
     render();
     if (scroll) {
       const el = root.querySelector('#day-overview');

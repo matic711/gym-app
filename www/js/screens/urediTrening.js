@@ -109,6 +109,7 @@ export function mount(root, ctx) {
   let focusNote = null;
   root.style.paddingBottom = 'calc(96px + env(safe-area-inset-bottom, 0px) + 20px)';
 
+  ctx.unsaved(() => dirty);
   function leave() {
     if (history.length > 1) history.back(); else ctx.navigate('trening');
   }
@@ -155,7 +156,7 @@ export function mount(root, ctx) {
     if (dropped > 0 && !confirm(`Brez izpolnjenih serij: ${plural(dropped, ['vaja', 'vaji', 'vaje', 'vaj'])}. Shranim brez ${dropped === 1 ? 'nje' : 'njih'}?`)) return;
 
     const target = store.data.workouts.find(w => w.id === original.id);
-    if (!target) { leave(); return; }
+    if (!target) { dirty = false; leave(); return; }
     target.name = draft.name.trim() || 'Trening';
     target.dateISO = draft.dateISO;
     target.durationMin = durationMin > 0 ? durationMin : target.durationMin;
@@ -214,13 +215,13 @@ export function mount(root, ctx) {
     });
     root.querySelectorAll('[data-action="cancel"]').forEach(el => el.addEventListener('click', (e) => {
       e.preventDefault();
-      if (dirty && !confirm('Zavržem spremembe?')) return;
       leave();
     }));
     root.querySelector('[data-action="save"]').addEventListener('click', save);
     root.querySelector('[data-action="delete"]').addEventListener('click', () => {
       if (!confirm(`Izbrišem trening "${original.name}"? Tega dejanja ni mogoče razveljaviti.`)) return;
       store.data.workouts = store.data.workouts.filter(w => w.id !== original.id);
+      dirty = false;
       store.save();
       ctx.navigate('trening');
     });

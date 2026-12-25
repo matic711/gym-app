@@ -63,7 +63,7 @@ export function mount(root, ctx) {
     });
     root.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
       pose = b.dataset.filter;
-      history.replaceState(null, '', pose ? `#/slike?poza=${pose}` : '#/slike');
+      history.replaceState(history.state, '', pose ? `#/slike?poza=${pose}` : '#/slike');
       render();
     }));
     root.querySelector('[data-action="add"]').addEventListener('click', () => openPhotoAdd({ dateISO: isoDate(new Date()) }));

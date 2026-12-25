@@ -96,7 +96,7 @@ export function mount(root, ctx) {
   function go(kind, anchor) {
     state.kind = kind;
     state.anchor = anchor;
-    history.replaceState(null, '', `#/porocilo?kind=${kind}&date=${isoDate(periodBounds(kind, anchor).start)}`);
+    history.replaceState(history.state, '', `#/porocilo?kind=${kind}&date=${isoDate(periodBounds(kind, anchor).start)}`);
     render();
     window.scrollTo(0, 0);
   }
