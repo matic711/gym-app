@@ -35,6 +35,12 @@ back-off serije se ohranijo in premaknejo sorazmerno z delovno težo.
 - Lažji trening (delovna teža ≥ 5 % pod prejšnjim) se preskoči; dvakrat zapored lažje je nova raven.
 Med treningom ✓ na prazni seriji prevzame predlog za to vrstico, „Uporabi“ izpolni vse vrstice.
 
+## Rekordi (`www/js/records.js`)
+Rekord je delovna serija, težja od vseh do zdaj, ali več ponovitev z najtežjo težo do zdaj; pri vajah z lastno
+težo štejejo ponovitve. Prvi trening vaje ni rekord. Isto pravilo velja povsod: med treningom se pod
+odkljukano serijo pokaže „Nov rekord · prej …“ (ena oznaka na vajo, na najboljši seriji; izgine, če kljukico
+odstraniš ali številko popraviš), ob koncu jih našteje sporočilo, nato so v Analitiki in poročilih.
+
 ## Analitika (zaslon `analitika`)
 Obdobje velja za ves zaslon: Teden in Mesec sta koledarska (kot poročila), 3 mes./Leto/Vse se končajo danes.
 Obdobje v teku se primerja z enakim številom dni prejšnjega. Kartice: Moč (sprememba glede na prej

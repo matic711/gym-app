@@ -3,6 +3,7 @@
 import { isoDate, addDays, fromIso, startOfWeek, fmtDateShort, workoutVolume, plural, MONTHS, fmtKg } from './util.js';
 import { exerciseHistory, allExercises } from './stats.js';
 import { workingSets, progressionSets, effectiveRule } from './progression.js';
+import { sessionBest, better, recordKind, setText, recordsStr } from './records.js';
 import { progressDates, detectPlateaus } from './plateau.js';
 import { sessionPerformances, sleepMinutes } from './analysis.js';
 import { nutritionEnabled, averageIntake, goalsOf } from './nutrition.js';
@@ -35,28 +36,22 @@ function wellnessIn(data, fromIso_, toIso_) {
 }
 
 
-// New heaviest working weight (or more reps at the heaviest weight ever) in the period.
+// The records set in the period, the latest one of each exercise.
 export function recordsIn(data, p) {
   const out = [];
   for (const e of allExercises(data)) {
-    let bestTop = 0, bestRepsAtTop = 0, seen = false;
+    let best = null, record = null;
     for (const h of exerciseHistory(data, e.name)) {
-      const ws = workingSets(h);
-      if (!ws.sets.length) continue;
-      const reps = Math.max(...ws.sets.map(s => s.reps));
-      if (h.dateISO >= p.startIso && h.dateISO <= p.endIso && seen && ws.top > 0) {
-        if (ws.top > bestTop) out.push({ name: e.name, dateISO: h.dateISO, text: `${fmtKg(ws.top)} kg × ${reps}`, was: `prej ${fmtKg(bestTop)} kg`, kind: 'kg' });
-        else if (ws.top === bestTop && reps > bestRepsAtTop) out.push({ name: e.name, dateISO: h.dateISO, text: `${fmtKg(ws.top)} kg × ${reps}`, was: `prej × ${bestRepsAtTop}`, kind: 'reps' });
-      }
       if (h.dateISO > p.endIso) break;
-      seen = true;
-      if (ws.top > bestTop) { bestTop = ws.top; bestRepsAtTop = reps; } else if (ws.top === bestTop) bestRepsAtTop = Math.max(bestRepsAtTop, reps);
+      const top = sessionBest(h);
+      if (!top) continue;
+      const kind = recordKind(e.name, best, top);
+      if (kind && h.dateISO >= p.startIso) record = { name: e.name, dateISO: h.dateISO, text: setText(top), was: kind === 'kg' ? `prej ${best.kg ? `${fmtKg(best.kg)} kg` : 'brez uteži'}` : `prej × ${best.reps}`, kind };
+      best = better(best, top);
     }
+    if (record) out.push(record);
   }
-  // keep the best record per exercise
-  const byName = new Map();
-  for (const r of out) byName.set(r.name, r);
-  return [...byName.values()].sort((a, b) => b.dateISO.localeCompare(a.dateISO));
+  return out.sort((a, b) => b.dateISO.localeCompare(a.dateISO));
 }
 
 // Exercises that progressed in the period, with what changed vs. before it.
@@ -208,7 +203,6 @@ function volumeRank(data, kind, p, volume) {
 
 function kgStr(kg) { return Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
 function hmStr(min) { return `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')} min`; }
-function recordsStr(n) { return n === 1 ? 'Nov rekord' : plural(n, ['nov rekord', 'nova rekorda', 'novi rekordi', 'novih rekordov']); }
 function weeksStr(n) { return plural(n, ['teden', 'tedna', 'tedne', 'tednov']); }
 
 // The report in a few plain sentences.

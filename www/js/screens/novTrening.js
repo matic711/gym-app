@@ -6,6 +6,7 @@ import { ask, toast } from '../components/dialog.js';
 import { lockRanges, setDp, effectiveRule, bodyweightLike } from '../progression.js';
 import { plateauFor } from '../plateau.js';
 import { exerciseHistory } from '../stats.js';
+import { bestOf, workoutRecords, setText, recordsStr } from '../records.js';
 import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.js';
 import {
   LIFTS
@@ -60,7 +61,7 @@ function infoOf(data, ex) {
     const hist = exerciseHistory(data, ex.name);
     cache.set(key, {
       rec, plateau: rec && !rec.blocked && !rec.program ? plateauFor(data, ex.name) : null,
-      dpOffer: dp && !dp.off ? dp : null, prev: hist[hist.length - 1] || null, note: lastNote(data, ex.name)
+      dpOffer: dp && !dp.off ? dp : null, prev: hist[hist.length - 1] || null, best: bestOf(hist), note: lastNote(data, ex.name)
     });
   }
   return cache.get(key);
@@ -75,6 +76,8 @@ function totalsOf(w) {
   }
   return { volume, done, all };
 }
+
+const cupIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3.4 4M17 6h3a3 3 0 0 1-3.4 4M12 14v5M8 20h8"></path></svg>';
 
 const applyBtn = ei => `<button type="button" data-action="applyRec" data-ei="${ei}" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0">Uporabi</button>`;
 const dpBtn = (ei, o) => `<button type="button" data-action="enableDp" data-ei="${ei}" style="align-self: flex-start; border: 0; background: transparent; padding: 6px 0; color: var(--accentText); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer">Vklopi double progression (${o.sets || 3} × ${o.min}–${o.max})</button>`;
@@ -138,6 +141,7 @@ function setRowHtml(data, w, ex, ei, si, info, ui) {
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
 </button>
 </div>
+<div data-record="${ei}:${si}" role="status" style="display: none; align-items: center; gap: 6px; padding: 0 6px 2px 48px; font-size: 13px; font-weight: 600; color: var(--good)"></div>
 ${err ? `<div role="alert" style="padding: 0 6px 2px 48px; font-size: 13px; font-weight: 600; color: var(--danger)">${err.text}</div>` : ''}
 ${askRpe ? `<div style="display: flex; align-items: center; gap: 4px; padding: 2px 4px 4px" role="group" aria-label="RPE za ${name}"><span style="font-size: 12px; font-weight: 700; color: var(--text2); width: 32px; flex-shrink: 0">RPE</span>${RPE_QUICK.map(v => `<button type="button" data-action="rpe" ${at} data-v="${v}" aria-pressed="${s.rpe === v}" style="flex: 1 1 0; min-width: 0; height: 38px; padding: 0; border: 0; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ${s.rpe === v ? 'background: var(--accent); color: var(--onAccent)' : 'background: var(--fill); color: var(--text)'}">${fmtKg(v)}</button>`).join('')}</div>` : ''}
 ${s.note ? `<div style="padding: 0 6px 2px 48px; font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${escapeHtml(s.note)}</div>` : ''}`;
@@ -253,6 +257,18 @@ export function mount(root, ctx) {
     const t = totalsOf(w);
     for (const [k, v] of [['volume', fmtNum(t.volume)], ['done', t.done], ['all', t.all]]) { const el = root.querySelector(`[data-total="${k}"]`); if (el) el.textContent = v; }
   }
+  // The best set of an exercise says so while it beats everything before it.
+  const records = w => workoutRecords(w, ex => infoOf(store.data, ex).best);
+  function paintRecords() {
+    const w = active();
+    if (!w) return;
+    const at = new Map(records(w).map(r => [r.set, r]));
+    root.querySelectorAll('[data-record]').forEach(el => {
+      const [ei, si] = el.dataset.record.split(':'), r = at.get(w.exercises[ei]?.sets[si]);
+      el.style.display = r ? 'flex' : 'none';
+      el.innerHTML = r ? `${cupIcon}<span>Nov rekord · prej ${setText(r.before)}</span>` : '';
+    });
+  }
   function paintClock() {
     const w = active(), el = root.querySelector('[data-timer-text]');
     if (w && el) {
@@ -288,7 +304,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     if (gone) return;
     if (!w) { ctx.navigate('trening'); return; }
     root.innerHTML = template(store.data, w, ui);
-    paintTotals(); paintRest();
+    paintTotals(); paintRecords(); paintRest();
     wire();
     if (focus) { const el = root.querySelector(focus); focus = null; if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }
   }
@@ -439,7 +455,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
         if (a === 'yes') count.push(p.key);
       } else count.push(p.key);
     }
-    const sets = saved.exercises.reduce((a, e) => a + e.sets.length, 0);
+    const sets = saved.exercises.reduce((a, e) => a + e.sets.length, 0), recs = records(saved);
     stopRest();
     gone = true;
     commitWorkout(store.data, w, saved, count);
@@ -447,7 +463,8 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     store.save();
     keepAwake(false);
     ctx.navigate('home');
-    toast(`Shranjeno: ${plural(sets, ['serija', 'seriji', 'serije', 'serij'])}.${notCounted.length ? ` Program (${notCounted.join(', ')}) čaka na ta trening.` : ''}`, { ms: notCounted.length ? 6000 : 3000 });
+    const news = !recs.length ? '' : ` ${recordsStr(recs.length)}: ${recs.length === 1 ? `${recs[0].name} ${setText(recs[0].top)}` : recs.map(r => r.name).join(', ')}.`;
+    toast(`Shranjeno: ${plural(sets, ['serija', 'seriji', 'serije', 'serij'])}.${news}${notCounted.length ? ` Program (${notCounted.join(', ')}) čaka na ta trening.` : ''}`, { ms: notCounted.length || news ? 6000 : 3000 });
   }
 
   function dropWorkout() {
@@ -508,7 +525,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
         s[inp.dataset.field] = inp.value;
         delete s.auto;
         inp.style.boxShadow = '';
-        persistSoon(); paintTotals();
+        persistSoon(); paintTotals(); paintRecords();
       });
       // A ticked set must hold real numbers: an emptied or impossible one is unticked.
       inp.addEventListener('change', () => {
@@ -522,7 +539,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
         const btn = root.querySelector(`[data-action="toggleSet"][data-ei="${ei}"][data-si="${si}"]`);
         if (btn) { btn.setAttribute('aria-pressed', 'false'); btn.style.background = 'var(--fill)'; btn.style.color = 'var(--text2)'; btn.closest('[data-row]').style.background = ''; }
         inp.style.boxShadow = 'inset 0 0 0 2px var(--danger)';
-        paintTotals();
+        paintTotals(); paintRecords();
         toast(err.text);
       });
       inp.addEventListener('keydown', e => {
