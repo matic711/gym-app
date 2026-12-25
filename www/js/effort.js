@@ -5,9 +5,8 @@
 import { liftProgramsOf, liftPrescription } from './liftPrograms.js';
 import { programsOf, sessionPrescription } from './programs.js';
 import { experimentOf, sessionPlan, sessionsFor, isBench } from './experiment.js';
-import { fromIso } from './util.js';
+import { fromIso, same } from './util.js';
 
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const find = (st, id) => [...(st.active && !st.active.key ? Object.values(st.active) : [st.active]), ...(st.history || [])].find(e => e && e.id === id);
 const kindOf = rows => {
   const work = (rows || []).filter(r => r.working), limit = work.filter(r => r.confirm);

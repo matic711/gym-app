@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml, setsHtml, plural } from '../util.js';
+import { fromIso, fmtDate, fmtDateShort, fmtNum, fmtNum1, escapeHtml, setsHtml, plural, fmtKg } from '../util.js';
 import { exerciseHistory, lightDays } from '../stats.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { recommend, ruleFor, effectiveRule, setRule, setDp } from '../progression.js';
@@ -57,9 +57,6 @@ const RANGES = [
   { label: 'Vse', days: null }
 ];
 
-function fmtKg(kg) {
-  return Number.isInteger(kg) ? fmtNum(kg) : fmtNum1(kg);
-}
 
 function computeViewModel(name, metricIdx, rangeIdx) {
   const all = exerciseHistory(store.data, name);

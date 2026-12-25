@@ -1,11 +1,11 @@
 // The same few actions for every kind of running program — a lift program, a
 // full program and the bench experiment: skip a session, correct the max,
 // return after a break, change the weight step.
-import { isoDate, daysApart } from './util.js';
+import { isoDate, daysApart, same } from './util.js';
 import { LIFTS, programsOf, fullProgramByKey, nextFullSession, programWorkouts, fullProgramLifts, fullMaxInfo, closeFullProgram, sessionsOf, sessionWeek, sessionPrescription } from './programs.js';
-import { liftProgramsOf, liftProgramByKey, liftDone, nextLiftSession, liftPrescription, upcomingLiftIdx, liftWhere } from './liftPrograms.js';
+import { liftProgramsOf, liftDone, nextLiftSession, liftPrescription, upcomingLiftIdx, liftWhere } from './liftPrograms.js';
 import { experimentOf, programByKey, doneSessions, nextSession, benchMaxInfo, closeProgram, sessionsFor } from './experiment.js';
-import { skippedIdx, stepAt, DEFAULT_STEP, roundStep } from './programTweaks.js';
+import { skippedIdx, stepAt } from './programTweaks.js';
 
 const lastDate = done => done.reduce((a, d) => (d.workout.dateISO > a ? d.workout.dateISO : a), '');
 
@@ -151,7 +151,6 @@ export const STEPS = [2.5, 1.25, 1];
 
 // ---- which session a finished workout belongs to ------------------------------------
 
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const namesOf = (data, r, idx) => {
   if (r.kind === 'bench') return ['Bench Press'];
   const p = r.kind === 'full' ? sessionPrescription(data, r.entry, idx) : liftPrescription(data, r.entry, idx);
@@ -202,4 +201,3 @@ export function linkWorkout(data, w, r, idx) {
   const stand = mine.length ? mine : worked.filter(e => r.kind === 'lift' && same(LIFTS[r.lift].name, e.name)).slice(0, 1);
   for (const e of stand) e[key] = { id: r.entry.id, idx };
 }
-export const nextIdxs = (data, r, n) => (r.kind === 'lift' ? upcomingLiftIdx(data, r.entry, n) : Array.from({ length: n }, (_, i) => r.idx + i));

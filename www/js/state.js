@@ -1,6 +1,7 @@
 import { SL_TO_EN } from './exercises.js';
 import { lockRanges } from './progression.js';
 import { statsChanged } from './stats.js';
+import { dropOldTrash } from './trash.js';
 
 const STORAGE_KEY = 'gymapp:v1';
 const DAILY_KEY = 'gymapp:v1:daily';     // last good copy, at most one a day
@@ -68,7 +69,7 @@ export function isPristine(data) {
   const any = o => !!o && Object.keys(o).length > 0;
   const runs = st => !!st && (any(st.active) || any(st.history));
   const sig = list => list.map(t => [t.name, ...t.exercises.map(e => e.name)].join('|')).join('\n');
-  if (data.workouts.length || any(data.wellness) || data.activeWorkout || any(data.photos)) return false;
+  if (data.workouts.length || any(data.wellness) || data.activeWorkout || any(data.photos) || any(data.trash)) return false;
   if (data.nutrition && (any(data.nutrition.log) || any(data.nutrition.products))) return false;
   if (runs(data.programs) || runs(data.liftPrograms) || runs(data.experiment)) return false;
   if (data.weekPlan && data.weekPlan.days.some(d => d.templateId || any(d.lifts))) return false;
@@ -135,6 +136,7 @@ function migrate(data) {
     data.meta.englishExerciseNames = true;
   }
   if (data.settings && data.workouts) lockRanges(data);
+  dropOldTrash(data);
   return data;
 }
 

@@ -1,14 +1,13 @@
 // Weekly plan: for every weekday a template (e.g. Pull) and the program
 // sessions of single lifts (deadlift program, bench experiment). "Danes" on
 // Domov builds today's workout from it: program lifts first, then the template.
-import { dowMon, addDays, isoDate, startOfWeek } from './util.js';
+import { dowMon, addDays, isoDate, startOfWeek, same } from './util.js';
 import { LIFTS, programsOf, fullProgramByKey, nextFullSession, workoutForSession, sessionPrescription, sessionsOf as fullSessionsOf, sessionWeek } from './programs.js';
 import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises, liftPrescription, whereText, upcomingLiftIdx } from './liftPrograms.js';
 import { experimentOf, nextSession as nextBenchSession, sessionPlan as benchSessionPlan } from './experiment.js';
 
 export const DAY_NAMES = ['Ponedeljek', 'Torek', 'Sreda', 'Četrtek', 'Petek', 'Sobota', 'Nedelja'];
 export const DAY_SHORT = ['Pon', 'Tor', 'Sre', 'Čet', 'Pet', 'Sob', 'Ned'];
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 export function weekPlanOf(data) {
   if (!data.weekPlan || !Array.isArray(data.weekPlan.days) || data.weekPlan.days.length !== 7) {

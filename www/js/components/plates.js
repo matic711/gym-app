@@ -1,5 +1,5 @@
+import { fmtKg } from '../util.js';
 // Which plates go on the bar for a weight.
-import { fmtKg } from '../programs.js';
 
 export const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 export const ALL_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25, 1, 0.5, 0.25];

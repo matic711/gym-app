@@ -1,10 +1,12 @@
 // The sheet that starts a program: the 1RMs its weights come from (edited in the
 // 1RM sheet, like everywhere else), what it replaces, and its own questions.
 import { store } from '../state.js';
-import { LIFTS, CORE, getOneRm, estimateOneRm, readOneRm, fmtKg } from '../programs.js';
+import {
+  LIFTS, CORE, getOneRm, estimateOneRm, readOneRm
+} from '../programs.js';
 import { openSheet, sheetBtn } from './dialog.js';
 import { openOneRm, tooLightNote } from './oneRm.js';
-import { escapeHtml } from '../util.js';
+import { escapeHtml, fmtKg } from '../util.js';
 
 const text = (t, color) => `<div style="font-size: 13px; line-height: 1.4; color: ${color}">${t}</div>`;
 

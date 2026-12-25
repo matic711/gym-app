@@ -11,8 +11,7 @@ import { ALL_PLATES, DEFAULT_PLATES } from '../components/plates.js';
 import { STEPS, setLoadStep } from '../programAdmin.js';
 import { gateUntil } from '../reminders.js';
 import { ACCENTS, isDark } from '../theme.js';
-import { fmtKg } from '../programs.js';
-import { escapeHtml, toNum, plural } from '../util.js';
+import { escapeHtml, toNum, plural, fmtKg } from '../util.js';
 
 // options: labels, or [value, label] pairs
 function segButtons(options, current, onKey) {

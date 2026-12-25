@@ -170,7 +170,6 @@ export function progressionSets(session, rule, prevTop = 0) {
   return { top, sets: normal.filter(s => s.kg === top), normal, tests };
 }
 
-function roundTo(x, step) { return Math.max(step, Math.round(x / step) * step); }
 
 function fmt(kg) { return Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
 

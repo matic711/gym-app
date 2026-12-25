@@ -1,15 +1,13 @@
 import { toolsHtml, wireTools } from '../components/programTools.js';
 import { store, uid } from '../state.js';
-import { fromIso, fmtDate, fmtDateShort, escapeHtml } from '../util.js';
+import { fromIso, fmtDate, fmtDateShort, escapeHtml, fmtKg } from '../util.js';
 import { lineChartHtml } from '../components/lineChart.js';
 import { programsOf, stopFullProgram, fullProgramLifts } from '../programs.js';
 import { openOneRm } from '../components/oneRm.js';
 import { openStartSheet } from '../components/startSheet.js';
 import { liftProgramsOf, liftProgramByKey, stopLiftProgram } from '../liftPrograms.js';
 import {
-  PROGRAMS, PER_WEEK, BENCH, programByKey, experimentOf, nextSession, sessionPlan, doneSessions,
-  computeResult, resultText, startProgram, stopProgram, suggestedNext, fmtKg, repsTestKg,
-  sessionsFor, planStatus, makePlan, acceptPlan
+  PROGRAMS, PER_WEEK, BENCH, programByKey, experimentOf, nextSession, sessionPlan, doneSessions, computeResult, resultText, startProgram, stopProgram, suggestedNext, repsTestKg, sessionsFor, planStatus, makePlan, acceptPlan
 } from '../experiment.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;

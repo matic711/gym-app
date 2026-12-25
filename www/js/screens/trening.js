@@ -2,6 +2,8 @@ import { store } from '../state.js';
 import { MONTHS, isoDate, addDays, startOfWeek, fromIso, DOW_SHORT, fmtDateShort, fmtNum, workoutVolume, workoutSetCount, escapeHtml, plural } from '../util.js';
 import { breaksHtml, wireTools } from '../components/programTools.js';
 import { toast } from '../components/dialog.js';
+import { askDeleteWorkout, openTrash } from '../components/trashSheet.js';
+import { trashOf } from '../trash.js';
 import { nextFullSession } from '../programs.js';
 import { nextSession as nextBenchSession } from '../experiment.js';
 
@@ -46,7 +48,7 @@ function computeViewModel() {
     };
   });
 
-  return { week, monLabel, sunLabel, history, left: data.workouts.length - sorted.length };
+  return { week, monLabel, sunLabel, history, left: data.workouts.length - sorted.length, deleted: trashOf(data).length };
 }
 
 function template(vm) {
@@ -69,7 +71,7 @@ function template(vm) {
 </div>
 <div style="font-size: 14px; font-weight: 600; color: var(--text2); flex-shrink: 0">${h.vol}</div>
 </a>
-<button type="button" data-action="deleteWorkout" data-id="${escapeHtml(h.id)}" aria-label="Izbriši trening ${h.name}" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
+<button type="button" data-action="deleteWorkout" data-id="${escapeHtml(h.id)}" aria-label="Izbriši trening ${h.name}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M10 11v7M14 11v7"></path></svg>
 </button>
 </div>`).join('') : `
@@ -135,6 +137,7 @@ ${(() => {
 ${historyHtml}
 </section>
 ${vm.left > 0 ? `<button type="button" data-action="more" style="height: 48px; border: 0; border-radius: 16px; background: var(--card); color: var(--accentText); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow)">Pokaži starejše (${vm.left})</button>` : ''}
+${vm.deleted ? `<button type="button" data-action="trash" style="height: 44px; border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Izbrisani treningi (${vm.deleted})</button>` : ''}
 </main>`;
 }
 
@@ -152,10 +155,9 @@ export function mount(root, ctx) {
       const id = el.getAttribute('data-id');
       const w = store.data.workouts.find(x => x.id === id);
       if (!w) return;
-      if (!confirm(`Izbrišem trening "${w.name}"? Tega dejanja ni mogoče razveljaviti.`)) return;
-      store.data.workouts = store.data.workouts.filter(x => x.id !== id);
-      store.save();
+      askDeleteWorkout(w);
     }));
+    root.querySelector('[data-action="trash"]')?.addEventListener('click', openTrash);
   }
   render();
   return store.subscribe(render);

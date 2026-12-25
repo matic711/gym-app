@@ -1,10 +1,10 @@
 import { store } from '../state.js';
-import { escapeHtml, toNum, validKg, validReps, isoDate, MAX_KG, MAX_REPS, plural } from '../util.js';
+import { escapeHtml, toNum, validKg, validReps, isoDate, MAX_KG, MAX_REPS, plural, fmtKg } from '../util.js';
 import { openExercisePicker } from '../components/exercisePicker.js';
 import { openSetSheet } from '../components/workoutSheets.js';
+import { askDeleteWorkout } from '../components/trashSheet.js';
 import { bodyweightLike } from '../progression.js';
 import { programLinks, linkWorkout } from '../programAdmin.js';
-import { fmtKg } from '../programs.js';
 
 function cloneWorkout(w) {
   return {
@@ -219,11 +219,7 @@ export function mount(root, ctx) {
     }));
     root.querySelector('[data-action="save"]').addEventListener('click', save);
     root.querySelector('[data-action="delete"]').addEventListener('click', () => {
-      if (!confirm(`Izbrišem trening "${original.name}"? Tega dejanja ni mogoče razveljaviti.`)) return;
-      store.data.workouts = store.data.workouts.filter(w => w.id !== original.id);
-      dirty = false;
-      store.save();
-      ctx.navigate('trening');
+      askDeleteWorkout(original, () => { dirty = false; ctx.navigate('trening'); });
     });
   }
 

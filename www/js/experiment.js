@@ -1,7 +1,7 @@
 // Bench press experiment: one program after another, bench twice a week, each
 // program with its own test, to see which one brings the most. Loads are a
 // percentage of the 1RM the program started with.
-import { isoDate, fromIso, addDays, startOfWeek } from './util.js';
+import { isoDate, fromIso, addDays, startOfWeek, fmtKg } from './util.js';
 import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep } from './programTweaks.js';
 
 export const BENCH = 'Bench Press';
@@ -9,8 +9,6 @@ export const PER_WEEK = 2;
 export function isBench(name) { return String(name || '').trim().toLowerCase() === 'bench press'; }
 
 const r25 = kg => Math.round(kg / 2.5) * 2.5;
-const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
-export function fmtKg(kg) { return Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
 
 // A block of working sets: sets × reps at pct % of the 1RM.
 const B = (sets, reps, pct, extra = {}) => ({ sets, reps, pct, ...extra });

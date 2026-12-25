@@ -7,6 +7,7 @@ import {
   addEntry, updateEntry, removeEntry, saveProduct, deleteProduct, ownProducts, readAmount, MAX_GRAMS, MAX_KCAL
 } from '../nutrition.js';
 import { scanBarcode } from '../scanner.js';
+import { toast } from './dialog.js';
 
 function f1(n) { return n == null ? '' : String(Math.round(n * 10) / 10).replace('.', ','); }
 
@@ -196,9 +197,10 @@ ${product.source === 'own' ? `<button type="button" data-action="editProduct" st
     s.close();
   });
   s.el.querySelector('[data-action="delete"]')?.addEventListener('click', () => {
-    removeEntry(store.data, iso, entry.id);
+    const back = removeEntry(store.data, iso, entry.id);
     store.save();
     s.close();
+    toast('Vnos je izbrisan.', { action: 'Razveljavi', ms: 8000, onAction: () => { back(); store.save(); } });
   });
   s.el.querySelector('[data-action="editProduct"]')?.addEventListener('click', () => {
     const typed = gIn.value;

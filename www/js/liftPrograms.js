@@ -2,11 +2,13 @@
 // next to each other. A program is a cycle of a few weeks, usually ending with
 // a new max; it repeats with that max until stopped. Results per cycle.
 // Exercises of a lift session are tagged with ex.liftProgram = { id, idx }.
-import { isoDate, addDays, startOfWeek } from './util.js';
+import { isoDate, addDays, startOfWeek, same } from './util.js';
 import { LIFTS, getOneRm, setOneRm } from './programs.js';
 import { NUCKOLS } from './liftProgramsData.js';
 import { LIFTVAULT } from './liftProgramsVault.js';
-import { makeEngine, prescribe, rpePct, exIn, same } from './programEngine.js';
+import {
+  makeEngine, prescribe, rpePct, exIn
+} from './programEngine.js';
 import { skippedIdx, startStep, emptyRow } from './programTweaks.js';
 
 export { rpePct };

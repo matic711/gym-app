@@ -3,7 +3,7 @@
 // programs can be compared over the years: strength per lift, bodyweight and
 // progress photos. Workouts started from a program carry its prescription and
 // are tagged with { id, idx } when finished.
-import { isoDate, fromIso, addDays, startOfWeek } from './util.js';
+import { isoDate, fromIso, addDays, startOfWeek, fmtKg, same, f25 } from './util.js';
 import { EXERCISE_LIBRARY } from './exercises.js';
 import { exerciseHistory } from './stats.js';
 import { recommend } from './progression.js';
@@ -24,9 +24,6 @@ export const LIFTS = {
 export const CORE = ['bench', 'squat', 'deadlift', 'ohp'];
 
 const r25 = kg => Math.round(kg / 2.5) * 2.5;
-const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
-export function fmtKg(kg) { return kg == null ? '—' : Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const fiveRm = oneRm => oneRm / (1 + 5 / 30);
 
 export function muscleOf(name) {

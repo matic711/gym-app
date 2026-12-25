@@ -211,10 +211,13 @@ export function updateEntry(data, iso, id, product, grams, meal) {
   if (e) Object.assign(e, { grams, meal }, productFields({ ...product, key: product.key || e.productKey }));
 }
 
+// Returns a function that puts the entry back.
 export function removeEntry(data, iso, id) {
-  const n = ensureNutrition(data);
-  n.log[iso] = (n.log[iso] || []).filter(x => x.id !== id);
+  const n = ensureNutrition(data), list = n.log[iso] || [];
+  const at = list.findIndex(x => x.id === id), gone = list[at];
+  n.log[iso] = list.filter(x => x.id !== id);
   if (!n.log[iso].length) delete n.log[iso];
+  return () => { if (gone) (n.log[iso] = n.log[iso] || []).splice(at, 0, gone); };
 }
 
 // Rough starting goals from bodyweight: protein 2 g/kg, fat 0.9 g/kg,

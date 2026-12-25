@@ -1,14 +1,15 @@
 // The 1RM of the four lifts: one sheet to change them, opened from everywhere
 // they are shown.
 import { store } from '../state.js';
-import { readOneRm, RM_MIN, RM_MAX, LIFTS, CORE, getOneRm, setOneRm, estimateOneRm, sessionsOf, sessionPrescription, fmtKg } from '../programs.js';
+import {
+  readOneRm, RM_MIN, RM_MAX, LIFTS, CORE, getOneRm, setOneRm, estimateOneRm, sessionsOf, sessionPrescription
+} from '../programs.js';
 import { liftProgramByKey, liftPrescription } from '../liftPrograms.js';
 import { sessionsFor, sessionPlan } from '../experiment.js';
 import { BAR } from '../programTweaks.js';
-import { same } from '../programEngine.js';
 import { runningPrograms, maxInfo, correctMax, oneRmChanged } from '../programAdmin.js';
 import { ask, openSheet, sheetBtn } from './dialog.js';
-import { escapeHtml } from '../util.js';
+import { escapeHtml, fmtKg, same } from '../util.js';
 
 const RM_HINT = 'Največja teža, ki jo dvigneš enkrat. Če je ne veš: teža, ki jo zmoreš petkrat, plus 15 %.';
 const kgText = kg => `${fmtKg(Math.round(kg * 10) / 10)} kg`;

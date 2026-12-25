@@ -4,14 +4,12 @@
 // (its max) or to none (accessories by feel). Maxes start from the 1RMs, move
 // with AMAP rules and estimated 1RMs week by week, and a test sets the next
 // cycle's max.
+import { fmtKg, same } from './util.js';
 import { exerciseHistory } from './stats.js';
 import { EXERCISE_LIBRARY } from './exercises.js';
 import { editsAt, ratio, stepAt, floorStep, roundStep, BAR } from './programTweaks.js';
 
-export const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
 export const r25 = kg => Math.round(kg / 2.5) * 2.5;
-export const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-const fmtKg = kg => (kg == null ? '—' : Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','));
 
 // RPE chart (RTS / Mike Tuchscherer): % of 1RM for 1–12 reps at an RPE.
 const RPE_CHART = {

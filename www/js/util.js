@@ -14,6 +14,12 @@ export function fmtDate(d) { return `${d.getDate()}. ${MONTHS[d.getMonth()]}`; }
 export function fmtDateShort(d) { return `${d.getDate()}. ${MONTHS_SHORT[d.getMonth()]}`; }
 export function fmtNum(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 export function fmtNum1(n) { return (Math.round(n * 10) / 10).toFixed(1).replace('.', ','); }
+// A weight as it was typed: 60 → "60", 61.25 → "61,25".
+export const fmtKg = kg => (kg == null ? '—' : String(Math.round(kg * 100) / 100).replace('.', ','));
+// Down to the nearest 2.5 kg.
+export const f25 = kg => Math.floor(kg / 2.5 + 1e-9) * 2.5;
+// The same exercise name, however it was typed.
+export const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 // Slovenian noun forms for 1 / 2 / 3–4 / 5+ (e.g. ['vaja', 'vaji', 'vaje', 'vaj']).
 export function plural(n, forms) {

@@ -1,5 +1,5 @@
 import { store, uid } from '../state.js';
-import { fmtNum, escapeHtml, fromIso, fmtDateShort, toNum, plural } from '../util.js';
+import { fmtNum, escapeHtml, fromIso, fmtDateShort, toNum, plural, fmtKg } from '../util.js';
 import { openExercisePicker } from '../components/exercisePicker.js';
 import { openSetSheet, openExerciseSheet, openRestSheet } from '../components/workoutSheets.js';
 import { ask, toast } from '../components/dialog.js';
@@ -7,7 +7,9 @@ import { lockRanges, setDp, effectiveRule, bodyweightLike } from '../progression
 import { plateauFor } from '../plateau.js';
 import { exerciseHistory } from '../stats.js';
 import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.js';
-import { LIFTS, fmtKg } from '../programs.js';
+import {
+  LIFTS
+} from '../programs.js';
 import {
   recFor, planRows, planFor, prevFor, fitRows, tick, untick, emptySet, isWarmRow, kgText, groupOf, nextSet, cleanGroups, restSecFor,
   finishState, savedWorkout, programShare, commitWorkout, lastNote, exKey, elapsedMs, repsText
@@ -452,10 +454,17 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     stopRest();
     gone = true;
     clearTimeout(saveTimer); saveTimer = null;
+    const dropped = active();
     store.data.activeWorkout = null;
     store.save();
     keepAwake(false);
     ctx.navigate('trening');
+    toast('Trening je zavržen.', { action: 'Razveljavi', ms: 8000, onAction: () => {
+      if (store.data.activeWorkout) { toast('Drug trening že teče.'); return; }
+      store.data.activeWorkout = dropped;
+      store.save();
+      ctx.navigate('nov');
+    } });
   }
 
   function wire() {
@@ -475,7 +484,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     on('finish', finish);
     on('discard', async () => {
       const st = finishState(active());
-      const a = await ask({ title: 'Zavržem trening?', text: st.done ? `Izbrisane bodo opravljene serije (${st.done}). Tega ni mogoče razveljaviti.` : 'Trening se ne shrani.', buttons: [{ key: 'yes', label: 'Zavrzi trening', kind: 'danger' }, { key: 'no', label: 'Nadaljuj trening', kind: 'quiet' }] });
+      const a = await ask({ title: 'Zavržem trening?', text: st.done ? `Opravljene serije (${st.done}) se ne shranijo.` : 'Trening se ne shrani.', buttons: [{ key: 'yes', label: 'Zavrzi trening', kind: 'danger' }, { key: 'no', label: 'Nadaljuj trening', kind: 'quiet' }] });
       if (a === 'yes') dropWorkout();
     });
     on('saveTemplate', () => {

@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { isoDate, addDays, fromIso, startOfWeek, fmtDateShort, workoutVolume, fmtNum, fmtNum1, escapeHtml, plural, MONTHS, MONTHS_SHORT } from '../util.js';
+import { isoDate, addDays, fromIso, startOfWeek, fmtDateShort, workoutVolume, fmtNum, fmtNum1, escapeHtml, plural, MONTHS, MONTHS_SHORT, fmtKg } from '../util.js';
 import { allExercises, exerciseHistory } from '../stats.js';
 import { formReport, exerciseSessions, strengthChange, sleepMinutes, hm } from '../analysis.js';
 import { detectPlateaus } from '../plateau.js';
@@ -21,7 +21,6 @@ const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
 const DAY_MS = 86400000;
 
 function mean(xs) { return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }
-function fmtKg(kg) { return Number.isInteger(kg) ? fmtNum(kg) : fmtNum1(kg); }
 function daysBetween(a, b) { return Math.round((b - a) / DAY_MS); }
 function capital(s) { return s.replace(/^./, c => c.toUpperCase()); }
 
@@ -117,10 +116,6 @@ function deltaHtml(cur, prev, { fmt, goodWhenUp = true, unit = '' } = {}) {
   if (Math.abs(d) < 1e-6) return `<span style="font-size: 12px; font-weight: 600; color: var(--text2)">= kot prej</span>`;
   const good = goodWhenUp ? d > 0 : d < 0;
   return `<span style="font-size: 12px; font-weight: 600; color: ${good ? 'var(--good)' : 'var(--danger)'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}${unit} glede na prej</span>`;
-}
-function pctDeltaHtml(change, goodWhenUp = true) {
-  if (change == null) return '';
-  return deltaHtml(change, 0, { fmt: v => `${fmtNum1(v * 100)} %`, goodWhenUp });
 }
 
 function barChartHtml(values, { min, max, color, labels, goal, goalLabel, yLabels, height = 110, yWidth = 34 }) {

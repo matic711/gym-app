@@ -4,7 +4,7 @@
 // count as progress nor reset anything.
 import { exerciseHistory, allExercises } from './stats.js';
 import { workingSets, progressionSets, effectiveRule } from './progression.js';
-import { isoDate, addDays, fromIso } from './util.js';
+import { isoDate, addDays, fromIso, fmtKg } from './util.js';
 import { sleepMinutes } from './analysis.js';
 
 const DAY_MS = 86400000;
@@ -38,7 +38,6 @@ const VARIATIONS = {
 };
 
 function daysBetween(aIso, bIso) { return Math.round((fromIso(bIso) - fromIso(aIso)) / DAY_MS); }
-function fmtKg(kg) { return Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
 
 function sessionScore(session, rule) {
   const ws = rule ? progressionSets(session, rule) : workingSets(session);

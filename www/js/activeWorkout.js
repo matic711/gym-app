@@ -5,9 +5,8 @@ import { recommend, bodyweightLike } from './progression.js';
 import { isBench, experimentRec, experimentOf, tagWorkout } from './experiment.js';
 import { programRec, tagFullWorkout } from './programs.js';
 import { liftRec, tagLiftWorkout } from './liftPrograms.js';
-import { toNum, validKg, validReps, MAX_KG, MAX_REPS, isoDate, fromIso } from './util.js';
+import { toNum, validKg, validReps, MAX_KG, MAX_REPS, isoDate, fromIso, same } from './util.js';
 
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 export const exKey = name => String(name || '').trim().toLowerCase();
 export const kgText = kg => (kg == null || Number.isNaN(Number(kg)) ? '' : String(Math.round(kg * 100) / 100).replace('.', ','));
 const filled = v => String(v ?? '').trim() !== '';

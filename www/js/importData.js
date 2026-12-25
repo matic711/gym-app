@@ -240,6 +240,7 @@ export function readBackup(raw) {
   d.workouts = d.workouts.map(w => cleanWorkout(w, lost)).filter(Boolean);
   lost.workouts = total - d.workouts.length;
   if (total && !d.workouts.length) return { error: 'V datoteki ni nobenega berljivega treninga, zato je nisem uporabil. Podatki v aplikaciji so ostali, kot so bili.' };
+  if (d.trash != null) d.trash = list(d.trash).filter(isObj).map(t => ({ at: num(t.at, 0) ?? 0, pos: num(t.pos, 0) ?? 0, workout: cleanWorkout(t.workout, { exercises: 0, sets: 0 }) })).filter(t => t.workout);
   d.settings = cleanSettings(d.settings);
   d.meta = isObj(d.meta) ? d.meta : {};
   if (d.meta.seenReports != null) d.meta.seenReports = list(d.meta.seenReports).filter(k => typeof k === 'string');

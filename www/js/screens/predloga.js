@@ -2,7 +2,7 @@
 import { store, uid } from '../state.js';
 import { escapeHtml, plural } from '../util.js';
 import { openExercisePicker } from '../components/exercisePicker.js';
-import { ask } from '../components/dialog.js';
+import { ask, toast } from '../components/dialog.js';
 import { weekPlanOf } from '../weekPlan.js';
 
 const icon = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
@@ -96,11 +96,18 @@ export function mount(root, ctx) {
         buttons: [{ key: 'yes', label: 'Izbriši predlogo', kind: 'danger' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
       });
       if (a !== 'yes') return;
-      store.data.templates = store.data.templates.filter(t => t.id !== original.id);
-      for (const d of weekPlanOf(store.data).days) if (d.templateId === original.id) d.templateId = null;
+      const at = store.data.templates.findIndex(t => t.id === original.id);
+      const [gone] = store.data.templates.splice(at, 1);
+      const planned = weekPlanOf(store.data).days.filter(d => d.templateId === original.id);
+      for (const d of planned) d.templateId = null;
       dirty = false;
       store.save();
       leave();
+      toast('Predloga je izbrisana.', { action: 'Razveljavi', ms: 8000, onAction: () => {
+        store.data.templates.splice(at, 0, gone);
+        for (const d of planned) if (!d.templateId) d.templateId = gone.id;
+        store.save();
+      } });
     });
   }
   render();

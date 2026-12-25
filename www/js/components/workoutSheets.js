@@ -1,8 +1,7 @@
 // Sheets of the workout in progress: one set, one exercise, rest.
 import { store, uid } from '../state.js';
 import { openSheet, sheetBtn } from './dialog.js';
-import { escapeHtml, toNum, validKg } from '../util.js';
-import { fmtKg } from '../programs.js';
+import { escapeHtml, toNum, validKg, fmtKg } from '../util.js';
 import { warmups } from '../programEngine.js';
 import { barbellLike, platesText } from './plates.js';
 import { groupOf, linkNext, splitGroup, cleanGroups, exKey, emptySet, kgText, planRows, isWarmRow } from '../activeWorkout.js';

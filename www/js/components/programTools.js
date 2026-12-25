@@ -1,10 +1,12 @@
 // Tools of a running program, the same on Programi, Bench eksperiment and Domov:
 // skip the next session, correct the max, come back after a break.
 import { store } from '../state.js';
-import { LIFTS, RM_MIN, RM_MAX, getOneRm, fmtKg } from '../programs.js';
+import {
+  LIFTS, RM_MIN, RM_MAX, getOneRm
+} from '../programs.js';
 import { runningPrograms, runningProgram, maxInfo, correctMax, openEdit, undoEdit, skipNext, lastSkip, undoSkip, isLastSession, breakInfo, applyBreak, keepAfterBreak } from '../programAdmin.js';
 import { ask, openSheet, sheetBtn, toast } from './dialog.js';
-import { escapeHtml, fromIso, fmtDateShort, plural, toNum } from '../util.js';
+import { escapeHtml, fromIso, fmtDateShort, plural, toNum, fmtKg } from '../util.js';
 
 const link = (tool, key, label, color = 'var(--accentText)') => `<button type="button" data-tool="${tool}" data-prog="${key}" style="border: 0; background: transparent; padding: 9px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
 const label = l => (l === 'ohp' ? 'OHP' : LIFTS[l].label);

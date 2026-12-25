@@ -1,6 +1,6 @@
 // Weekly and monthly reports, computed on the fly from the stored data, so any
 // past week or month can be opened again.
-import { isoDate, addDays, fromIso, startOfWeek, fmtDateShort, workoutVolume, plural, MONTHS } from './util.js';
+import { isoDate, addDays, fromIso, startOfWeek, fmtDateShort, workoutVolume, plural, MONTHS, fmtKg } from './util.js';
 import { exerciseHistory, allExercises } from './stats.js';
 import { workingSets, progressionSets, effectiveRule } from './progression.js';
 import { progressDates, detectPlateaus } from './plateau.js';
@@ -34,7 +34,6 @@ function wellnessIn(data, fromIso_, toIso_) {
   return Object.entries(data.wellness).filter(([iso]) => iso >= fromIso_ && iso <= toIso_).sort(([a], [b]) => a.localeCompare(b));
 }
 
-function fmtKg(kg) { return Number.isInteger(kg) ? String(kg) : String(kg).replace('.', ','); }
 
 // New heaviest working weight (or more reps at the heaviest weight ever) in the period.
 export function recordsIn(data, p) {

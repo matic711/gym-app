@@ -1,10 +1,8 @@
 import { store, uid, isoDate } from '../state.js';
-import { fromIso, fmtDate, fmtDateShort, escapeHtml, plural } from '../util.js';
+import { fromIso, fmtDate, fmtDateShort, escapeHtml, plural, fmtKg } from '../util.js';
 import { hm } from '../analysis.js';
 import {
-  LIFTS, CORE, FULL_PROGRAMS, GROUPS, fullProgramByKey, programsOf, getOneRm,
-  nextFullSession, sessionPrescription, sessionsOf, sessionWeek, programWorkouts, workoutForSession, startFullProgram,
-  stopFullProgram, resumeFullProgram, fullProgramLifts, programResult, correlation, fmtKg
+  LIFTS, CORE, FULL_PROGRAMS, GROUPS, fullProgramByKey, programsOf, getOneRm, nextFullSession, sessionPrescription, sessionsOf, sessionWeek, programWorkouts, workoutForSession, startFullProgram, stopFullProgram, resumeFullProgram, fullProgramLifts, programResult, correlation
 } from '../programs.js';
 import { experimentOf, stopProgram as stopBenchProgram } from '../experiment.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';

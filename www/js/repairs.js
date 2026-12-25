@@ -2,10 +2,9 @@
 import { liftProgramsOf, liftPrescription } from './liftPrograms.js';
 import { programsOf, sessionPrescription } from './programs.js';
 import { experimentOf, sessionPlan, isBench, BENCH } from './experiment.js';
-import { fromIso } from './util.js';
+import { fromIso, same } from './util.js';
 import { statsChanged, exerciseHistory, e1rm } from './stats.js';
 
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 // New installs used to get a bench 1RM of 110 kg that nobody had typed in. It
 // stays with everyone who has used it or trains bench at about that level;
