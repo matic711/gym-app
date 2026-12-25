@@ -42,7 +42,7 @@ function template(selected) {
 </div>
 ${meal.entries.map((e, i) => {
       const mm = macrosFor(e);
-      return `<button type="button" data-entry="${e.id}" style="width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 10px 0; font: inherit; color: var(--text); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center">
+      return `<button type="button" data-entry="${escapeHtml(e.id)}" style="width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: transparent; padding: 10px 0; font: inherit; color: var(--text); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center">
 <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 15px; font-weight: 600">${escapeHtml(e.name)}</span><span style="font-size: 12px; color: var(--text2)">${escapeHtml([e.brand, `${f0(e.grams)} g`].filter(Boolean).join(' · '))} · B ${f0(mm.protein)} · OH ${f0(mm.carbs)} · M ${f0(mm.fat)}</span></span>
 <span style="font-size: 15px; font-weight: 700; flex-shrink: 0">${f0(mm.kcal)} <span style="font-size: 12px; font-weight: 500; color: var(--text2)">kcal</span></span>
 </button>`;

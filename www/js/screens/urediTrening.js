@@ -41,7 +41,7 @@ ${ex.sets.map((s, si) => `
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
 </button>
 </div>
-${s.note || s.rpe ? `<div style="padding: 0 52px 2px; font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${[s.rpe ? `RPE ${fmtKg(s.rpe)}` : '', escapeHtml(s.note || '')].filter(Boolean).join(' · ')}</div>` : ''}`).join('')}
+${s.note || s.rpe ? `<div style="padding: 0 52px 2px; font-size: 13px; color: var(--text2); overflow-wrap: anywhere">${[s.rpe ? `RPE ${escapeHtml(fmtKg(s.rpe))}` : '', escapeHtml(s.note || '')].filter(Boolean).join(' · ')}</div>` : ''}`).join('')}
 <button type="button" data-action="addSet" data-ei="${ei}" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; margin: 4px 4px 0">+ Dodaj serijo</button>
 </section>`).join('');
 
@@ -67,11 +67,11 @@ Prekliči
 <div style="display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px">
 <div style="display: flex; flex-direction: column; gap: 6px">
 <label for="datum-treninga" style="${fieldLabel}">Datum</label>
-<input id="datum-treninga" type="date" max="${isoDate(new Date())}" value="${d.dateISO}" style="${fieldInput}">
+<input id="datum-treninga" type="date" max="${isoDate(new Date())}" value="${escapeHtml(d.dateISO)}" style="${fieldInput}">
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">
 <label for="trajanje-treninga" style="${fieldLabel}">Trajanje (min)</label>
-<input id="trajanje-treninga" type="text" inputmode="numeric" value="${d.durationMin}" style="${fieldInput}">
+<input id="trajanje-treninga" type="text" inputmode="numeric" value="${escapeHtml(d.durationMin)}" style="${fieldInput}">
 </div>
 </div>
 

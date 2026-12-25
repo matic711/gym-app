@@ -108,9 +108,9 @@ ${CORE.map(l => { const x = r.lifts[l]; return `<div style="background: var(--fi
 ${small(`Skupaj ${signed(r.totalDiff)}${r.perWeek != null ? ` (${signed(r.perWeek, ' kg/teden')})` : ''} · teža ${signed(r.weight.diff)} · ${r.done}/${r.planned} treningov${r.sleep != null ? ` · spanec ${hm(r.sleep)}` : ''}`, 'var(--text)')}
 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
 <span style="font-size: 12px; color: var(--text2)">Ocena:</span>
-${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${h.id}" data-v="${v}" aria-label="Ocena ${v}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
-${h.stopped && r.prog ? `<button type="button" data-action="resumeFull" data-id="${h.id}" style="height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Nadaljuj</button>` : ''}
-${r.photoPair ? `<button type="button" data-photos="${r.photoPair[0].id}:${r.photoPair[1].id}" style="margin-left: auto; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Slike prej/potem</button>` : ''}
+${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${escapeHtml(h.id)}" data-v="${v}" aria-label="Ocena ${v}" style="width: 30px; height: 30px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
+${h.stopped && r.prog ? `<button type="button" data-action="resumeFull" data-id="${escapeHtml(h.id)}" style="height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Nadaljuj</button>` : ''}
+${r.photoPair ? `<button type="button" data-photos="${escapeHtml(`${r.photoPair[0].id}:${r.photoPair[1].id}`)}" style="margin-left: auto; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Slike prej/potem</button>` : ''}
 </div>
 </div>`).join('');
   return card(`${h2('Rezultati programov')}<div>${rows}</div>`) + insightsHtml(results);
@@ -202,7 +202,7 @@ ${toolsHtml(data, 'lift:' + lift)}
     const nDone = liftDone(data, h.id).length;
     return `<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
 <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">${small(`${LIFTS[h.lift].label} · ${escapeHtml(p ? p.name : h.key)} · ${fmtDateShort(fromIso(h.startISO))}–${fmtDateShort(fromIso(h.endISO))}: ${res.length ? `${res.length} ${res.length === 1 ? 'cikel' : 'ciklov'}${gain != null ? `, ${signedKg(gain)}` : ''}` : `${nDone} ${nDone === 1 ? 'trening' : nDone === 2 ? 'treninga' : nDone <= 4 ? 'treningi' : 'treningov'}`}`, 'var(--text)')}${p ? small(`Ustavljen; nadaljuje se pri: ${liftNextWhere(data, h)}`) : ''}</div>
-${p ? `<button type="button" data-action="resumeLift" data-id="${h.id}" style="flex-shrink: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Nadaljuj</button>` : ''}
+${p ? `<button type="button" data-action="resumeLift" data-id="${escapeHtml(h.id)}" style="flex-shrink: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Nadaljuj</button>` : ''}
 </div>`;
   }).join('');
   return card(`${h2('Programi po dvigih')}

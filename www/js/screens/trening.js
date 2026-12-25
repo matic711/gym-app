@@ -40,7 +40,7 @@ function computeViewModel() {
       id: w.id,
       dow: DOW_ABBR[(d.getDay() + 6) % 7], day: d.getDate(),
       name: escapeHtml(w.name), month: newMonth ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : '',
-      meta: `${w.durationMin} min · ${plural(w.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ${plural(workoutSetCount(w), ['serija', 'seriji', 'serije', 'serij'])}`,
+      meta: `${Number(w.durationMin) || 0} min · ${plural(w.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ${plural(workoutSetCount(w), ['serija', 'seriji', 'serije', 'serij'])}`,
       vol: fmtNum(workoutVolume(w)) + ' kg',
       border: i && !newMonth ? 'border-top: 1px solid var(--line);' : ''
     };
@@ -69,7 +69,7 @@ function template(vm) {
 </div>
 <div style="font-size: 14px; font-weight: 600; color: var(--text2); flex-shrink: 0">${h.vol}</div>
 </a>
-<button type="button" data-action="deleteWorkout" data-id="${h.id}" aria-label="Izbriši trening ${h.name}" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
+<button type="button" data-action="deleteWorkout" data-id="${escapeHtml(h.id)}" aria-label="Izbriši trening ${h.name}" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: transparent; color: var(--text2); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0">
 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-9 0 1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M10 11v7M14 11v7"></path></svg>
 </button>
 </div>`).join('') : `

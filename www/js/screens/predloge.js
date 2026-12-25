@@ -24,7 +24,7 @@ function cardsHtml(templates) {
 <h3 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">${escapeHtml(t.name)}</h3>
 <div style="font-size: 13px; color: var(--text2)">${plural(t.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ~${Math.round(t.exercises.length * 9.2)} min</div>
 </div>
-<a href="#" data-action="start" data-id="${t.id}" style="height: 36px; padding: 0 14px; border-radius: 18px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 600; flex-shrink: 0">
+<a href="#" data-action="start" data-id="${escapeHtml(t.id)}" style="height: 36px; padding: 0 14px; border-radius: 18px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 600; flex-shrink: 0">
 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"></path></svg>
 Začni
 </a>

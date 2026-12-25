@@ -86,5 +86,5 @@ export function escapeHtml(str) {
 // only the reps.
 export function setsHtml(sets) {
   const kg = v => (Number.isInteger(v) ? fmtNum(v) : String(v).replace('.', ','));
-  return sets.map(s => `<span${s.warm ? ' style="opacity: 0.65"' : ''}>${Number(s.kg) ? `${kg(Number(s.kg))}×${s.reps}` : plural(Number(s.reps) || 0, ['ponovitev', 'ponovitvi', 'ponovitve', 'ponovitev'])}${s.warm ? ' ogr.' : ''}${s.rpe ? ` <span style="font-size: 12px">(RPE ${kg(Number(s.rpe))})</span>` : ''}</span>`).join(' · ');
+  return sets.map(s => `<span${s.warm ? ' style="opacity: 0.65"' : ''}>${Number(s.kg) ? `${kg(Number(s.kg))}×${Number(s.reps) || 0}` : plural(Number(s.reps) || 0, ['ponovitev', 'ponovitvi', 'ponovitve', 'ponovitev'])}${s.warm ? ' ogr.' : ''}${s.rpe ? ` <span style="font-size: 12px">(RPE ${kg(Number(s.rpe))})</span>` : ''}</span>`).join(' · ');
 }

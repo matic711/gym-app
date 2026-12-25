@@ -49,7 +49,7 @@ function computeViewModel() {
   const weekEndIso = isoDate(addDays(weekStart, 6));
 
   const weekWorkouts = data.workouts.filter(w => w.dateISO >= weekStartIso && w.dateISO <= weekEndIso);
-  const goal = data.settings.goalPerWeek;
+  const goal = Number(data.settings.goalPerWeek) || 0;
   const done = weekWorkouts.length;
   const ratio = Math.min(1, goal ? done / goal : 0);
   const circumference = 2 * Math.PI * 34;
@@ -104,7 +104,7 @@ function computeViewModel() {
     sleepH: sleepDur == null ? '—' : Math.floor(sleepDur / 60), sleepM: sleepDur == null ? '' : sleepDur % 60,
     sleepQuality: tw.quality != null ? `Kakovost ${tw.quality}/5` : sleepDur == null ? 'Ni vnosa za danes' : 'Kakovost ni vpisana',
     mood: MOOD_LABELS[tw.mood] || '—',
-    energy: tw.energy != null ? `Energija ${tw.energy}/10` : tw.mood == null ? 'Ni vnosa za danes' : 'Energija ni vpisana',
+    energy: tw.energy != null ? `Energija ${Number(tw.energy)}/10` : tw.mood == null ? 'Ni vnosa za danes' : 'Energija ni vpisana',
     volume: fmtNum(weekVolume),
     volumeMeta: `Ta teden · ${done} ${treningWord(done)}`,
     reminders: computeReminders(data, today), canStart: planConfigured(data) && startable(todayPlan(data)),
@@ -120,7 +120,7 @@ function computeViewModel() {
     lastWorkout: lastWorkout ? {
       id: lastWorkout.id,
       name: escapeHtml(lastWorkout.name),
-      meta: `${relDay(lastWorkout.dateISO, today)} · ${lastWorkout.durationMin} min · ${plural(lastWorkout.exercises.length, VAJ)}`
+      meta: `${relDay(lastWorkout.dateISO, today)} · ${Number(lastWorkout.durationMin) || 0} min · ${plural(lastWorkout.exercises.length, VAJ)}`
     } : null
   };
 }

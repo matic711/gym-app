@@ -93,7 +93,7 @@ function daysHtml(data) {
 <span style="font-size: 16px; font-weight: 700">${DAY_NAMES[i]}</span>
 <select data-day="${i}" aria-label="Trening za ${DAY_NAMES[i]}" style="max-width: 60%; height: 38px; border: 0; border-radius: 10px; background: var(--fill); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 0 10px">
 <option value="">Počitek / brez predloge</option>
-${data.templates.map(t => `<option value="${t.id}" ${d.templateId === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
+${data.templates.map(t => `<option value="${escapeHtml(t.id)}" ${d.templateId === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
 </select>
 </div>
 ${lifts.length ? `<div style="display: flex; gap: 6px; flex-wrap: wrap">${lifts.map(l => {

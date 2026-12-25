@@ -81,7 +81,7 @@ function template() {
 <span style="font-size: 16px">Treningov na teden</span>
 <div style="display: flex; align-items: center; gap: 4px">
 <button type="button" aria-label="Manj" data-action="goalDown" style="width: 36px; height: 32px; border: 0; border-radius: 8px; background: var(--fill); color: var(--text); font: inherit; font-size: 18px; cursor: pointer">−</button>
-<span style="width: 28px; text-align: center; font-size: 16px; font-weight: 600">${s.goalPerWeek}</span>
+<span style="width: 28px; text-align: center; font-size: 16px; font-weight: 600">${Number(s.goalPerWeek)}</span>
 <button type="button" aria-label="Več" data-action="goalUp" style="width: 36px; height: 32px; border: 0; border-radius: 8px; background: var(--fill); color: var(--text); font: inherit; font-size: 18px; cursor: pointer">+</button>
 </div>
 </div>
@@ -161,7 +161,7 @@ ${t.nutrition ? (() => {
 <section style="background: var(--card); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow)">
 <button type="button" data-action="editMorning" style="width: 100%; min-height: 52px; border: 0; background: transparent; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font: inherit; color: var(--text); cursor: pointer">
 <span style="font-size: 16px">Ura jutranjega vpisa</span>
-<span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${s.morningTime || '07:30'}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text2)">${escapeHtml(s.morningTime || '07:30')}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span>
 </button>
 ${switchRow('Jutranji vpis', 'Obvestilo vsako jutro, ponavlja se do vpisa', t.remindMorning, 'remindMorning', false)}
 ${switchRow('Jutranji alarm', 'Zvok, ki se ponavlja na 5–30 min in ga ne moreš odriniti, dokler ne vpišeš', t.morningAlarm, 'morningAlarm', false)}

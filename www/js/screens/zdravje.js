@@ -101,11 +101,11 @@ ${goal && start != null ? `<div style="display: flex; flex-direction: column; ga
     }).join('');
     const time = (key, label) => `<label style="background: var(--fill); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0">
 <span style="font-size: 12px; color: var(--text2)">${label}</span>
-<input type="time" value="${draft[key] || ''}" data-time="${key}" style="border: 0; background: transparent; padding: 0; font: inherit; font-size: 20px; font-weight: 600; color: var(--text); outline: none; width: 100%; min-height: 28px">
+<input type="time" value="${escapeHtml(draft[key] || '')}" data-time="${key}" style="border: 0; background: transparent; padding: 0; font: inherit; font-size: 20px; font-weight: 600; color: var(--text); outline: none; width: 100%; min-height: 28px">
 </label>`;
     return card('h-spanec', 'var(--sleep)', '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path>', 'Spanec', '<div data-sleep style="font-size: 20px; font-weight: 700"></div>',
       `<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">${time('bed', 'Spat')}${time('wake', 'Vstal')}</div>
-${last && !draft.bed && !draft.wake ? `<button type="button" data-action="sameSleep" style="align-self: flex-start; min-height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--sleep); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer">Enako kot zadnjič: ${last.e.bed}–${last.e.wake}</button>` : ''}
+${last && !draft.bed && !draft.wake ? `<button type="button" data-action="sameSleep" style="align-self: flex-start; min-height: 40px; border: 0; border-radius: 12px; background: var(--fill); color: var(--sleep); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer">Enako kot zadnjič: ${escapeHtml(`${last.e.bed}–${last.e.wake}`)}</button>` : ''}
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
 <span style="font-size: 14px; color: var(--text2)">Kakovost spanca</span>
 <div role="radiogroup" aria-label="Kakovost spanca" style="display: flex; gap: 4px">${quality}</div>
@@ -122,7 +122,7 @@ ${last && !draft.bed && !draft.wake ? `<button type="button" data-action="sameSl
     }).join('');
     const scale = (key, label) => `<div style="display: flex; flex-direction: column; gap: 8px">
 <div style="display: flex; justify-content: space-between; font-size: 14px"><label for="r-${key}" style="color: var(--text2)">${label}</label><span data-scale="${key}" style="font-weight: 600"></span></div>
-<input id="r-${key}" type="range" min="1" max="10" value="${draft[key] ?? 5}" data-range="${key}" style="width: 100%; height: 32px; margin: 0; accent-color: var(--accent); opacity: ${draft[key] == null ? 0.45 : 1}">
+<input id="r-${key}" type="range" min="1" max="10" value="${Number(draft[key] ?? 5)}" data-range="${key}" style="width: 100%; height: 32px; margin: 0; accent-color: var(--accent); opacity: ${draft[key] == null ? 0.45 : 1}">
 </div>`;
     const any = on('trackMood') || on('trackEnergy') || on('trackStress');
     return card('h-pocutje', 'var(--mood)', '<circle cx="12" cy="12" r="9"></circle><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"></path>', any ? 'Kako se počutiš?' : 'Opomba', '',
@@ -190,7 +190,7 @@ ${!gate && skip ? `<div style="font-size: 13px; color: var(--text2); text-align:
     if (sl) sl.innerHTML = min == null ? `<span style="font-size: 13px">${none}</span>` : `${Math.floor(min / 60)} <span style="font-size: 13px; font-weight: 500; color: var(--text2)">h</span> ${min % 60} <span style="font-size: 13px; font-weight: 500; color: var(--text2)">min</span>`;
     for (const key of ['energy', 'stress']) {
       const el = q(`[data-scale="${key}"]`), r = q(`[data-range="${key}"]`);
-      if (el) { el.innerHTML = draft[key] == null ? none : `${draft[key]}/10`; r.style.opacity = draft[key] == null ? 0.45 : 1; }
+      if (el) { el.innerHTML = draft[key] == null ? none : `${Number(draft[key])}/10`; r.style.opacity = draft[key] == null ? 0.45 : 1; }
     }
   }
   function showError(key, text) {

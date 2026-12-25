@@ -1,5 +1,5 @@
 import { store } from '../state.js';
-import { fromIso, fmtDate, fmtNum1 } from '../util.js';
+import { escapeHtml, fromIso, fmtDate, fmtNum1 } from '../util.js';
 import { POSES, poseLabel, addPhoto, deletePhoto, setPose, sortedPhotos, photoList, photoUrl } from '../photos.js';
 
 function sheet(title, bodyHtml) {
@@ -98,7 +98,7 @@ export function openPhotoViewer(id, { compare = false, baseId = null } = {}) {
     const first = (baseId && photoList(store.data).find(x => x.id === baseId)) || same[0];
     const canCompare = first && first.id !== p.id;
     const label = (x) => `<div style="font-size: 13px; font-weight: 600">${fmtDate(fromIso(x.dateISO))}${weightOn(x.dateISO) ? ` · ${weightOn(x.dateISO)}` : ''}</div>`;
-    const img = (x) => `<img data-full="${x.id}" alt="${poseLabel(x.pose)}, ${fmtDate(fromIso(x.dateISO))}" style="width: 100%; height: 100%; object-fit: contain; display: block">`;
+    const img = (x) => `<img data-full="${escapeHtml(x.id)}" alt="${poseLabel(x.pose)}, ${fmtDate(fromIso(x.dateISO))}" style="width: 100%; height: 100%; object-fit: contain; display: block">`;
     overlay.innerHTML = `
 <div style="padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px">
 <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">

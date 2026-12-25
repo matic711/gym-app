@@ -73,9 +73,9 @@ ${action}
   return card(head(`<a href="${editHref}" style="font-size: 15px; font-weight: 600; color: var(--accentText); text-decoration: none; padding: 6px 0">Uredi</a>`) + `
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
 ${tile('Teža', e.weight != null ? `${fmtNum1(e.weight)} kg` : '—')}
-${tile('Spanec', sleep != null ? hm(sleep) : '—', [e.bed && e.wake ? `${e.bed}–${e.wake}` : '', e.quality != null ? `kakovost ${e.quality}/5` : ''].filter(Boolean).join(' · '))}
+${tile('Spanec', sleep != null ? hm(sleep) : '—', [e.bed && e.wake ? escapeHtml(`${e.bed}–${e.wake}`) : '', e.quality != null ? `kakovost ${Number(e.quality)}/5` : ''].filter(Boolean).join(' · '))}
 ${tile('Počutje', e.mood != null ? MOOD_LABELS[e.mood] : '—')}
-${tile('Energija · stres', `${e.energy != null ? `${e.energy}/10` : '—'} · ${e.stress != null ? `${e.stress}/10` : '—'}`)}
+${tile('Energija · stres', `${e.energy != null ? `${Number(e.energy)}/10` : '—'} · ${e.stress != null ? `${Number(e.stress)}/10` : '—'}`)}
 ${e.waist != null ? tile('Obseg pasu', `${fmtNum1(e.waist)} cm`) : ''}
 </div>
 ${e.note ? `<div style="font-size: 14px; background: var(--fill); border-radius: 14px; padding: 10px 12px">${escapeHtml(e.note)}</div>` : ''}`);
@@ -97,7 +97,7 @@ ${ex.note || ex.sets.some(s => s.note) ? `<div style="font-size: 13px; color: va
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"></path></svg>
 ${escapeHtml(w.name)}
 </h3>
-<div style="font-size: 13px; color: var(--text2)">${w.durationMin} min · ${plural(w.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ${plural(sets, ['serija', 'seriji', 'serije', 'serij'])} · ${fmtNum(workoutVolume(w))} kg</div>
+<div style="font-size: 13px; color: var(--text2)">${Number(w.durationMin) || 0} min · ${plural(w.exercises.length, ['vaja', 'vaji', 'vaje', 'vaj'])} · ${plural(sets, ['serija', 'seriji', 'serije', 'serij'])} · ${fmtNum(workoutVolume(w))} kg</div>
 </div>
 <a href="#/uredi?id=${encodeURIComponent(w.id)}" style="font-size: 15px; font-weight: 600; color: var(--accentText); text-decoration: none; padding: 2px 0; flex-shrink: 0">Uredi</a>
 </div>
@@ -122,8 +122,8 @@ ${photoList(store.data).length ? '<a href="#/slike" style="font-size: 14px; font
 </div>
 </div>
 ${list.length ? `<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
-${list.map(p => `<button type="button" data-photo-open="${p.id}" aria-label="Slika ${poseLabel(p.pose)}" style="border: 0; padding: 0; background: var(--fill); border-radius: 12px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; font: inherit; color: var(--text)">
-<img data-photo="${p.id}" data-thumb="1" alt="" style="width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--fill)">
+${list.map(p => `<button type="button" data-photo-open="${escapeHtml(p.id)}" aria-label="Slika ${poseLabel(p.pose)}" style="border: 0; padding: 0; background: var(--fill); border-radius: 12px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; font: inherit; color: var(--text)">
+<img data-photo="${escapeHtml(p.id)}" data-thumb="1" alt="" style="width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--fill)">
 <span style="font-size: 12px; font-weight: 600; padding: 4px 0 6px">${poseLabel(p.pose)}</span>
 </button>`).join('')}
 </div>` : '<div style="font-size: 14px; color: var(--text2)">Ta dan ni slik. Slike ostanejo samo v aplikaciji (ne v galeriji telefona) in so del varnostne kopije.</div>'}

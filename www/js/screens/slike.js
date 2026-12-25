@@ -1,5 +1,5 @@
 import { store, isoDate } from '../state.js';
-import { fromIso, fmtDate, fmtNum1, plural } from '../util.js';
+import { escapeHtml, fromIso, fmtDate, fmtNum1, plural } from '../util.js';
 import { POSES, poseLabel, sortedPhotos, hydratePhotos } from '../photos.js';
 import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
 
@@ -44,8 +44,8 @@ ${cmpList.length > 1 ? `<button type="button" data-action="compare" style="text-
 ${byDay.size ? [...byDay.entries()].map(([iso, ps]) => `<section style="background: var(--card); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
 <div style="display: flex; justify-content: space-between; gap: 8px; padding: 0 4px"><a href="#/koledar?date=${iso}" style="font-size: 15px; font-weight: 700; color: var(--text); text-decoration: none">${fmtDate(fromIso(iso))}</a><span style="font-size: 13px; color: var(--text2)">${w(iso)}</span></div>
 <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
-${ps.map(p => `<button type="button" data-open="${p.id}" style="border: 0; padding: 0; background: var(--fill); border-radius: 12px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; font: inherit; color: var(--text)">
-<img data-photo="${p.id}" data-thumb="1" alt="${poseLabel(p.pose)}" style="width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block">
+${ps.map(p => `<button type="button" data-open="${escapeHtml(p.id)}" style="border: 0; padding: 0; background: var(--fill); border-radius: 12px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; font: inherit; color: var(--text)">
+<img data-photo="${escapeHtml(p.id)}" data-thumb="1" alt="${poseLabel(p.pose)}" style="width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block">
 <span style="font-size: 12px; font-weight: 600; padding: 4px 0 6px">${poseLabel(p.pose)}</span>
 </button>`).join('')}
 </div>

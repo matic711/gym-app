@@ -187,7 +187,7 @@ function resultsHtml(data) {
 <div style="font-size: 14px; color: ${r && ((r.kind === '1rm' && r.kg > r.before) || (r.kind === 'reps' && r.after > r.before)) ? 'var(--good)' : 'var(--text)'}">${resultText(r)}${h.stopped ? ' · prekinjen' : ''}</div>
 ${h.stopped ? '' : `<div style="display: flex; align-items: center; gap: 6px; padding-top: 4px; flex-wrap: wrap">
 <span style="font-size: 12px; color: var(--text2)">Kako ti je ustrezal?</span>
-${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${h.id}" data-v="${v}" aria-label="Ocena ${v}" style="width: 32px; height: 32px; border: 0; border-radius: 16px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
+${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${escapeHtml(h.id)}" data-v="${v}" aria-label="Ocena ${v}" style="width: 32px; height: 32px; border: 0; border-radius: 16px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
 </div>`}
 </div>`;
   }).join('');
