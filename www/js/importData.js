@@ -167,7 +167,7 @@ function cleanNutrition(n, lost) {
   for (const [key, p] of Object.entries(isObj(n.products) ? n.products : {})) {
     if (isObj(p)) products[key] = { ...foodBase(p), key, source: text(p.source, 20) }; else lost.food++;
   }
-  const favorites = [...new Set(list(n.favorites).filter(k => typeof k === 'string' && Object.hasOwn(products, k)))];
+  const known = new Set(Object.keys(products)), favorites = [...new Set(list(n.favorites))].filter(k => known.has(k));
   return { ...n, log, products, ...(n.favorites != null ? { favorites } : {}) };
 }
 
