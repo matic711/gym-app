@@ -156,7 +156,7 @@ const namesOf = (data, r, idx) => {
   const p = r.kind === 'full' ? sessionPrescription(data, r.entry, idx) : liftPrescription(data, r.entry, idx);
   return p ? p.exercises.map(e => e.name) : [];
 };
-const whereOf = (r, idx) => {
+export const sessionWhere = (r, idx) => {
   if (r.kind === 'lift') return liftWhere(r.entry, idx);
   if (r.kind === 'bench') return `trening ${idx + 1}: ${(sessionsFor(r.entry)[idx] || {}).name || ''}`;
   const all = sessionsOf(r.entry);
@@ -185,7 +185,7 @@ export function programLinks(data, w) {
     const main = [...(r.kind === 'lift' ? [LIFTS[r.lift].name] : []), ...open.map(i => namesOf(data, r, i)[0])].filter(Boolean);
     if (idx == null && !w.exercises.some(e => main.some(n => same(n, e.name)))) continue;
     const list = [...new Set([...(idx == null ? [] : [idx]), ...open])].sort((a, b) => a - b);
-    out.push({ r, idx, options: list.map(i => ({ idx: i, label: whereOf(r, i) })) });
+    out.push({ r, idx, options: list.map(i => ({ idx: i, label: sessionWhere(r, i) })) });
   }
   return out;
 }

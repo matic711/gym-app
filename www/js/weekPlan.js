@@ -72,7 +72,7 @@ export function todayPlan(data, now = new Date()) {
 }
 
 const tplName = tpl => (tpl.summary ? `${tpl.name} · ${tpl.summary}` : tpl.name);
-const untouched = ex => !ex.note && (ex.sets || []).every(st => !st.done && String(st.kg ?? '').trim() === '' && String(st.reps ?? '').trim() === '');
+export const untouched = ex => !ex.note && (ex.sets || []).every(st => !st.done && String(st.kg ?? '').trim() === '' && String(st.reps ?? '').trim() === '');
 const partLabel = p => (p.kind === 'full' ? p.n.prog.name : p.kind === 'bench' ? 'bench' : p.lift === 'ohp' ? 'OHP' : LIFTS[p.lift].label.toLowerCase());
 
 // Today's planned program sessions that workout w does not hold yet (not done today).
@@ -86,9 +86,24 @@ export function missingToday(data, w, now = new Date()) {
   });
 }
 
+// Puts a program's exercises first in workout w. Those already in w move up: an
+// untouched one is replaced by the program's rows, one already begun keeps its
+// sets and gets as many more as the program still wants.
+export function placeFirst(w, exercises) {
+  const first = [];
+  for (const ex of exercises) {
+    if (first.some(t => same(t.name, ex.name))) continue;
+    const i = w.exercises.findIndex(e => same(e.name, ex.name));
+    const old = i >= 0 ? w.exercises.splice(i, 1)[0] : null;
+    if (!old || untouched(old)) { first.push(ex); continue; }
+    const work = e => e.sets.filter(s => !s.warm);
+    first.push({ ...old, fit: true, sets: [...old.sets, ...work(ex).slice(work(old).length)] });
+  }
+  w.exercises = [...first, ...w.exercises];
+}
+
 // Puts today's planned program sessions first in workout w and tags them, so
-// that any workout started on a program day begins with the program. Exercises
-// already in w move up (replaced by the program's rows while still untouched).
+// that any workout started on a program day begins with the program.
 // Returns the parts it added.
 export function applyTodayProgram(data, w, now = new Date(), uid = () => String(Date.now())) {
   const tp = todayPlan(data, now);
@@ -112,13 +127,7 @@ export function applyTodayProgram(data, w, now = new Date(), uid = () => String(
     }
     added.push(p);
   }
-  const first = [];
-  for (const ex of top) {
-    if (first.some(t => same(t.name, ex.name))) continue;
-    const i = w.exercises.findIndex(e => same(e.name, ex.name));
-    if (i >= 0) { const old = w.exercises.splice(i, 1)[0]; first.push(untouched(old) ? ex : old); } else first.push(ex);
-  }
-  w.exercises = [...first, ...w.exercises];
+  placeFirst(w, top);
   w.liftSessions = liftSessions;
   return added;
 }
@@ -146,7 +155,7 @@ export { partLabel };
 
 // The sessions of one program (next ones in order, `idxs`), put on its planned
 // days from today on: [{ iso, idx }]. The current week only gets what is still open in it.
-function placeSessions(n, days, perWeek, idxs, now, until) {
+export function placeSessions(n, days, perWeek, idxs, now, until) {
   const out = [];
   if (!days.length || !n) return out;
   const today = isoDate(now), weekEnd = isoDate(addDays(startOfWeek(now), 6));

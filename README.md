@@ -59,6 +59,13 @@ ali več ponovitev pri najboljši teži) minejo vsaj N tednov (privzeto 4) in vs
 Če je telesna teža v tem času padla za 2 % ali več, je označeno kot cut (moč drži). Predlogi: spanec/stres,
 deload, sprememba razpona, dodatna serija, varianta vaje.
 
+## Trening programa na katerikoli dan
+
+Med treningom „Dodaj trening programa“ pokaže naslednjih šest treningov tekočih programov (za en dvig ali celoten
+program), ne glede na tedenski plan. Izbrani trening gre na vrh, že narejene serije ostanejo in dodajo se samo
+manjkajoče. Če izbereš poznejši trening, se izpuščeni označijo kot preskočeni šele, ko trening končaš
+(`sessionPick.js`, `components/sessionSheet.js`).
+
 ## Deljenje s kodo QR (`www/js/share.js`, `components/shareSheets.js`)
 Predloge (Trening → Predloge → Deli predloge ali v urejanju predloge) in vgrajeni programi (začetni list ali
 kartica programa v teku) se pokažejo kot koda QR, brez strežnika in računa; isto gre tudi kot besedilo v sporočilu.

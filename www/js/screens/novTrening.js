@@ -8,6 +8,9 @@ import { plateauFor } from '../plateau.js';
 import { exerciseHistory } from '../stats.js';
 import { bestOf, workoutRecords, setText, recordsStr } from '../records.js';
 import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.js';
+import { sessionChoices, addSession } from '../sessionPick.js';
+import { openSessionSheet } from '../components/sessionSheet.js';
+import { runningPrograms } from '../programAdmin.js';
 import {
   LIFTS
 } from '../programs.js';
@@ -223,6 +226,7 @@ ${w.exercises.map((ex, ei) => exerciseHtml(data, w, ei, ui, groups)).join('')}
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
 Dodaj vajo
 </button>
+${runningPrograms(data).some(r => r.kind !== 'bench') ? quiet('addSession', 'Dodaj trening programa', 'var(--accentText)') : ''}
 <div style="display: grid; grid-template-columns: ${w.exercises.length ? '1fr 1fr' : '1fr'}; gap: 8px">
 ${w.exercises.length ? quiet('saveTemplate', 'Shrani kot predlogo', 'var(--accentText)') : ''}
 ${quiet('discard', 'Zavrzi trening', 'var(--danger)')}
@@ -486,7 +490,20 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
 
   function wire() {
     const on = (action, fn) => root.querySelectorAll(`[data-action="${action}"]`).forEach(b => b.addEventListener('click', () => fn(Number(b.dataset.ei), Number(b.dataset.si), b)));
-    on('addToday', () => { change(w => { applyTodayProgram(store.data, w, new Date(), uid); }); reset(); if (fitRows(store.data)) store.persist(store.data); render(); window.scrollTo(0, 0); });
+    // Program exercises go on top; the suggestions have to be worked out again.
+    const onTop = fn => { change(w => { fn(w); cleanGroups(w); }); reset(); if (fitRows(store.data)) store.persist(store.data); render(); window.scrollTo(0, 0); };
+    on('addToday', () => onTop(w => applyTodayProgram(store.data, w, new Date(), uid)));
+    on('addSession', () => openSessionSheet({
+      choices: sessionChoices(store.data, active()),
+      add: (c, item) => {
+        const before = JSON.parse(JSON.stringify(active()));
+        onTop(w => addSession(store.data, w, c.r, item.idx, item.skips, uid));
+        toast(`Dodano na vrh: ${item.where}.`, { action: 'Razveljavi', ms: 8000, onAction: () => {
+          if (gone || !active() || active().id !== before.id) return;
+          store.data.activeWorkout = before; store.persist(store.data); reset(); render();
+        } });
+      }
+    }));
     on('dismissToday', () => change(w => { w.planDismissed = true; }));
     on('toggleSet', toggle);
     on('applyRec', actions.apply);

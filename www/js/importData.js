@@ -70,7 +70,11 @@ function cleanWorkout(w, lost) {
   return tidy({ ...w, id: safeId(w.id) || newId(), name: text(w.name, 200) || 'Trening', durationMin: num(w.durationMin, 0, 6000) ?? 0, exercises, program: link(w.program) });
 }
 
-const liftLink = s => (isObj(s) && isLift(s.lift) ? link(s) : undefined);
+const liftLink = s => {
+  const l = isObj(s) && isLift(s.lift) ? link(s) : undefined;
+  if (l && 'skips' in l) l.skips = list(l.skips).filter(i => idx(i) != null);
+  return l;
+};
 
 function cleanActive(w, lost) {
   if (!isObj(w) || !num(w.startedAt, 1) || !Array.isArray(w.exercises)) return null;

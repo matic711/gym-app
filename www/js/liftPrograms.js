@@ -266,6 +266,9 @@ export function tagLiftWorkout(data, workout, sessions) {
       const c = Math.floor(ls.idx / E.per);
       const t = E.testResult(c, entry.lift);
       if (t) setOneRm(data, entry.lift, t);
+      // A later session than the next one was chosen: those before it are left out.
+      const open = (ls.skips || []).filter(i => !skippedIdx(entry).includes(i) && !liftDone(data, entry.id).some(d => d.idx === i));
+      if (open.length) entry.skipped = [...(entry.skipped || []), ...open.map(idx => ({ idx, iso: workout.dateISO }))];
     }
   }
 }
