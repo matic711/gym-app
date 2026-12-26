@@ -76,6 +76,22 @@ test('poznejši trening: prejšnji se preskočijo šele, ko je opravljen, in se 
   assert.equal(nextLiftSession(d, 'bench', SAT).idx, 1);
 });
 
+test('dan 1 pred dnem 2, čeprav se teden začne z 2. dnem: dan 2 ostane na vrsti', () => {
+  const { d, e, w } = bencher(['2026-12-14', '2026-12-17']);
+  e.firstDay = 2;
+  pick(d, 3); // in the workout as the next one
+  const it = pick(d, 2);
+  assert.deepEqual([it.skips, it.next], [[], { where: 'cikel 1, teden 2, dan 2', iso: '2026-12-28' }]);
+  w.liftSessions[0].skips = [3]; // chosen in 1.1.45, which still left it out
+  Object.assign(w.exercises[0].sets.at(-1), set(92.5, 3));
+  finish(d);
+  assert.equal(e.skipped, undefined);
+  assert.equal(nextLiftSession(d, 'bench', new Date(2026, 11, 28, 18)).idx, 3);
+  // The test (week 4, day 2) ends the cycle: the open day before it is left out too.
+  const t = bencher(['2026-12-14', '2026-12-17']);
+  assert.deepEqual(sessionChoices(t.d, t.w, SAT)[0].items.map(x => x.skips), [[], [], [2, 3], [2, 3], [2, 3, 4, 5], [2, 3, 4, 5, 6]]);
+});
+
 test('drug trening istega programa zamenja prejšnjega, začete vaje ostanejo', () => {
   const { d, e, w } = bencher(['2026-12-14']);
   pick(d, 1);
@@ -103,7 +119,7 @@ test('vsi programi: vsak ponujeni trening se da dodati in opraviti', () => {
     assert.deepEqual(d.activeWorkout.exercises.map(e => e.name), it.exercises.map(e => e.name), p.key);
     d.activeWorkout.exercises.forEach(e => e.sets.forEach(s => Object.assign(s, set(50, 5))));
     finish(d);
-    assert.equal(sessionChoices(d, { exercises: [] }, SAT)[0].items[0].idx, c.items[nth + 1].idx, p.key);
+    assert.equal(liftWhere(c.r.entry, sessionChoices(d, { exercises: [] }, SAT)[0].items[0].idx), it.next.where, p.key);
   }
   for (const p of FULL_PROGRAMS) {
     const d = migrate(emptyData());

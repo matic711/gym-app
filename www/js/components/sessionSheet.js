@@ -21,9 +21,11 @@ ${c.note ? small(`${escapeHtml(c.note)} Trening lahko vseeno dodaš.`) : ''}
 <div role="radiogroup" aria-label="Trening" style="background: var(--card); border-radius: 16px; overflow: hidden; flex-shrink: 0">${c.items.map((x, i) => `<button type="button" role="radio" aria-checked="${i === pick}" data-item="${i}" style="width: 100%; min-height: 50px; box-sizing: border-box; border: 0; ${i ? 'border-top: 1px solid var(--line);' : ''} background: ${i === pick ? 'var(--accentSoft)' : 'transparent'}; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; font: inherit; color: var(--text); text-align: left; cursor: pointer">
 <span style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%"><span style="font-size: 15px; font-weight: 600">${escapeHtml(x.where[0].toUpperCase() + x.where.slice(1))}</span><span style="font-size: 12px; color: var(--accentText); flex-shrink: 0">${x.idx === c.held ? 'v treningu' : i === 0 ? 'na vrsti' : ''}</span></span>
 ${i === pick ? x.exercises.map(e => `<span style="font-size: 13px; line-height: 1.35; color: var(--text2)">${escapeHtml(e.name)}${e.title ? ` · ${escapeHtml(e.title)}` : ''}</span>`).join('') : ''}</button>`).join('')}</div>
+${c.held != null && held ? small('Ta je zdaj v treningu. Če želiš drugega, ga izberi na seznamu.') : ''}
+${c.r.entry.firstDay > 1 ? small(`Teden se začne z ${c.r.entry.firstDay}. dnem, ker je tako nastavljeno v Programih (»Prvi v tednu«).`) : ''}
 ${before.length ? small(`Ko končaš, bo preskočeno: ${escapeHtml(before.join('; '))}.`, 'var(--mood)') : ''}
 ${it.next ? small(`Za tem pride ${escapeHtml(it.next.where)}: ${it.next.iso ? dayStr(it.next.iso) : 'nima dneva v planu'}. Dodaš ga lahko tudi prej, na katerikoli dan, z istim gumbom.`) : ''}
-${sheetBtn('add', held ? 'Je že v treningu' : 'Dodaj na vrh treninga', 'primary').replace('<button', held ? '<button disabled' : '<button')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`;
+${sheetBtn('add', held ? 'Je že v treningu' : c.held != null ? 'Zamenjaj v treningu' : 'Dodaj na vrh treninga', 'primary').replace('<button', held ? '<button disabled' : '<button')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`;
     },
     wire: (el, sheet) => {
       el.querySelectorAll('[data-prog]').forEach(b => b.addEventListener('click', () => { at = Number(b.dataset.prog); choose(choices[at]); sheet.draw(); }));

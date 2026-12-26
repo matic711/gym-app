@@ -43,8 +43,9 @@ function missingHtml(data, w) {
   return `<section style="background: var(--accentSoft); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
 <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes je v planu</div>
 ${miss.map(p => `<div style="font-size: 15px; font-weight: 600">${escapeHtml(label(p))}</div>`).join('')}
-<div style="display: flex; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; gap: 4px 10px">
 <button type="button" data-action="addToday" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Dodaj na vrh</button>
+${miss.some(p => p.kind !== 'bench') ? '<button type="button" data-action="addSession" style="height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Izberi drugega</button>' : ''}
 <button type="button" data-action="dismissToday" style="height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Ne danes</button>
 </div>
 </section>`;
@@ -498,7 +499,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
       add: (c, item) => {
         const before = JSON.parse(JSON.stringify(active()));
         onTop(w => addSession(store.data, w, c.r, item.idx, item.skips, uid));
-        toast(`Dodano na vrh: ${item.where}.`, { action: 'Razveljavi', ms: 8000, onAction: () => {
+        toast(`${c.held != null ? 'V treningu je zdaj' : 'Dodano na vrh'}: ${item.where}.`, { action: 'Razveljavi', ms: 8000, onAction: () => {
           if (gone || !active() || active().id !== before.id) return;
           store.data.activeWorkout = before; store.persist(store.data); reset(); render();
         } });

@@ -115,6 +115,15 @@ export function upcomingLiftIdx(data, entry, count = 1) {
   return out;
 }
 
+// Which of the open sessions `before` are left out once session idx is done ahead
+// of them: those of earlier weeks. The other days of its own week still wait for
+// their turn, except when idx is the test, which ends the cycle.
+export function leftOut(entry, idx, before) {
+  const S = sessionsOf(entry), per = S.length;
+  const week = i => `${Math.floor(i / per)}:${S[i % per].week}`;
+  return isTestSess(S[idx % per]) ? [...before] : before.filter(i => week(i) !== week(idx));
+}
+
 // Week 1 of a program day by day, for choosing which day comes first: [{ day, idx }].
 export function firstWeekDays(prog) {
   const S = sessionsOf({ key: prog.key });
@@ -267,7 +276,7 @@ export function tagLiftWorkout(data, workout, sessions) {
       const t = E.testResult(c, entry.lift);
       if (t) setOneRm(data, entry.lift, t);
       // A later session than the next one was chosen: those before it are left out.
-      const open = (ls.skips || []).filter(i => !skippedIdx(entry).includes(i) && !liftDone(data, entry.id).some(d => d.idx === i));
+      const open = leftOut(entry, ls.idx, ls.skips || []).filter(i => !skippedIdx(entry).includes(i) && !liftDone(data, entry.id).some(d => d.idx === i));
       if (open.length) entry.skipped = [...(entry.skipped || []), ...open.map(idx => ({ idx, iso: workout.dateISO }))];
     }
   }

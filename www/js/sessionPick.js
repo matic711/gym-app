@@ -2,7 +2,7 @@
 // weekly plan says: on another day, or a later session than the next one.
 // (The bench experiment needs none of this: it follows Bench Press by itself.)
 import { nextFullSession, workoutForSession, sessionPrescription, sessionsOf } from './programs.js';
-import { nextLiftSession, liftPrescription, liftWorkoutExercises, upcomingLiftIdx } from './liftPrograms.js';
+import { nextLiftSession, liftPrescription, liftWorkoutExercises, upcomingLiftIdx, leftOut } from './liftPrograms.js';
 import { runningPrograms, sessionWhere } from './programAdmin.js';
 import { liftDays, placeFirst, placeSessions, untouched } from './weekPlan.js';
 import { addDays, isoDate, same } from './util.js';
@@ -22,7 +22,8 @@ function openIdx(data, r, count) {
 
 // Running programs with their next sessions:
 // [{ r, held, note, items: [{ idx, where, exercises: [{ name, title }], skips, next: { where, iso } }] }].
-// skips: the open sessions before it, left out when this one is done;
+// skips: the open sessions left out when this one is done (a full program goes
+// strictly in order, a lift program keeps the other days of the same week);
 // next: what comes after it and on which planned day (iso null: none planned).
 export function sessionChoices(data, w, now = new Date()) {
   return runningPrograms(data, now).filter(r => r.kind !== 'bench').map(r => {
@@ -31,12 +32,13 @@ export function sessionChoices(data, w, now = new Date()) {
     const days = liftDays(data, r.lift), until = isoDate(addDays(now, 20));
     const items = list.slice(0, COUNT).map((idx, i) => {
       const p = r.kind === 'full' ? sessionPrescription(data, r.entry, idx, now) : liftPrescription(data, r.entry, idx);
-      const after = list[i + 1];
+      const skips = r.kind === 'lift' ? leftOut(r.entry, idx, list.slice(0, i)) : list.slice(0, i);
+      const after = list.find(x => x !== idx && !skips.includes(x));
       // As if this session was done today.
       const [day] = after == null ? [] : placeSessions({ thisWeek: n.thisWeek + 1, blocked: 'Današnji' }, days, r.kind === 'full' ? n.prog.days : n.prog.perWeek, [after], now, until);
       return {
         idx, where: sessionWhere(r, idx), exercises: p ? p.exercises.map(e => ({ name: e.name, title: e.title || '' })) : [],
-        skips: list.slice(0, i), next: after == null ? null : { where: sessionWhere(r, after), iso: day ? day.iso : null }
+        skips, next: after == null ? null : { where: sessionWhere(r, after), iso: day ? day.iso : null }
       };
     });
     return { r, held: heldIdx(w, r), note: n.blocked || '', items };

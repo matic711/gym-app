@@ -63,7 +63,8 @@ deload, sprememba razpona, dodatna serija, varianta vaje.
 
 Med treningom „Dodaj trening programa“ pokaže naslednjih šest treningov tekočih programov (za en dvig ali celoten
 program), ne glede na tedenski plan. Izbrani trening gre na vrh, že narejene serije ostanejo in dodajo se samo
-manjkajoče. Če izbereš poznejši trening, se izpuščeni označijo kot preskočeni šele, ko trening končaš
+manjkajoče. Pri programih za en dvig drugi dnevi istega tedna ostanejo na vrsti; izpuščeni prejšnji tedni se označijo
+kot preskočeni šele, ko trening končaš
 (`sessionPick.js`, `components/sessionSheet.js`).
 
 ## Deljenje s kodo QR (`www/js/share.js`, `components/shareSheets.js`)
