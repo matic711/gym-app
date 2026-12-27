@@ -1,6 +1,7 @@
 import { store } from '../state.js';
 import { escapeHtml, isoDate, addDays, startOfWeek, fromIso, fmtDateShort } from '../util.js';
 import { DAY_NAMES, weekPlanOf, plannableLifts, liftDays, planAhead, planConfigured } from '../weekPlan.js';
+import { openMove } from '../components/moveSheet.js';
 
 let tab = null;      // 'razpored' | 'dnevi' — kept while the app runs
 let extraWeeks = 0;  // "Pokaži še 2 tedna"
@@ -19,8 +20,8 @@ function itemHtml(it) {
 <span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span>
 </div>`).join('');
   return `<div style="display: flex; flex-direction: column; gap: 4px">
-<div style="${capsLabel}; color: var(--accentText)">${escapeHtml(it.head)}${it.test ? ' · test' : ''}</div>
-<div style="font-size: 13px; color: var(--text2)">${escapeHtml(it.where)}</div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="${capsLabel}; color: var(--accentText); min-width: 0">${escapeHtml(it.head)}${it.test ? ' · test' : ''}</span><button type="button" data-move="${it.lift}" data-ord="${it.ord}" style="min-height: 40px; margin: -8px -6px -8px 0; padding: 0 6px; border: 0; background: transparent; color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0; cursor: pointer">Prestavi</button></div>
+<div style="font-size: 13px; color: var(--text2)">${escapeHtml(it.where)}${it.moved ? ' · prestavljeno' : ''}</div>
 ${rows}
 </div>`;
 }
@@ -117,7 +118,7 @@ Nazaj
 <main style="padding: 4px 20px 24px; display: flex; flex-direction: column; gap: 12px">
 <div style="display: flex; flex-direction: column; gap: 4px">
 <h1 style="margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em">Tedenski plan</h1>
-<div style="font-size: 14px; color: var(--text2)">Kaj treniraš kateri dan. Na Domov se pokaže, kaj je na vrsti danes, in trening se sestavi sam: najprej dvigi iz programov, nato vaje iz predloge.</div>
+<div style="font-size: 14px; color: var(--text2)">Kaj treniraš kateri dan. Na Domov se pokaže, kaj je na vrsti danes, in trening se sestavi sam: najprej dvigi iz programov, nato vaje iz predloge. Če kateri dan ne uspe, trening prestavi.</div>
 </div>
 ${tabsHtml(tab)}
 ${tab === 'razpored' ? scheduleHtml(data) : daysHtml(data)}
@@ -132,6 +133,7 @@ export function mount(root, ctx) {
       if (history.length > 1) history.back(); else ctx.navigate('trening');
     });
     root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
+    root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => openMove(b.dataset.move, Number(b.dataset.ord))));
     root.querySelector('[data-action="more"]')?.addEventListener('click', () => { extraWeeks += 2; render(); });
     root.querySelectorAll('select[data-day]').forEach(sel => sel.addEventListener('change', () => {
       weekPlanOf(store.data).days[Number(sel.dataset.day)].templateId = sel.value || null;

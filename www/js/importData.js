@@ -155,8 +155,21 @@ function cleanPrograms(d, lost) {
   if (d.weekPlan != null) {
     const days = isObj(d.weekPlan) && Array.isArray(d.weekPlan.days) && d.weekPlan.days.length === 7 ? d.weekPlan.days : null;
     if (!days) delete d.weekPlan;
-    else d.weekPlan = { ...d.weekPlan, days: days.map(x => ({ ...(isObj(x) ? x : {}), templateId: (isObj(x) && safeId(x.templateId)) || null, lifts: list(isObj(x) && x.lifts).filter(l => l === 'full' || isLift(l)) })) };
+    else d.weekPlan = tidy({ ...d.weekPlan, moves: cleanMoves(d.weekPlan.moves), days: days.map(x => ({ ...(isObj(x) ? x : {}), templateId: (isObj(x) && safeId(x.templateId)) || null, lifts: list(isObj(x) && x.lifts).filter(l => l === 'full' || isLift(l)) })) });
   }
+}
+
+// Sessions put on another day (moves.js).
+function cleanMoves(m) {
+  const out = {};
+  for (const slot of [...CORE, 'full']) {
+    const x = isObj(m) ? m[slot] : null;
+    if (!isObj(x) || !safeId(x.id) || !isObj(x.at)) continue;
+    const at = {};
+    for (const [ord, v] of Object.entries(x.at)) if (/^\d{1,5}$/.test(ord) && isObj(v) && day(v.iso)) at[ord] = { iso: v.iso, ...(day(v.week) ? { week: v.week } : {}) };
+    if (Object.keys(at).length) out[slot] = { id: safeId(x.id), at };
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 const per100 = p => Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map(k => [k, isObj(p) ? num(p[k], 0, 10000) : null]));

@@ -8,6 +8,7 @@ import { liftProgramByKey } from '../liftPrograms.js';
 import { runningPrograms, runningProgram, maxInfo, correctMax, openEdit, undoEdit, skipNext, lastSkip, undoSkip, isLastSession, breakInfo, applyBreak, keepAfterBreak } from '../programAdmin.js';
 import { ask, openSheet, sheetBtn, toast } from './dialog.js';
 import { openShareProgram } from './shareSheets.js';
+import { openMove, openPast } from './moveSheet.js';
 import { escapeHtml, fromIso, fmtDateShort, plural, toNum, fmtKg } from '../util.js';
 
 const link = (tool, key, label, color = 'var(--accentText)') => `<button type="button" data-tool="${tool}" data-prog="${key}" style="border: 0; background: transparent; padding: 9px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
@@ -41,7 +42,7 @@ export function toolsHtml(data, key) {
 ${edits.length ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Popravljeno · ${edits.map(text).join(', ')}`)}${link('undoMax', key, 'Razveljavi')}</div>` : ''}
 ${!edits.length && older.length ? `<div>${small(`Zadnji popravek (${fmtDateShort(fromIso(older[older.length - 1][1].iso))}) · ${older.map(text).join(', ')}`)}</div>` : ''}
 ${skip ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Preskočen trening (${fmtDateShort(fromIso(skip.iso))})`)}${link('undoSkip', key, 'Razveljavi')}</div>` : ''}
-<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('skip', key, 'Preskoči trening')}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
+<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('move', key, 'Prestavi trening')}${link('past', key, 'Vpiši za nazaj')}${link('skip', key, 'Preskoči trening')}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
 }
 
 function openMax(key) {
@@ -89,7 +90,7 @@ async function skip(key) {
   const last = isLastSession(r);
   const a = await ask({
     title: 'Preskočim ta trening?',
-    text: `${escapeHtml(r.name)}, ${escapeHtml(r.where)}. Program se nadaljuje z naslednjim treningom.${last ? ' <b>To je zadnji trening, zato se program s tem konča.</b>' : ''} Če ga želiš samo prestaviti na drug dan, ti ni treba storiti ničesar: trening te počaka.`,
+    text: `${escapeHtml(r.name)}, ${escapeHtml(r.where)}. Program se nadaljuje z naslednjim treningom.${last ? ' <b>To je zadnji trening, zato se program s tem konča.</b>' : ''} Če ga želiš samo narediti drug dan, izberi »Prestavi trening«.`,
     buttons: [{ key: 'yes', label: last ? 'Preskoči in končaj program' : 'Preskoči trening', kind: last ? 'danger' : 'primary' }, { key: 'no', label: 'Prekliči', kind: 'quiet' }]
   });
   if (a !== 'yes') return;
@@ -108,6 +109,9 @@ export function wireTools(root) {
   const on = (tool, fn) => root.querySelectorAll(`[data-tool="${tool}"]`).forEach(b => b.addEventListener('click', e => { e.preventDefault(); fn(b.dataset.prog); }));
   const withRun = fn => key => { const r = runningProgram(store.data, key); if (r) { fn(r); store.save(); } };
   on('skip', skip);
+  const slotOf = key => (key.startsWith('lift:') ? key.slice(5) : key);
+  on('move', key => openMove(slotOf(key)));
+  on('past', key => openPast(slotOf(key)));
   on('max', openMax);
   on('share', key => { const r = runningProgram(store.data, key); if (r) openShareProgram(r.kind, r.kind === 'full' ? fullProgramByKey(r.entry.key) : liftProgramByKey(r.entry.key)); });
   on('undoMax', withRun(r => r.lifts.forEach(l => undoEdit(r, l))));

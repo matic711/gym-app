@@ -1,11 +1,9 @@
 // "Dodaj trening programa": which session of a running program goes into the
 // workout in progress. add(choice, item) puts it there.
 import { openSheet, sheetBtn } from './dialog.js';
-import { escapeHtml, fromIso, fmtDate, dowMon } from '../util.js';
-import { DAY_NAMES } from '../weekPlan.js';
+import { escapeHtml, dayStr } from '../util.js';
 
 const small = (t, color = 'var(--text2)') => `<div style="font-size: 13px; line-height: 1.4; color: ${color}">${t}</div>`;
-const dayStr = iso => { const d = fromIso(iso); return `${DAY_NAMES[dowMon(d)].toLowerCase()}, ${fmtDate(d)}`; };
 
 export function openSessionSheet({ choices, add }) {
   let at = Math.max(0, choices.findIndex(c => c.held != null)), pick = null;

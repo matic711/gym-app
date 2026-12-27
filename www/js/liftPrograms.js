@@ -2,7 +2,7 @@
 // next to each other. A program is a cycle of a few weeks, usually ending with
 // a new max; it repeats with that max until stopped. Results per cycle.
 // Exercises of a lift session are tagged with ex.liftProgram = { id, idx }.
-import { isoDate, addDays, startOfWeek, same } from './util.js';
+import { isoDate, same } from './util.js';
 import { LIFTS, getOneRm, setOneRm } from './programs.js';
 import { NUCKOLS } from './liftProgramsData.js';
 import { LIFTVAULT } from './liftProgramsVault.js';
@@ -10,6 +10,7 @@ import {
   makeEngine, prescribe, rpePct, exIn
 } from './programEngine.js';
 import { skippedIdx, startStep, emptyRow } from './programTweaks.js';
+import { datesOf } from './moves.js';
 
 export { rpePct };
 
@@ -140,14 +141,13 @@ export function nextLiftSession(data, lift, now = new Date()) {
   const done = liftDone(data, entry.id);
   const idx = upcomingLiftIdx(data, entry, 1)[0];
   const sess = S[idx % per];
-  const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6)), today = isoDate(now);
-  const thisWeek = done.filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to).length;
+  const dates = datesOf(data, lift, entry, done, now), { thisWeek } = dates;
   let blocked = null;
-  if (done.some(d => d.workout.dateISO === today)) blocked = 'Današnji trening programa je že opravljen.';
-  else if (thisWeek >= prog.perWeek) blocked = `Ta teden opravljeno (${prog.perWeek}/${prog.perWeek}).`;
+  if (dates.doneToday) blocked = 'Današnji trening programa je že opravljen.';
+  else if (thisWeek >= prog.perWeek && !dates.today) blocked = `Ta teden opravljeno (${prog.perWeek}/${prog.perWeek}).`;
   const test = sess.ex.some(e => e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));
   const cycle = Math.floor(idx / per) + 1;
-  return { entry, prog, idx, cycle, week: sess.week, day: sess.day, where: whereText(prog, cycle, sess.week, sess.day), test, thisWeek, blocked };
+  return { ...dates, entry, prog, idx, cycle, week: sess.week, day: sess.day, where: whereText(prog, cycle, sess.week, sess.day), test, thisWeek, blocked };
 }
 
 // Per cycle: { cycle, before, after, ... } — after once the cycle is complete.

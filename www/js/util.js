@@ -16,6 +16,11 @@ export function relDay(d, today = new Date()) {
   const diff = daysApart(isoDate(today), isoDate(d));
   return `${diff === 0 ? 'Danes, ' : diff === -1 ? 'Včeraj, ' : ''}${fmtDate(d)}`;
 }
+// "danes", "jutri", "sreda, 30. december"
+export function dayStr(iso, today = new Date()) {
+  const d = fromIso(iso), diff = daysApart(isoDate(today), iso);
+  return diff === 0 ? 'danes' : diff === 1 ? 'jutri' : `${fmtWeekday(d).toLowerCase()}, ${fmtDate(d)}`;
+}
 export function fmtDateShort(d) { return `${d.getDate()}. ${MONTHS_SHORT[d.getMonth()]}`; }
 export function fmtNum(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 export function fmtNum1(n) { return (Math.round(n * 10) / 10).toFixed(1).replace('.', ','); }

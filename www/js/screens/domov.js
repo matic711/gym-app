@@ -6,11 +6,13 @@ import { pendingReport } from '../reports.js';
 import { nutritionEnabled, dayTotals, goalsOf } from '../nutrition.js';
 import { nextSession, sessionPlan as benchSessionPlan } from '../experiment.js';
 import { uid } from '../state.js';
-import { todayPlan, planConfigured, buildTodayWorkout } from '../weekPlan.js';
+import { todayPlan, planConfigured, buildTodayWorkout, comingSessions } from '../weekPlan.js';
+import { runningPrograms, sessionWhere } from '../programAdmin.js';
+import { openMove } from '../components/moveSheet.js';
 import { liftPrescription, activeLiftPrograms } from '../liftPrograms.js';
 import { LIFTS, sessionPrescription } from '../programs.js';
 import { nextTemplate, templateMinutes } from '../templates.js';
-import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, fmtNum, fmtNum1, workoutVolume, escapeHtml, plural, daysApart, daysAgo, recentFirst } from '../util.js';
+import { isoDate, addDays, startOfWeek, fromIso, fmtWeekday, fmtDate, dayStr, fmtNum, fmtNum1, workoutVolume, escapeHtml, plural, daysApart, daysAgo, recentFirst } from '../util.js';
 
 const MOOD_LABELS = ['Slabo', 'Meh', 'V redu', 'Dobro', 'Odlično'];
 
@@ -312,18 +314,24 @@ function todayHtml() {
   const esc = t => escapeHtml(t || '');
   // Every exercise of the session with its sets, reps and weight.
   const exRows = exs => exs.map(e => `<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px"><span style="font-weight: 600; min-width: 0">${esc(e.name)}</span><span style="color: var(--text2); text-align: right">${esc(e.title)}</span></div>`).join('');
-  const part = (head, sub, blocked, exs) => `<div style="display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-size: 14px; font-weight: 600">${head}</span>${sub ? `<span style="font-size: 13px; color: var(--text2)">${sub}</span>` : ''}${blocked ? `<span style="font-size: 13px; color: var(--mood)">${blocked}</span>` : exRows(exs)}</div>`;
+  const move = (slot, label = 'Prestavi') => `<button type="button" data-move="${slot}" style="min-height: 40px; margin: -6px -6px -6px 0; padding: 0 6px; border: 0; background: transparent; color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0; cursor: pointer">${label}</button>`;
+  const part = (p, head, sub, exs) => `<div style="display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 6px"><span style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 600; min-width: 0">${head}</span>${p.blocked || data.activeWorkout ? '' : move(p.lift)}</span>${sub ? `<span style="font-size: 13px; color: var(--text2)">${sub}</span>` : ''}${p.blocked ? `<span style="font-size: 13px; color: var(--mood)">${p.blocked}</span>` : exRows(exs)}</div>`;
   const lines = tp.parts.map(p => {
     if (p.kind === 'bench') {
       const sp = p.blocked ? null : benchSessionPlan(data, p.n.active, p.n.idx);
-      return part(`Bench · ${esc(p.n.prog.name)}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, p.blocked, sp ? [{ name: 'Bench Press', title: sp.title }] : []);
+      return part(p, `Bench · ${esc(p.n.prog.name)}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, sp ? [{ name: 'Bench Press', title: sp.title }] : []);
     }
     if (p.kind === 'full') {
       const pr = p.blocked ? null : sessionPrescription(data, p.n.active, p.n.idx);
-      return part(`${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, p.blocked, pr ? pr.exercises : []);
+      return part(p, `${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, pr ? pr.exercises : []);
     }
     const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
-    return part(`${LIFTS[p.lift].label} · ${p.n.prog.short}${p.n.test ? ' · test' : ''}`, p.n.where, p.blocked, pr ? pr.exercises : []);
+    return part(p, `${LIFTS[p.lift].label} · ${p.n.prog.short}${p.n.test ? ' · test' : ''}`, p.n.where, pr ? pr.exercises : []);
+  }).join('');
+  // Programs with nothing left for today: when their next session is.
+  const next = data.activeWorkout ? '' : runningPrograms(data).filter(r => !tp.parts.some(p => p.lift === r.lift && !p.blocked)).map(r => {
+    const s = comingSessions(data, r.lift)[0];
+    return `<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 6px"><span style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span style="font-size: 14px; font-weight: 600">Naslednji: ${s ? dayStr(s.iso) : 'brez dneva v planu'}</span><span style="font-size: 13px; color: var(--text2)">${esc(r.name)} · ${esc(sessionWhere(r, s ? s.idx : r.idx))}</span></span>${move(r.lift, s ? 'Prestavi' : 'Izberi dan')}</div>`;
   }).join('');
   const can = startable(tp);
   const doneToday = data.workouts.some(w => w.dateISO === isoDate(new Date()));
@@ -338,6 +346,7 @@ function todayHtml() {
 ${tp.tpl ? `<div style="font-size: 13px; color: var(--text2)">${esc(tp.tpl.exercises.map(e => e.name).join(', '))}</div>` : ''}
 ${lines}
 ${btn}
+${next}
 </section>`;
 }
 
@@ -353,6 +362,7 @@ export function mount(root, ctx) {
       store.save();
       ctx.navigate('nov');
     }));
+    root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => openMove(b.dataset.move)));
     root.querySelector('[data-action="startNext"]')?.addEventListener('click', (e) => {
       e.preventDefault();
       const data = store.data;

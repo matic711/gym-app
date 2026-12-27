@@ -1,10 +1,12 @@
-import { store } from '../state.js';
+import { store, uid } from '../state.js';
 import { escapeHtml, toNum, validKg, validReps, isoDate, MAX_KG, MAX_REPS, plural, fmtKg } from '../util.js';
 import { openExercisePicker } from '../components/exercisePicker.js';
 import { openSetSheet } from '../components/workoutSheets.js';
 import { askDeleteWorkout } from '../components/trashSheet.js';
 import { bodyweightLike } from '../progression.js';
-import { programLinks, linkWorkout } from '../programAdmin.js';
+import { programLinks, linkWorkout, runningPrograms, sessionWhere } from '../programAdmin.js';
+import { openSessions, pastWorkout, savePast } from '../sessionPick.js';
+import { toast } from '../components/dialog.js';
 
 function cloneWorkout(w) {
   return {
@@ -15,7 +17,8 @@ function cloneWorkout(w) {
 
 const noteFieldStyle = 'width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--fill); padding: 8px 10px; font: inherit; font-size: 14px; color: var(--text); outline: none; resize: none;';
 
-function template(d, open, links) {
+// past: { r, idx } when a program session done earlier is being written down.
+function template(d, open, links, past) {
   const inputStyle = 'height: 40px; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--fill); text-align: center; font: inherit; font-size: 15px; font-weight: 600; color: var(--text); outline: none;';
   const exercisesHtml = d.exercises.map((ex, ei) => `
 <section style="background: var(--card); border-radius: 22px; padding: 16px 12px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
@@ -54,11 +57,12 @@ ${s.note || s.rpe ? `<div style="padding: 0 52px 2px; font-size: 13px; color: va
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
 Prekliči
 </a>
-<div style="font-size: 15px; font-weight: 600; color: var(--text2)">Urejanje treninga</div>
+<div style="font-size: 15px; font-weight: 600; color: var(--text2)">${past ? 'Opravljen trening' : 'Urejanje treninga'}</div>
 <div style="width: 80px"></div>
 </header>
 
 <main style="padding: 8px 20px 0; display: flex; flex-direction: column; gap: 16px">
+${past ? `<div style="background: var(--accentSoft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 15px; font-weight: 600">${escapeHtml(past.r.name)} · ${escapeHtml(sessionWhere(past.r, past.idx))}</span><span style="font-size: 13px; line-height: 1.4">Številke so iz programa. Popravi jih na to, kar je bilo v resnici; vaje, ki jih ni bilo, pusti prazne ali odstrani.</span></div>` : ''}
 <div style="display: flex; flex-direction: column; gap: 6px">
 <label for="ime-treninga" style="${fieldLabel}">Ime treninga</label>
 <input id="ime-treninga" type="text" value="${escapeHtml(d.name)}" style="border: 0; outline: none; background: transparent; padding: 0; font: inherit; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); width: 100%">
@@ -90,7 +94,7 @@ ${links.map(l => `<label style="display: flex; flex-direction: column; gap: 6px;
 </select></label>`).join('')}
 </section>` : ''}
 
-<button type="button" data-action="delete" style="height: 48px; border: 0; border-radius: 16px; background: transparent; color: var(--danger); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Izbriši trening</button>
+${past ? '' : `<button type="button" data-action="delete" style="height: 48px; border: 0; border-radius: 16px; background: transparent; color: var(--danger); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Izbriši trening</button>`}
 </main>
 
 <footer style="position: fixed; bottom: 0; box-sizing: border-box; width: 100%; padding: 12px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; background: var(--bar); border-top: 1px solid var(--line); max-width: 560px; left: 50%; transform: translateX(-50%)">
@@ -100,10 +104,13 @@ ${links.map(l => `<label style="display: flex; flex-direction: column; gap: 6px;
 }
 
 export function mount(root, ctx) {
-  const original = store.data.workouts.find(w => w.id === ctx.params.id);
+  const { program, idx, date } = ctx.params;
+  const r = program ? runningPrograms(store.data).find(x => x.lift === program) : null;
+  const past = r && /^\d{4}-\d{2}-\d{2}$/.test(date) && openSessions(store.data, r).some(s => s.idx === Number(idx)) ? { r, idx: Number(idx) } : null;
+  const original = past ? pastWorkout(store.data, r, past.idx, date, uid) : store.data.workouts.find(w => w.id === ctx.params.id);
   if (!original) { ctx.navigate('trening'); return; }
   const draft = cloneWorkout(original);
-  const links = programLinks(store.data, original).map(l => ({ ...l, pick: l.idx }));
+  const links = past ? [] : programLinks(store.data, original).map(l => ({ ...l, pick: l.idx }));
   let dirty = false;
   const openNotes = new Set();
   let focusNote = null;
@@ -115,7 +122,7 @@ export function mount(root, ctx) {
   }
 
   function render() {
-    root.innerHTML = template(draft, openNotes, links);
+    root.innerHTML = template(draft, openNotes, links, past);
     wire();
     if (focusNote) { root.querySelector(focusNote)?.focus(); focusNote = null; }
   }
@@ -155,6 +162,14 @@ export function mount(root, ctx) {
     const dropped = draft.exercises.length - exercises.length;
     if (dropped > 0 && !confirm(`Brez izpolnjenih serij: ${plural(dropped, ['vaja', 'vaji', 'vaje', 'vaj'])}. Shranim brez ${dropped === 1 ? 'nje' : 'njih'}?`)) return;
 
+    if (past) {
+      const counts = savePast(store.data, { id: original.id, dateISO: draft.dateISO, name: draft.name.trim() || 'Trening', durationMin, exercises }, r, past.idx);
+      dirty = false;
+      store.save();
+      toast(counts ? 'Trening je vpisan in šteje v program.' : 'Trening je vpisan, v program pa ne šteje, ker v njem ni vaj programa.');
+      leave();
+      return;
+    }
     const target = store.data.workouts.find(w => w.id === original.id);
     if (!target) { dirty = false; leave(); return; }
     target.name = draft.name.trim() || 'Trening';
@@ -218,7 +233,7 @@ export function mount(root, ctx) {
       leave();
     }));
     root.querySelector('[data-action="save"]').addEventListener('click', save);
-    root.querySelector('[data-action="delete"]').addEventListener('click', () => {
+    root.querySelector('[data-action="delete"]')?.addEventListener('click', () => {
       askDeleteWorkout(original, () => { dirty = false; ctx.navigate('trening'); });
     });
   }

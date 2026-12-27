@@ -3,7 +3,7 @@
 // programs can be compared over the years: strength per lift, bodyweight and
 // progress photos. Workouts started from a program carry its prescription and
 // are tagged with { id, idx } when finished.
-import { isoDate, fromIso, addDays, startOfWeek, fmtKg, same, f25 } from './util.js';
+import { isoDate, fromIso, addDays, fmtKg, same, f25 } from './util.js';
 import { EXERCISE_LIBRARY } from './exercises.js';
 import { exerciseHistory } from './stats.js';
 import { recommend } from './progression.js';
@@ -13,6 +13,7 @@ import { photoList } from './photos.js';
 import { parseLines } from './liftDsl.js';
 import { makeEngine, prescribe } from './programEngine.js';
 import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep, emptyRow } from './programTweaks.js';
+import { datesOf } from './moves.js';
 import { FULL_VAULT } from './fullProgramsVault.js';
 
 export const LIFTS = {
@@ -621,13 +622,11 @@ export function nextFullSession(data, now = new Date()) {
   if (idx >= all.length) return null;
   const sess = all[idx];
   const week = sessionWeek(prog, all, idx);
-  const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6));
-  const thisWeek = done.filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to).length;
-  const todayIso = isoDate(now);
+  const dates = datesOf(data, 'full', active, done, now), { thisWeek } = dates;
   let blocked = null;
-  if (thisWeek >= prog.days) blocked = `Ta teden je opravljenih vseh ${prog.days} treningov programa. Naslednji od ponedeljka.`;
-  else if (done.some(d => d.workout.dateISO === todayIso)) blocked = 'Današnji trening programa je že opravljen.';
-  return { prog, active, idx, sess, total: all.length, week, weeks: prog.weeks, done: done.length, thisWeek, blocked, test: !!sess.test };
+  if (thisWeek >= prog.days && !dates.today) blocked = `Ta teden je opravljenih vseh ${prog.days} treningov programa. Naslednji od ponedeljka.`;
+  else if (dates.doneToday) blocked = 'Današnji trening programa je že opravljen.';
+  return { ...dates, prog, active, idx, sess, total: all.length, week, weeks: prog.weeks, done: done.length, thisWeek, blocked, test: !!sess.test };
 }
 
 // The workout for the next session, ready for NovTrening.

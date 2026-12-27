@@ -1,7 +1,8 @@
 // Weekly plan: for every weekday a template (e.g. Pull) and the program
 // sessions of single lifts (deadlift program, bench experiment). "Danes" on
 // Domov builds today's workout from it: program lifts first, then the template.
-import { dowMon, addDays, isoDate, startOfWeek, same } from './util.js';
+import { dowMon, addDays, isoDate, fromIso, startOfWeek, same } from './util.js';
+import { setMove } from './moves.js';
 import { LIFTS, programsOf, fullProgramByKey, nextFullSession, workoutForSession, sessionPrescription, sessionsOf as fullSessionsOf, sessionWeek } from './programs.js';
 import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises, liftPrescription, whereText, upcomingLiftIdx } from './liftPrograms.js';
 import { experimentOf, nextSession as nextBenchSession, sessionPlan as benchSessionPlan } from './experiment.js';
@@ -16,8 +17,9 @@ export function weekPlanOf(data) {
   return data.weekPlan;
 }
 
-export function planConfigured(data) {
-  return weekPlanOf(data).days.some(d => d.templateId || d.lifts.length);
+export function planConfigured(data, now = new Date()) {
+  const plan = weekPlanOf(data);
+  return plan.days.some(d => d.templateId || d.lifts.length) || Object.keys(plan.moves || {}).some(slot => comingSessions(data, slot, now).length > 0);
 }
 
 // Lifts that can be put on days: running lift programs and the bench experiment
@@ -48,25 +50,80 @@ export function liftDays(data, lift) {
   return weekPlanOf(data).days.map((d, i) => (d.lifts.includes(lift) ? i : -1)).filter(i => i >= 0);
 }
 
+// ---- on which day the next sessions are ----------------------------------------------
+
+// The running program in a slot of the plan: { slot, kind, n (its next session), id, perWeek }.
+function programIn(data, slot, now) {
+  if (slot === 'full') { const n = nextFullSession(data, now); return n && { slot, kind: 'full', n, id: n.active.id, perWeek: n.prog.days }; }
+  if (slot === 'bench' && !liftProgramsOf(data).active.bench) {
+    const n = experimentOf(data).active ? nextBenchSession(data, now) : null;
+    return n && { slot, kind: 'bench', n, id: n.active.id, perWeek: 2 };
+  }
+  const n = nextLiftSession(data, slot, now);
+  return n && { slot, kind: 'lift', n, id: n.entry.id, perWeek: n.prog.perWeek };
+}
+
+// Days between two sessions on planned days: one day off, unless the plan itself
+// has the program on two days in a row.
+function restDays(days) {
+  return days.some(d => days.includes((d + 1) % 7)) ? 1 : 2;
+}
+
+// The sessions of one program (next ones in order, `idxs`) from today on:
+// [{ iso, idx, ord, moved }]. Each is on the date it was moved to, or else on the
+// next planned day; a week gets no more of them than the program has.
+export function placeSessions(n, days, perWeek, idxs, now, until) {
+  const out = [], today = isoDate(now), rest = restDays(days);
+  let last = n.last || '', k = 0, left = Math.max(0, perWeek - n.thisWeek), week = isoDate(startOfWeek(now));
+  const fixed = () => { const iso = (n.fixed || {})[n.count + k]; return iso && iso >= today && iso > last ? iso : null; };
+  for (let d = new Date(now); isoDate(d) <= until && k < idxs.length; d = addDays(d, 1)) {
+    const iso = isoDate(d), wk = isoDate(startOfWeek(d)), f = fixed();
+    if (wk !== week) { week = wk; left = perWeek; }
+    if (iso === last) continue;
+    if (f ? iso !== f : !days.includes(dowMon(d)) || left <= 0 || (last && iso > last && iso < isoDate(addDays(fromIso(last), rest)))) continue;
+    out.push({ iso, idx: idxs[k], ord: n.count + k, moved: !!f });
+    if (!(n.late || []).includes(iso)) left--;
+    last = iso; k++;
+  }
+  return out;
+}
+
+const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+function idxsOf(data, p) {
+  return p.kind === 'full' ? range(p.n.idx, fullSessionsOf(p.n.active).length) : p.kind === 'bench' ? range(p.n.idx, p.n.total) : upcomingLiftIdx(data, p.n.entry, 120);
+}
+
+// Coming sessions of the program in a slot, day by day until `until`.
+export function comingSessions(data, slot, now = new Date(), until = isoDate(addDays(now, 27))) {
+  const p = programIn(data, slot, now);
+  return p ? placeSessions(p.n, liftDays(data, slot), p.perWeek, idxsOf(data, p), now, until) : [];
+}
+
+// How many sessions of the program were done or skipped so far: the `ord` of the next one.
+export const nextOrd = (data, slot, now = new Date()) => { const p = programIn(data, slot, now); return p ? p.n.count : 0; };
+
+// Puts session `ord` of the program in a slot on another day (iso null: back to the plan).
+export function moveSession(data, slot, ord, iso, now = new Date()) {
+  const p = programIn(data, slot, now);
+  if (!p) return;
+  weekPlanOf(data);
+  setMove(data, slot, p.id, ord, null, null, now);
+  const planned = comingSessions(data, slot, now).find(s => s.ord === ord);
+  if (iso && !(planned && planned.iso === iso)) setMove(data, slot, p.id, ord, iso, planned ? isoDate(startOfWeek(fromIso(planned.iso))) : null, now);
+}
+
 // What today holds: { dayName, tpl, parts: [{ lift, kind, n, blocked }], rest }.
 export function todayPlan(data, now = new Date()) {
-  const i = dowMon(now);
-  const day = weekPlanOf(data).days[i];
+  const i = dowMon(now), today = isoDate(now), plan = weekPlanOf(data);
+  const day = plan.days[i];
   const tpl = day.templateId ? data.templates.find(t => t.id === day.templateId) || null : null;
   const parts = [];
-  for (const lift of day.lifts) {
-    if (lift === 'full') {
-      const n = nextFullSession(data, now);
-      if (n) parts.push({ lift, kind: 'full', n, blocked: n.blocked });
-      continue;
-    }
-    if (lift === 'bench' && !liftProgramsOf(data).active.bench) {
-      const n = experimentOf(data).active ? nextBenchSession(data, now) : null;
-      if (n) parts.push({ lift, kind: 'bench', n, blocked: n.blocked });
-      continue;
-    }
-    const n = nextLiftSession(data, lift, now);
-    if (n) parts.push({ lift, kind: 'lift', n, blocked: n.blocked });
+  for (const slot of new Set([...day.lifts, ...Object.keys(plan.moves || {})])) {
+    const p = programIn(data, slot, now);
+    if (!p) continue;
+    const here = placeSessions(p.n, liftDays(data, slot), p.perWeek, [p.n.idx], now, today).length > 0;
+    // Done today, or the week is full: said so on its usual day.
+    if (here || (p.n.blocked && (p.n.doneToday || day.lifts.includes(slot)))) parts.push({ lift: slot, kind: p.kind, n: p.n, blocked: here ? null : p.n.blocked });
   }
   return { dayIndex: i, dayName: DAY_NAMES[i], tpl, parts, rest: !tpl && !parts.length };
 }
@@ -153,27 +210,6 @@ export { partLabel };
 
 // ---- schedule ahead ---------------------------------------------------------------
 
-// The sessions of one program (next ones in order, `idxs`), put on its planned
-// days from today on: [{ iso, idx }]. The current week only gets what is still open in it.
-export function placeSessions(n, days, perWeek, idxs, now, until) {
-  const out = [];
-  if (!days.length || !n) return out;
-  const today = isoDate(now), weekEnd = isoDate(addDays(startOfWeek(now), 6));
-  const doneToday = !!n.blocked && /Današnji|današnji/.test(n.blocked);
-  let k = 0, left = Math.max(0, perWeek - n.thisWeek), week = null;
-  for (let d = new Date(now); isoDate(d) <= until && k < idxs.length; d = addDays(d, 1)) {
-    const iso = isoDate(d);
-    const wk = isoDate(startOfWeek(d));
-    if (wk !== week) { week = wk; if (iso > weekEnd) left = perWeek; }
-    if (!days.includes(dowMon(d)) || left <= 0) continue;
-    if (iso === today && doneToday) continue;
-    out.push({ iso, idx: idxs[k] });
-    k++; left--;
-  }
-  return out;
-}
-
-const range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
 const exLines = exercises => exercises.map(e => ({ name: e.name, title: e.title || '' }));
 
 // What is planned day by day until `until` (ISO date): [{ iso, dayIndex, tpl, items }],
@@ -183,33 +219,23 @@ export function planAhead(data, now = new Date(), until = isoDate(addDays(startO
   const plan = weekPlanOf(data);
   const byDay = new Map();
   const add = (iso, item) => { if (!byDay.has(iso)) byDay.set(iso, []); byDay.get(iso).push(item); };
-  for (const l of plannableLifts(data)) {
-    const days = liftDays(data, l.lift);
-    if (l.lift === 'full') {
-      const n = nextFullSession(data, now);
-      if (!n) continue;
-      const all = fullSessionsOf(n.active);
-      for (const { iso, idx } of placeSessions(n, days, n.prog.days, range(n.idx, all.length), now, until)) {
+  for (const { lift: slot } of plannableLifts(data)) {
+    const p = programIn(data, slot, now);
+    if (!p) continue;
+    const { n, kind } = p;
+    for (const { iso, idx, ord, moved } of comingSessions(data, slot, now, until)) {
+      const at = { kind, lift: slot, ord, moved };
+      if (kind === 'full') {
         const pr = sessionPrescription(data, n.active, idx, now);
-        if (!pr) continue;
-        add(iso, { kind: 'full', lift: 'full', head: n.prog.name, where: `${pr.sess.name} · teden ${sessionWeek(n.prog, all, idx)}/${n.prog.weeks}`, test: !!pr.sess.test, exercises: exLines(pr.exercises) });
-      }
-    } else if (l.lift === 'bench' && !liftProgramsOf(data).active.bench) {
-      const n = nextBenchSession(data, now);
-      if (!n) continue;
-      for (const { iso, idx } of placeSessions(n, days, 2, range(n.idx, n.total), now, until)) {
+        if (pr) add(iso, { ...at, head: n.prog.name, where: `${pr.sess.name} · teden ${sessionWeek(n.prog, fullSessionsOf(n.active), idx)}/${n.prog.weeks}`, test: !!pr.sess.test, exercises: exLines(pr.exercises) });
+      } else if (kind === 'bench') {
         const sp = benchSessionPlan(data, n.active, idx);
-        if (!sp) continue;
-        add(iso, { kind: 'bench', lift: 'bench', head: `Bench · ${n.prog.name}`, where: `${sp.sess.name || ''} · teden ${Math.floor(idx / 2) + 1}/${n.weeks}`.replace(/^ · /, ''), test: !!sp.sess.test, exercises: [{ name: 'Bench Press', title: sp.title }] });
-      }
-    } else {
-      const n = nextLiftSession(data, l.lift, now);
-      if (!n) continue;
-      for (const { iso, idx } of placeSessions(n, days, n.prog.perWeek, upcomingLiftIdx(data, n.entry, 120), now, until)) {
+        if (sp) add(iso, { ...at, head: `Bench · ${n.prog.name}`, where: `${sp.sess.name || ''} · teden ${Math.floor(idx / 2) + 1}/${n.weeks}`.replace(/^ · /, ''), test: !!sp.sess.test, exercises: [{ name: 'Bench Press', title: sp.title }] });
+      } else {
         const pr = liftPrescription(data, n.entry, idx);
         if (!pr) continue;
         const test = pr.sess.ex.some(e => e.rows.some(r => r.w && (r.w.test || r.w.rmtest)));
-        add(iso, { kind: 'lift', lift: l.lift, head: `${LIFTS[l.lift].label} · ${n.prog.short}`, where: whereText(n.prog, pr.cycle, pr.sess.week, pr.sess.day), test, exercises: exLines(pr.exercises) });
+        add(iso, { ...at, head: `${LIFTS[slot].label} · ${n.prog.short}`, where: whereText(n.prog, pr.cycle, pr.sess.week, pr.sess.day), test, exercises: exLines(pr.exercises) });
       }
     }
   }

@@ -67,6 +67,18 @@ manjkajoče. Pri programih za en dvig drugi dnevi istega tedna ostanejo na vrsti
 kot preskočeni šele, ko trening končaš
 (`sessionPick.js`, `components/sessionSheet.js`).
 
+## Premik treninga in vpis za nazaj
+„Prestavi“ (Domov, Tedenski plan, kartica programa) da en trening programa na drug dan; dnevi v planu ostanejo. Okno
+sproti pokaže, kdaj pridejo naslednji treningi. Pravila (`moves.js`, `placeSessions` v `weekPlan.js`):
+- vrstni red treningov se s premikom ne spremeni in nič se ne preskoči;
+- na izbrani dan trening gre vedno, tudi ko je teden že poln; pred njim program nima drugega treninga;
+- naslednji trening ne pride dan za prejšnjim, razen če ima program v planu dva zaporedna dneva;
+- trening, zamaknjen čez nedeljo, šteje v svoj prvotni teden;
+- če izbrani dan mine brez treninga, trening počaka na naslednji dan iz plana.
+
+„Vpiši za nazaj“ (kartica programa) ali „Ta trening je že opravljen“ (okno za premik) odpre urejevalnik s serijami iz
+programa in izbranim datumom; shrani se šele s „Shrani“ in šteje v program (`sessionPick.js`, `components/moveSheet.js`).
+
 ## Deljenje s kodo QR (`www/js/share.js`, `components/shareSheets.js`)
 Predloge (Trening → Predloge → Deli predloge ali v urejanju predloge) in vgrajeni programi (začetni list ali
 kartica programa v teku) se pokažejo kot koda QR, brez strežnika in računa; isto gre tudi kot besedilo v sporočilu.

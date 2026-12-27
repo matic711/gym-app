@@ -1,8 +1,9 @@
 // Bench press experiment: one program after another, bench twice a week, each
 // program with its own test, to see which one brings the most. Loads are a
 // percentage of the 1RM the program started with.
-import { isoDate, fromIso, addDays, startOfWeek, fmtKg } from './util.js';
+import { isoDate, fromIso, addDays, fmtKg } from './util.js';
 import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep } from './programTweaks.js';
+import { datesOf } from './moves.js';
 
 export const BENCH = 'Bench Press';
 export const PER_WEEK = 2;
@@ -180,11 +181,6 @@ export function doneSessions(data, programId) {
     }
   }
   return out.sort((a, b) => a.idx - b.idx || a.workout.dateISO.localeCompare(b.workout.dateISO));
-}
-
-function sessionsThisWeek(data, programId, now) {
-  const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6));
-  return doneSessions(data, programId).filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to);
 }
 
 // ---- plans ------------------------------------------------------------------
@@ -378,8 +374,8 @@ export function nextSession(data, now = new Date()) {
   const week = Math.floor(idx / PER_WEEK) + 1;
   const weeks = Math.ceil(all.length / PER_WEEK);
   let blocked = null, warn = null;
-  const thisWeek = sessionsThisWeek(data, active.id, now);
-  if (thisWeek.length >= PER_WEEK) {
+  const dates = datesOf(data, 'bench', active, done, now), { thisWeek } = dates;
+  if (thisWeek >= PER_WEEK && !dates.today) {
     blocked = `Ta teden sta oba bench treninga opravljena (${PER_WEEK}/${PER_WEEK}). Naslednji od ponedeljka.`;
   }
   const lastDone = done[done.length - 1];
@@ -388,7 +384,7 @@ export function nextSession(data, now = new Date()) {
   if (!blocked && lastDone && Math.round((fromIso(todayIso) - fromIso(lastDone.workout.dateISO)) / 86400000) === 1) {
     warn = 'Včeraj je bil bench — priporočen je vsaj en dan premora.';
   }
-  return { active, prog, idx, sess, total: all.length, week, weeks, done: done.length, thisWeek: thisWeek.length, blocked, warn };
+  return { ...dates, active, prog, idx, sess, total: all.length, week, weeks, done: done.length, blocked, warn };
 }
 
 // Suggestion card for Bench Press in a workout while a program runs.
