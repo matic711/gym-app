@@ -204,6 +204,7 @@ export function elapsedMs(w, now = Date.now()) {
 // What to do in a planned set: "5", "5+", or as many as possible.
 export function repsText(row) {
   if (!row) return '';
+  if (row.range) return row.range;
   if (row.amrap) return `${row.reps}+`;
   if (row.label === 'AMAP') return 'čim več';
   return row.label === 'AMAP − 2' ? row.label : String(row.reps);

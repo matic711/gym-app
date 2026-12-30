@@ -32,7 +32,7 @@ function lookUp(data, w, ex) {
     const pr = entry && sessionPrescription(data, entry, w.program.idx, fromIso(w.dateISO));
     const e = pr && pr.exercises.find(x => same(x.name, ex.name));
     const kind = e ? kindOf(e.rows) : null;
-    return kind && kind.kind === 'planned' && e.kind !== 'pct' && e.kind !== 'lv' ? null : kind;
+    return kind && kind.kind === 'planned' && !['pct', 'lv', 'year'].includes(e.kind) ? null : kind;
   }
   return null;
 }

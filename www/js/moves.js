@@ -14,7 +14,8 @@ const atOf = (data, slot, id) => {
   return m && m.id === id && m.at ? m.at : {};
 };
 
-// What a program's next session needs to know about dates. done: [{ idx, workout }].
+// What a program's next session needs to know about dates. done: [{ idx, workout, optional }]
+// (an optional one does not use up a place in the week).
 export function datesOf(data, slot, entry, done, now = new Date()) {
   const at = atOf(data, slot, entry.id), today = isoDate(now);
   const from = isoDate(startOfWeek(now)), to = isoDate(addDays(startOfWeek(now), 6));
@@ -24,7 +25,7 @@ export function datesOf(data, slot, entry, done, now = new Date()) {
   return {
     count, late, fixed: Object.fromEntries(Object.entries(at).map(([ord, x]) => [ord, x.iso])),
     doneToday: days.includes(today), last: days.reduce((a, d) => (d > a ? d : a), ''),
-    thisWeek: done.filter(d => d.workout.dateISO >= from && d.workout.dateISO <= to && !late.includes(d.workout.dateISO)).length,
+    thisWeek: done.filter(d => !d.optional && d.workout.dateISO >= from && d.workout.dateISO <= to && !late.includes(d.workout.dateISO)).length,
     today: !!at[count] && at[count].iso === today
   };
 }

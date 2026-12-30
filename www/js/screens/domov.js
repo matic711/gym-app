@@ -323,7 +323,7 @@ function todayHtml() {
     }
     if (p.kind === 'full') {
       const pr = p.blocked ? null : sessionPrescription(data, p.n.active, p.n.idx);
-      return part(p, `${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)} · teden ${p.n.week}/${p.n.weeks}`, pr ? pr.exercises : []);
+      return part(p, `${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)} · ${p.n.where}`, pr ? pr.exercises : []);
     }
     const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
     return part(p, `${LIFTS[p.lift].label} · ${p.n.prog.short}${p.n.test ? ' · test' : ''}`, p.n.where, pr ? pr.exercises : []);

@@ -3,9 +3,10 @@
 // Domov builds today's workout from it: program lifts first, then the template.
 import { dowMon, addDays, isoDate, fromIso, startOfWeek, same } from './util.js';
 import { setMove } from './moves.js';
-import { LIFTS, programsOf, fullProgramByKey, nextFullSession, workoutForSession, sessionPrescription, sessionsOf as fullSessionsOf, sessionWeek } from './programs.js';
+import { LIFTS, programsOf, fullProgramByKey, nextFullSession, workoutForSession, sessionPrescription, sessionsOf as fullSessionsOf, weekOf } from './programs.js';
 import { liftProgramsOf, liftProgramByKey, nextLiftSession, liftWorkoutExercises, liftPrescription, whereText, upcomingLiftIdx } from './liftPrograms.js';
 import { experimentOf, nextSession as nextBenchSession, sessionPlan as benchSessionPlan } from './experiment.js';
+import { gapDays, daysFit } from './yearState.js';
 
 export const DAY_NAMES = ['Ponedeljek', 'Torek', 'Sreda', 'Četrtek', 'Petek', 'Sobota', 'Nedelja'];
 export const DAY_SHORT = ['Pon', 'Tor', 'Sre', 'Čet', 'Pet', 'Sob', 'Ned'];
@@ -29,7 +30,8 @@ export function planConfigured(data, now = new Date()) {
 export function plannableLifts(data) {
   const out = [];
   const fp = programsOf(data).active && fullProgramByKey(programsOf(data).active.key);
-  if (fp) out.push({ lift: 'full', label: fp.name, perWeek: fp.days });
+  // The one-year program has a fifth day by choice.
+  if (fp) out.push({ lift: 'full', label: fp.name, perWeek: fp.year && liftDays(data, 'full').length > fp.days ? fp.days + 1 : fp.days });
   for (const e of Object.values(liftProgramsOf(data).active)) {
     const p = e && liftProgramByKey(e.key);
     if (p) out.push({ lift: e.lift, label: `${LIFTS[e.lift].label} (${p.short})`, perWeek: p.perWeek });
@@ -71,19 +73,26 @@ function restDays(days) {
 
 // The sessions of one program (next ones in order, `idxs`) from today on:
 // [{ iso, idx, ord, moved }]. Each is on the date it was moved to, or else on the
-// next planned day; a week gets no more of them than the program has.
+// next planned day; a week gets no more of them than the program has. In the
+// one-year program (n.sessions) only some days need a day off between them, and
+// the fifth day of a week falls out when there is no planned day left for it.
 export function placeSessions(n, days, perWeek, idxs, now, until) {
-  const out = [], today = isoDate(now), rest = restDays(days);
-  let last = n.last || '', k = 0, left = Math.max(0, perWeek - n.thisWeek), week = isoDate(startOfWeek(now));
-  const fixed = () => { const iso = (n.fixed || {})[n.count + k]; return iso && iso >= today && iso > last ? iso : null; };
+  const out = [], today = isoDate(now), S = n.sessions, fit = S && daysFit(days), rest = S ? 1 : restDays(days);
+  let last = n.last || '', lastIdx = n.lastIdx, k = 0, ord = n.count, left = Math.max(0, perWeek - n.thisWeek), week = isoDate(startOfWeek(now));
+  const optional = () => !!(S && S[idxs[k]] && S[idxs[k]].optional);
+  const fixed = () => { const iso = (n.fixed || {})[ord]; return iso && iso >= today && iso > last ? iso : null; };
   for (let d = new Date(now); isoDate(d) <= until && k < idxs.length; d = addDays(d, 1)) {
-    const iso = isoDate(d), wk = isoDate(startOfWeek(d)), f = fixed();
+    const iso = isoDate(d), wk = isoDate(startOfWeek(d));
     if (wk !== week) { week = wk; left = perWeek; }
+    if (n.from && iso < n.from) continue;
+    let f = fixed();
+    if (!f && optional() && (!n.fiveDays || last < wk)) { if (++k >= idxs.length) break; f = fixed(); }
     if (iso === last) continue;
-    if (f ? iso !== f : !days.includes(dowMon(d)) || left <= 0 || (last && iso > last && iso < isoDate(addDays(fromIso(last), rest)))) continue;
-    out.push({ iso, idx: idxs[k], ord: n.count + k, moved: !!f });
-    if (!(n.late || []).includes(iso)) left--;
-    last = iso; k++;
+    const gap = fit ? gapDays(S[lastIdx], S[idxs[k]]) : rest;
+    if (f ? iso !== f : !days.includes(dowMon(d)) || (left <= 0 && !optional()) || (last && iso > last && iso < isoDate(addDays(fromIso(last), gap)))) continue;
+    out.push({ iso, idx: idxs[k], ord, moved: !!f });
+    if (!optional() && !(n.late || []).includes(iso)) left--;
+    last = iso; lastIdx = idxs[k]; k++; ord++;
   }
   return out;
 }
@@ -227,7 +236,7 @@ export function planAhead(data, now = new Date(), until = isoDate(addDays(startO
       const at = { kind, lift: slot, ord, moved };
       if (kind === 'full') {
         const pr = sessionPrescription(data, n.active, idx, now);
-        if (pr) add(iso, { ...at, head: n.prog.name, where: `${pr.sess.name} · teden ${sessionWeek(n.prog, fullSessionsOf(n.active), idx)}/${n.prog.weeks}`, test: !!pr.sess.test, exercises: exLines(pr.exercises) });
+        if (pr) add(iso, { ...at, head: n.prog.name, where: `${pr.sess.name} · ${weekOf(n.prog, fullSessionsOf(n.active), idx)}`, test: !!pr.sess.test, exercises: exLines(pr.exercises) });
       } else if (kind === 'bench') {
         const sp = benchSessionPlan(data, n.active, idx);
         if (sp) add(iso, { ...at, head: `Bench · ${n.prog.name}`, where: `${sp.sess.name || ''} · teden ${Math.floor(idx / 2) + 1}/${n.weeks}`.replace(/^ · /, ''), test: !!sp.sess.test, exercises: [{ name: 'Bench Press', title: sp.title }] });

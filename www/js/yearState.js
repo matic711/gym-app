@@ -1,0 +1,338 @@
+// The one-year program (yearProgram.js, yearEngine.js) on the app's data. It runs
+// as a full program (programs.js); what is its own lives on its entry:
+//   entry.year = {
+//     sequence, maxes, goals, planned   see yearEngine.js
+//     goalKg: { lift: kg }              the goal as typed, in the reps of the test
+//     tests: [{ seq, lift, how, iso }]  tests without a result: 'kept' (the max
+//                                       stays), 'later' (to be repeated)
+//     seen: { lift: seq }               the suggestion of this week was answered
+//     asked: { key: answer } }          other questions already answered
+// The reps of the last Mag/Ort sets are read from the workouts, so a corrected
+// workout corrects the weights that follow from it.
+import { YEAR_PROGRAM as P } from './yearProgram.js';
+import * as E from './yearEngine.js';
+import { warmups } from './programEngine.js';
+import { exerciseHistory } from './stats.js';
+import { stepAt, skippedIdx } from './programTweaks.js';
+import { isoDate, fromIso, addDays, startOfWeek, fmtKg, same, plural } from './util.js';
+
+export const YEAR_KEY = P.id;
+export const YEAR_LIFTS = Object.keys(P.lifts);
+export const YEAR = P;
+export const liftName = l => (l === 'deadlift' ? 'Mrtvi dvig' : P.lifts[l].name);
+export const isYear = entry => !!entry && entry.key === YEAR_KEY && !!entry.year;
+const allItems = P.phases.flatMap(p => p.weeks.flatMap(w => w.sessions.flatMap(s => s.items)));
+// How many reps a lift is tested (and its goal set) with, and its exercise.
+export const testReps = Object.fromEntries(YEAR_LIFTS.map(l => [l, allItems.find(i => i.lift === l && i.kind === 'test').testReps]));
+export const liftExercise = Object.fromEntries(YEAR_LIFTS.map(l => [l, allItems.find(i => i.lift === l && i.kind === 'test').exercise]));
+export const setText = (lift, kg) => (testReps[lift] === 1 ? `${fmtKg(kg)} kg` : `${fmtKg(kg)} kg × ${testReps[lift]}`);
+
+// ---- sessions -------------------------------------------------------------------------
+
+const DAY = Object.fromEntries(P.days.map(d => [d.id, d]));
+export const DAYS_PER_WEEK = P.days.filter(d => !d.optional).length;
+export const SUGGESTED_DAYS = P.days.filter(d => d.weekday != null).map(d => d.weekday);
+const LIGHT_WEEKS = [4, 8, 12]; // two sets of accessories, no fifth day
+const firstSequence = P.phases.flatMap((p, i) => p.weeks.map(w => ({ phase: i + 1, week: w.week, repeat: 0 })));
+
+function accessoriesOf(day, pos) {
+  return P.accessories.filter(a => a.day === day).map(a => {
+    const x = pos.phase % 2 ? a.odd : a.even, sets = LIGHT_WEEKS.includes(pos.week) ? Math.min(2, x.sets) : x.sets;
+    const start = /^Začni pri (\d+) % deadlift maksa/.exec(a.note);
+    return { kind: x.repsMin == null ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: a.note ? `${a.note}.` : '', ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
+  });
+}
+
+function buildSession(pos, seq, day, items) {
+  const ex = [], rest = [];
+  for (const it of items) {
+    if (it.kind === 'rest') { rest.push(it); continue; }
+    const have = ex.find(e => e.name === it.exercise);
+    if (have) have.items.push(it); else ex.push({ kind: 'year', name: it.exercise, lift: it.lift, items: [it] });
+  }
+  return { name: DAY[day].name, phase: pos.phase, week: pos.week, repeat: pos.repeat, seq, day, optional: !!DAY[day].optional, test: items.some(i => i.kind === 'test'), rest, ex: [...ex, ...accessoriesOf(day, pos)] };
+}
+
+// Every session of the year in order. The fifth day is there in every week with
+// full accessories, also where the program itself has nothing for it.
+const built = new WeakMap();
+export function yearSessions(entry) {
+  const sequence = entry && entry.year ? entry.year.sequence : firstSequence;
+  if (!built.has(sequence)) {
+    built.set(sequence, sequence.flatMap((pos, i) => {
+      const S = E.phaseWeek(P, pos).sessions, extra = P.days.filter(d => d.optional && !LIGHT_WEEKS.includes(pos.week) && !S.some(s => s.day === d.id));
+      return [...S, ...extra.map(d => ({ day: d.id, items: [] }))].map(s => buildSession(pos, i + 1, s.day, s.items));
+    }));
+  }
+  return built.get(sequence);
+}
+
+export const weekText = s => `faza ${s.phase}, teden ${s.week}/${P.weeksPerPhase}${s.repeat ? ' (ponovitev)' : ''}`;
+
+// Two sessions that need a day off between them.
+const APART = new Set(['d1d2', 'd3d4', 'd4d1']);
+export const gapDays = (a, b) => (a && b && APART.has(a.day + b.day) ? 2 : 1);
+// Whether the chosen weekdays leave those days off when all goes by plan.
+export function daysFit(days) {
+  const d = [...days].sort((a, b) => a - b).slice(0, DAYS_PER_WEEK);
+  return d.length === DAYS_PER_WEEK && d[1] - d[0] > 1 && d[3] - d[2] > 1 && d[0] + 7 - d[3] > 1;
+}
+
+// ---- state ----------------------------------------------------------------------------
+
+export function newYear({ maxes, goalKg }) {
+  const goals = Object.fromEntries(YEAR_LIFTS.map(l => [l, E.goalAsMax(P, l, goalKg[l], testReps[l])]));
+  const { sequence, maxes: list, planned } = E.createState(P, { maxes, goals });
+  for (const l of YEAR_LIFTS) delete list[l][0].dateISO; // it is the start of the entry
+  return { sequence, maxes: list, goals, planned, goalKg: { ...goalKg } };
+}
+
+const doneOf = (data, entry) => new Map(data.workouts.filter(w => w.program && w.program.id === entry.id).map(w => [w.program.idx, w]));
+const workSets = (w, name) => {
+  const ex = w && w.exercises.find(e => same(e.name, name));
+  return ex ? ex.sets.filter(s => !s.warm && Number(s.reps) > 0).map(s => ({ kg: Number(s.kg) || 0, reps: Number(s.reps), rpe: s.rpe })) : [];
+};
+export const passedIdx = (data, entry) => [...new Set([...doneOf(data, entry).keys(), ...skippedIdx(entry)])].sort((a, b) => a - b);
+
+// The state for the calculations, with the reps of the 8+ sets from the workouts.
+// A session that was left out did not earn anything.
+export function yearState(data, entry) {
+  const all = yearSessions(entry), done = doneOf(data, entry), last = Math.max(-1, ...passedIdx(data, entry));
+  const { sequence, maxes, goals, planned } = entry.year, state = { startISO: entry.startISO, sequence, maxes, goals, planned, amrap: {} };
+  for (let i = 0; i <= last; i++) {
+    const e = all[i] && all[i].ex.find(x => x.kind === 'year' && x.items.some(it => it.amrap));
+    if (!e) continue;
+    const it = e.items.find(x => x.amrap), set = workSets(done.get(i), e.name).pop();
+    const kg = set ? E.resolveItem(P, state, all[i].seq, it, stepAt(entry, i)).load : 0;
+    state.amrap[all[i].seq] = set && set.kg >= kg - 2.5 ? set.reps : 0;
+  }
+  return state;
+}
+
+// The first session not done yet. The fifth day is offered only in a plan with
+// five days and only until the week in which the fourth was done is over.
+export function nextIdx(data, entry, now, fiveDays) {
+  const all = yearSessions(entry), done = doneOf(data, entry), raw = Math.max(-1, ...passedIdx(data, entry)) + 1;
+  if (!all[raw] || !all[raw].optional) return raw;
+  const last = [...done.values()].reduce((a, w) => (w.dateISO > a ? w.dateISO : a), '');
+  return fiveDays && last >= isoDate(startOfWeek(now)) ? raw : raw + 1;
+}
+
+// Monday of a week of the program: the real one for weeks already begun, for
+// those to come counted on from the one in progress.
+export function weekDates(data, entry, now = new Date()) {
+  const all = yearSessions(entry), first = new Map(), monday = iso => isoDate(startOfWeek(fromIso(iso)));
+  for (const [i, w] of doneOf(data, entry)) { const s = all[i]; if (s && !(first.get(s.seq) <= w.dateISO)) first.set(s.seq, w.dateISO); }
+  const last = Math.max(-1, ...passedIdx(data, entry)), next = all.find((s, i) => i > last && !s.optional), begun = Math.max(0, ...first.keys());
+  const cur = next ? next.seq : entry.year.sequence.length;
+  const base = first.has(cur) ? monday(first.get(cur))
+    : [monday(entry.startISO), isoDate(startOfWeek(now)), ...(begun ? [isoDate(addDays(fromIso(monday(first.get(begun))), 7))] : [])].reduce((a, b) => (b > a ? b : a));
+  return seq => (seq < cur && first.has(seq) ? monday(first.get(seq)) : isoDate(addDays(fromIso(base), 7 * (seq - cur))));
+}
+
+// ---- what to do -------------------------------------------------------------------------
+
+const range = it => (it.repsMax == null ? `${it.repsMin}+` : it.repsMax !== it.repsMin ? `${it.repsMin}–${it.repsMax}` : String(it.repsMin));
+const pctText = p => `${fmtKg(Math.round(p * 1000) / 10)} %`;
+const maxWord = l => (P.lifts[l].baseReps === 1 ? 'maksa' : `${P.lifts[l].baseReps}RM`);
+const TYPES = { program: 'prepisano iz programa', adapted: 'prilagojeno', own: 'lastna zasnova' };
+
+const SAFE = {
+  spot: 'Test bencha vedno s pomočnikom.',
+  rack: 'Brez pomočnika samo v stojalu z varnostnimi prečkami.'
+};
+
+// The rows of one main exercise in session idx, with the explanation of each set.
+export function yearExercise(data, entry, idx, e, state = yearState(data, entry)) {
+  const s = yearSessions(entry)[idx], step = stepAt(entry, idx), rows = [], why = [], titles = [], notes = [];
+  const add = t => { if (t && !notes.includes(t)) notes.push(t); };
+  for (const it of e.items) {
+    const r = E.resolveItem(P, state, s.seq, it, step), src = P.sources[it.src];
+    let what;
+    if (it.kind === 'test') {
+      const tries = [...new Set(r.attempts)], goal = it.checkpoint === 'phase' && r.load > tries[tries.length - 1];
+      tries.forEach((kg, i) => rows.push({ kg, reps: it.testReps, working: true, label: `${i + 1}. poskus`, confirm: true }));
+      if (goal) rows.push({ kg: r.load, reps: it.testReps, working: true, label: 'cilj faze', confirm: true });
+      what = `Test ${it.testReps}RM`;
+      titles.push(`Test ${it.testReps}RM: ${rows.filter(x => x.working).map(x => fmtKg(x.kg)).join(' → ')} kg`);
+      add(it.checkpoint === 'phase' ? `Cilj faze: ${fmtKg(r.load)} kg${it.testReps > 1 ? ` × ${it.testReps}` : ''}.` : `Cilj: preseči ${setText(it.lift, r.load)}.`);
+    } else {
+      for (let i = 0; i < it.sets; i++) rows.push({ kg: r.load, reps: it.repsMin, working: true, label: it.amrap ? '8 ali več' : it.repsMax !== it.repsMin ? range(it) : '', ...(it.amrap ? { amrap: true, confirm: true } : it.repsMax !== it.repsMin ? { range: range(it) } : {}), ...(it.restSec ? { rest: it.restSec[1] } : {}) });
+      what = `${it.sets} × ${range(it)} @ ${fmtKg(r.load)} kg`;
+      titles.push(it.sets > 1 ? `${it.sets} × ${range(it)} @ ${fmtKg(r.load)}` : `${fmtKg(r.load)} × ${range(it)}`);
+      if (it.restSec) add(`Počitek ${it.restSec[0] === it.restSec[1] ? it.restSec[0] : it.restSec.join('–')} s.`);
+      if (r.addKg) add(`Dodatek +${fmtKg(r.addKg)} kg.`);
+    }
+    add(it.note);
+    why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(r.max)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg`, type: TYPES[src.type], from: src.from, why: src.why });
+  }
+  if (e.lift === 'hack') add(P.lifts.hack.variantNote);
+  if (e.name === 'Bench Press') add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
+  if (e === s.ex[0]) for (const it of s.rest) add(`${it.exercise} ta teden počiva.`);
+  const work = rows.filter(r => r.working);
+  return { rows: [...warmups(work[0].kg), ...rows], title: titles.join(', ') + (/kg$/.test(titles[titles.length - 1]) ? '' : ' kg'), desc: notes.join(' '), why };
+}
+
+// An accessory without a history: where the program says how to start.
+export const accessoryStart = (data, entry, idx, e) => (e.startFrom ? E.floorTo(E.activeMax(yearState(data, entry), e.startFrom.lift, yearSessions(entry)[idx].seq) * e.startFrom.share, stepAt(entry, idx)) : null);
+
+// ---- maxes ---------------------------------------------------------------------------------
+
+// The week a change made now is in force from: this one while the lift was not
+// trained in it yet, otherwise the next.
+export function changeSeq(data, entry, lift, idx) {
+  const all = yearSessions(entry), cur = (all[idx] || all[all.length - 1]).seq;
+  return passedIdx(data, entry).some(i => all[i] && all[i].seq === cur && all[i].ex.some(e => e.lift === lift)) ? cur + 1 : cur;
+}
+export const maxNow = (data, entry, lift, idx) => E.activeMax(entry.year, lift, changeSeq(data, entry, lift, idx));
+
+// The max set by hand, after a break or by an accepted suggestion. why: 'manual',
+// 'break', 'raise', 'lower'. Changed again before the next workout: one change.
+export function setYearMax(data, entry, lift, kg, why, idx, now = new Date()) {
+  const y = entry.year, count = passedIdx(data, entry).length, from = changeSeq(data, entry, lift, idx);
+  const list = y.maxes[lift], last = list[list.length - 1], again = last.kind === 'set' && last.done === count;
+  const old = again ? last.old : E.activeMax(y, lift, from);
+  y.maxes[lift] = again ? list.slice(0, -1) : [...list];
+  if (Math.abs(kg - old) >= 0.01) y.maxes[lift].push({ value: Math.round(kg * 100) / 100, fromSeq: from, kind: 'set', why, old, done: count, dateISO: isoDate(now) });
+}
+// That change while no workout was done since: { kg, old, why, iso }, or null.
+export function openChange(data, entry, lift) {
+  const e = entry.year.maxes[lift][entry.year.maxes[lift].length - 1];
+  return e.kind === 'set' && e.done === passedIdx(data, entry).length ? { kg: e.value, old: e.old, why: e.why, iso: e.dateISO } : null;
+}
+export function undoChange(data, entry, lift) { if (openChange(data, entry, lift)) entry.year.maxes[lift] = entry.year.maxes[lift].slice(0, -1); }
+
+// Before the first workout the start itself changes, and with it the plan.
+export function setStart(entry, lift, kg) {
+  entry.year.maxes[lift] = [{ value: kg, fromSeq: 1, kind: 'start' }];
+  entry.year.planned[lift] = E.plannedMaxes(P, lift, kg, entry.year.goals[lift]);
+}
+export function setGoal(entry, lift, kg) {
+  entry.year.goalKg = { ...entry.year.goalKg, [lift]: kg };
+  entry.year.goals = { ...entry.year.goals, [lift]: E.goalAsMax(P, lift, kg, testReps[lift]) };
+}
+
+// The best set of a lift in the last half year: { kg, reps, iso, value }, or null.
+export function bestRecent(data, lift, now = new Date()) {
+  const from = isoDate(addDays(now, -183));
+  let best = null;
+  for (const h of exerciseHistory(data, liftExercise[lift])) {
+    if (h.dateISO < from) continue;
+    for (const s of h.work) {
+      const e = E.estimateMax(P, lift, { weight: Number(s.kg) || 0, reps: Number(s.reps) || 0, rpe: s.rpe });
+      if (e.ok && (!best || e.value > best.value)) best = { kg: Number(s.kg), reps: Number(s.reps), iso: h.dateISO, value: e.value };
+    }
+  }
+  return best;
+}
+export const goalMax = (lift, kg) => E.goalAsMax(P, lift, kg, testReps[lift]);
+// The heaviest test at the end of the year that the program's own steps allow.
+export const plannedMost = (lift, max) => asTest(lift, max + P.phases.length * P.lifts[lift].maxGainPerPhase);
+
+export const target = (entry, lift, seq) => E.nextTarget(P, entry.year, lift, Math.min(seq, entry.year.sequence.length));
+// A max as the weight of the lift's test ("90 kg × 3").
+export const asTest = (lift, max, step = P.lifts[lift].stepKg) => E.weightFor(P, lift, max, testReps[lift], step);
+
+// ---- tests -----------------------------------------------------------------------------------
+
+const yearsOf = data => { const p = data.programs || {}; return [p.active, ...(p.history || [])].filter(isYear); };
+export const yearById = (data, id) => yearsOf(data).find(e => e.id === id) || null;
+
+// Tests whose session is behind us and which have no result yet, the last one of
+// each lift: [{ entry, seq, lift, reps, checkpoint, later, iso, sets }]. The last
+// tests of the year can still be entered after the program has ended.
+export function openTests(data, now = new Date()) {
+  const p = data.programs || {}, ended = (p.history || []).filter(isYear).filter(h => !h.stopped).pop();
+  const entry = isYear(p.active) ? p.active : ended && ended.endISO >= isoDate(addDays(now, -60)) ? ended : null;
+  if (!entry) return [];
+  const all = yearSessions(entry), done = doneOf(data, entry), last = Math.max(-1, ...passedIdx(data, entry)), out = {};
+  for (let i = 0; i <= last; i++) {
+    for (const e of all[i] && all[i].test ? all[i].ex : []) {
+      const it = e.kind === 'year' && e.items.find(x => x.kind === 'test');
+      if (!it) continue;
+      const { seq } = all[i], mark = (entry.year.tests || []).find(t => t.seq === seq && t.lift === it.lift);
+      const known = entry.year.maxes[it.lift].some(m => m.atSeq === seq) || (mark && mark.how === 'kept');
+      out[it.lift] = known ? null : { entry, seq, lift: it.lift, reps: it.testReps, checkpoint: it.checkpoint, later: !!mark, iso: done.has(i) ? done.get(i).dateISO : null, workoutId: done.has(i) ? done.get(i).id : null, sets: workSets(done.get(i), e.name) };
+    }
+  }
+  return Object.values(out).filter(Boolean);
+}
+
+// The logged set that says the most, as the first proposal of the form.
+export function bestSet(lift, sets) {
+  let best = null;
+  for (const s of sets) {
+    const e = E.estimateMax(P, lift, { weight: s.kg, reps: s.reps, rpe: s.rpe });
+    if (e.ok && (!best || e.value > best.value)) best = { value: e.value, weight: s.kg, reps: s.reps, rpe: s.rpe ?? null };
+  }
+  return best;
+}
+
+export const readTest = (entry, t) => E.recordTest(P, entry.year, t).result;
+// Writes the result; the new max is in force from the next week.
+export function saveTest(entry, t) {
+  const y = entry.year, { state, result } = E.recordTest(P, y, { ...t, confirmed: true });
+  if (!result.applied) return result;
+  y.maxes = state.maxes;
+  markTest(entry, t.seq, t.lift, null);
+  return result;
+}
+// how: 'kept' (no new max), 'later' (it will be repeated), null: forget the mark.
+export function markTest(entry, seq, lift, how, now = new Date()) {
+  const y = entry.year, rest = (y.tests || []).filter(t => t.seq !== seq || t.lift !== lift);
+  if (how) rest.push({ seq, lift, how, iso: isoDate(now) });
+  if (rest.length) y.tests = rest; else delete y.tests;
+}
+
+// Working sets of the main exercise of a lift in the program's workouts, with the
+// reps that were planned: [{ seq, weight, reps, targetReps, rpe }].
+export function liftLogs(data, entry, lift, state = yearState(data, entry)) {
+  const all = yearSessions(entry), out = [];
+  for (const [i, w] of [...doneOf(data, entry)].sort((a, b) => a[0] - b[0])) {
+    const e = all[i] && all[i].ex.find(x => x.kind === 'year' && x.name === liftExercise[lift]);
+    if (!e) continue;
+    const { seq } = all[i], test = e.items.some(x => x.kind === 'test');
+    const plan = test ? [] : e.items.flatMap(it => Array(it.sets).fill({ kg: E.resolveItem(P, state, seq, it, stepAt(entry, i)).load, reps: it.repsMin }));
+    const sets = workSets(w, e.name);
+    // A set with less weight than planned, or left out, counts as missed.
+    sets.forEach((s, k) => out.push({ seq, weight: s.kg, reps: s.reps, targetReps: plan[k] ? (s.kg < plan[k].kg * 0.97 ? s.reps + 1 : plan[k].reps) : null, rpe: s.rpe ?? null }));
+    if (sets.length && sets.length < plan.length) out.push({ seq, weight: plan[sets.length].kg, reps: 0, targetReps: plan[sets.length].reps, rpe: null });
+  }
+  return out;
+}
+
+export const estimateWithoutTest = (data, entry, lift, seq) => E.estimateFromLogs(P, lift, seq, liftLogs(data, entry, lift));
+
+// Suggestions from the workouts since the last week: [{ lift, seq, type, value, reason }].
+export function suggestions(data, entry, now = new Date()) {
+  const state = yearState(data, entry), rep = repeatable(data, entry);
+  return YEAR_LIFTS.map(lift => {
+    const logs = liftLogs(data, entry, lift, state), seq = Math.max(0, ...logs.map(l => l.seq));
+    if (!seq || (entry.year.seen || {})[lift] >= seq || openChange(data, entry, lift)) return null;
+    // A test since then says more than the sets before it.
+    if (entry.year.maxes[lift].some(m => m.atSeq >= seq) || openTests(data, now).some(t => t.lift === lift)) return null;
+    const s = E.suggestAdjustment(P, state, lift, seq, logs);
+    return s && (s.type !== 'repeat-week' || rep === seq) ? { lift, seq, ...s } : null;
+  }).filter(Boolean);
+}
+export function answered(entry, s) { entry.year.seen = { ...entry.year.seen, [s.lift]: s.seq }; }
+
+// ---- shifts ---------------------------------------------------------------------------------
+
+// The week that can still be done again: the one in progress, or the last one
+// while nothing of the next was done. null: none.
+export function repeatable(data, entry) {
+  const all = yearSessions(entry), passed = passedIdx(data, entry);
+  return passed.length && all[passed[passed.length - 1]] ? all[passed[passed.length - 1]].seq : null;
+}
+// Puts the same week once more behind it. Returns a function that takes it back.
+export function repeatWeek(data, entry) {
+  const seq = repeatable(data, entry), y = entry.year;
+  if (seq == null) return null;
+  const before = JSON.parse(JSON.stringify(y)), s = E.repeatWeek({ sequence: y.sequence, maxes: y.maxes, amrap: {} }, seq);
+  y.sequence = s.sequence; y.maxes = s.maxes;
+  if (y.seen) y.seen = Object.fromEntries(Object.entries(y.seen).map(([l, q]) => [l, q > seq ? q + 1 : q]));
+  if (data.weekPlan && data.weekPlan.moves) delete data.weekPlan.moves.full;
+  return () => { entry.year = before; };
+}
+export const repeatsText = n => plural(n, ['ponovljen teden', 'ponovljena tedna', 'ponovljeni tedni', 'ponovljenih tednov']);

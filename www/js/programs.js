@@ -3,7 +3,7 @@
 // programs can be compared over the years: strength per lift, bodyweight and
 // progress photos. Workouts started from a program carry its prescription and
 // are tagged with { id, idx } when finished.
-import { isoDate, fromIso, addDays, fmtKg, same, f25 } from './util.js';
+import { isoDate, fromIso, addDays, fmtKg, same, f25, plural, dayStr } from './util.js';
 import { EXERCISE_LIBRARY } from './exercises.js';
 import { exerciseHistory } from './stats.js';
 import { recommend } from './progression.js';
@@ -15,6 +15,7 @@ import { makeEngine, prescribe } from './programEngine.js';
 import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep, emptyRow } from './programTweaks.js';
 import { datesOf } from './moves.js';
 import { FULL_VAULT } from './fullProgramsVault.js';
+import { YEAR, YEAR_KEY, DAYS_PER_WEEK, isYear, yearSessions, yearState, yearExercise, accessoryStart, nextIdx, newYear, maxNow, weekText } from './yearState.js';
 
 export const LIFTS = {
   bench: { name: 'Bench Press', label: 'Bench', upper: true },
@@ -300,7 +301,14 @@ export const FULL_PROGRAMS = [
 
 FULL_PROGRAMS.push(...FULL_VAULT.map(p => ({ ...p, lv: true, build: () => lvSessions(p.text, p.notes, p) })));
 
-export const GROUPS = [['full', 'Celotni programi'], ['pb', 'Powerbuilding: moč in mišice'], ['power', 'Moč: počep, bench, mrtvi'], ['spec', 'Specializacije']];
+// A whole year in one program, with its own calculations (yearState.js).
+FULL_PROGRAMS.push({
+  key: YEAR_KEY, year: true, group: 'year', name: YEAR.name, origin: 'Bench, mrtvi dvig, OHP in hack squat · 4 faze po 12 tednov', days: DAYS_PER_WEEK, weeks: YEAR.phases.length * YEAR.weeksPerPhase, tm: 1,
+  desc: 'Vse teže se računajo iz zadnjega testa. Testi so v 4. in 8. tednu ter na koncu vsake faze, nov max velja od naslednjega tedna. Peti dan je po želji.',
+  build: () => yearSessions(null)
+});
+
+export const GROUPS = [['year', 'Celo leto'], ['full', 'Celotni programi'], ['pb', 'Powerbuilding: moč in mišice'], ['power', 'Moč: počep, bench, mrtvi'], ['spec', 'Specializacije']];
 export function fullProgramByKey(key) { return FULL_PROGRAMS.find(p => p.key === key) || null; }
 
 // Week of session idx (programs in the text notation number their weeks).
@@ -309,6 +317,9 @@ export function sessionWeek(prog, all, idx) {
   if (s && s.week) return s.week;
   return idx >= all.length - TEST_WEEK.length ? prog.weeks : Math.floor(idx / prog.days) + 1;
 }
+
+// "teden 3/12", in the one-year program with its phase.
+export const weekOf = (prog, all, idx) => (prog.year ? weekText(all[idx]) : `teden ${sessionWeek(prog, all, idx)}/${prog.weeks}`);
 
 // ---- state ------------------------------------------------------------------------
 
@@ -516,6 +527,7 @@ const built = new WeakMap();
 export function sessionsOf(entry) {
   const prog = fullProgramByKey(entry.key);
   if (!prog) return [];
+  if (prog.year) return yearSessions(entry);
   if (!prog.lv) return prog.build();
   if (!built.has(prog)) built.set(prog, prog.build());
   return built.get(prog);
@@ -542,9 +554,17 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
   const memo = new Map();
   const step = stepAt(active, idx);
   const lvP = sess.ex.some(e => e.kind === 'lv') ? prescribe(lvEngine(data, active, prog), idx) : null;
+  const year = isYear(active) ? yearState(data, active) : null;
   const exercises = sess.ex.map((e, ei) => {
-    let rows, desc = '', title;
-    if (e.kind === 'lv') {
+    let rows, desc = '', title, why;
+    if (e.kind === 'year') {
+      if (!year) return { name: e.name, muscle: muscleOf(e.name), kind: e.kind, lift: e.lift, rows: [], desc, title: '' };
+      ({ rows, desc, title, why } = yearExercise(data, active, idx, e, year));
+    } else if (e.kind === 'free') {
+      rows = Array.from({ length: e.sets }, () => ({ kg: 0, reps: '', working: true }));
+      title = plural(e.sets, ['serija', 'seriji', 'serije', 'serij']);
+      desc = 'Ponovitve ali sekunde po občutku, vpiši opravljeno.';
+    } else if (e.kind === 'lv') {
       const x = lvP.exercises[ei];
       rows = x.rows; desc = x.desc; title = x.title;
     } else if (e.kind === 'pct') {
@@ -584,8 +604,9 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
         desc = `Začetek iz 1RM (${fmtKg(max)} kg).`;
         title = `${e.sets} × ${e.min} @ ${fmtKg(kg)} kg`;
       } else {
-        rows = Array.from({ length: e.sets }, () => ({ kg: null, reps: e.min, working: true }));
-        desc = `Prvič: izberi težo, s katero narediš ~${e.min + 2} ponovitev.`;
+        const kg = year ? accessoryStart(data, active, idx, e) : null;
+        rows = Array.from({ length: e.sets }, () => ({ kg, reps: e.min, working: true }));
+        desc = kg ? `Prvič: ${fmtKg(kg)} kg.` : `Prvič: izberi težo, s katero narediš ~${e.min + 2} ponovitev.`;
       }
       const range = e.min === e.max ? `${e.sets} × ${e.min}` : `${e.sets} × ${e.min}–${e.max}`;
       title = title || range;
@@ -603,7 +624,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       }
       desc = 'Počitek med poskusi 3–5 min. 3. poskus samo, če je 2. šel gladko.';
     }
-    return { name: e.name, muscle: muscleOf(e.name), kind: e.kind, lift: e.lift, rows, desc, title: title || groupTitle(rows) };
+    return { name: e.name, muscle: muscleOf(e.name), kind: e.kind, lift: e.lift, rows, desc, title: title || groupTitle(rows), ...(why ? { why } : {}) };
   });
   return { prog, sess, exercises };
 }
@@ -618,15 +639,19 @@ export function nextFullSession(data, now = new Date()) {
   if (!prog) return null;
   const all = sessionsOf(active);
   const done = programWorkouts(data, active.id);
-  const idx = Math.max(-1, ...done.map(d => d.idx), ...skippedIdx(active)) + 1;
+  const year = isYear(active), fiveDays = year && fullDays(data).length > prog.days;
+  const idx = year ? nextIdx(data, active, now, fiveDays) : Math.max(-1, ...done.map(d => d.idx), ...skippedIdx(active)) + 1;
   if (idx >= all.length) return null;
   const sess = all[idx];
   const week = sessionWeek(prog, all, idx);
-  const dates = datesOf(data, 'full', active, done, now), { thisWeek } = dates;
+  // The fifth day of the one-year program is by choice: it does not count.
+  const dates = datesOf(data, 'full', active, year ? done.map(d => ({ ...d, optional: !!(all[d.idx] || {}).optional })) : done, now), { thisWeek } = dates;
+  if (year) Object.assign(dates, { from: active.startISO, sessions: all, fiveDays, lastIdx: done.length ? done[done.length - 1].idx : -1 });
   let blocked = null;
-  if (thisWeek >= prog.days && !dates.today) blocked = `Ta teden je opravljenih vseh ${prog.days} treningov programa. Naslednji od ponedeljka.`;
+  if (year && active.startISO > isoDate(now)) blocked = `Začetek programa: ${dayStr(active.startISO, now)}.`;
+  else if (thisWeek >= prog.days && !dates.today && !sess.optional) blocked = `Ta teden je opravljenih vseh ${prog.days} treningov programa. Naslednji od ponedeljka.`;
   else if (dates.doneToday) blocked = 'Današnji trening programa je že opravljen.';
-  return { ...dates, prog, active, idx, sess, total: all.length, week, weeks: prog.weeks, done: done.length, thisWeek, blocked, test: !!sess.test };
+  return { ...dates, prog, active, idx, sess, total: all.length, week, weeks: prog.weeks, where: weekOf(prog, all, idx), done: done.length, thisWeek, blocked, test: !!sess.test };
 }
 
 // The workout for the next session, ready for NovTrening.
@@ -646,17 +671,15 @@ export function programRec(data, workout, exName, now = new Date()) {
   const st = programsOf(data);
   if (!ps || !st.active || st.active.id !== ps.id) return null;
   // One prescription per render, not one per exercise.
-  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps])}`;
+  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps, st.active.year])}`;
   if (recCache.key !== key) recCache = { key, pr: sessionPrescription(data, st.active, ps.idx, now) };
   const pr = recCache.pr;
   const e = pr && pr.exercises.find(x => same(x.name, exName));
   if (!e) return null;
   const working = e.rows.filter(r => r.working);
-  const all = sessionsOf(st.active);
-  const week = sessionWeek(pr.prog, all, ps.idx);
   return {
-    type: 'program', program: true, title: e.title, reason: e.desc, link: '#/programi',
-    head: `${pr.prog.name} · teden ${week}/${pr.prog.weeks}`, last: pr.sess.name,
+    type: 'program', program: true, title: e.title, reason: e.desc, link: pr.prog.year ? '#/leto' : '#/programi', ...(e.why ? { why: e.why, lift: e.lift } : {}),
+    head: `${pr.prog.name} · ${weekOf(pr.prog, sessionsOf(st.active), ps.idx)}`, last: pr.sess.name,
     plan: e.rows, kg: working.length ? working[0].kg : null, reps: working.map(r => r.reps)
   };
 }
@@ -669,10 +692,21 @@ export function startFullProgram(data, key, oneRm, now = new Date()) {
   st.active = { id: 'fp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), key, startISO: isoDate(now), oneRm: { ...oneRm }, ...startStep(data) };
 }
 
+// The one-year program. maxes: { lift: kg } it starts from, goalKg: { lift: kg }
+// for the end of the year in the reps of the tests, startISO: a Monday. A bench
+// plan that has not started yet (bench experiment) makes room for it.
+export function startYearProgram(data, { maxes, goalKg, startISO }, now = new Date()) {
+  startFullProgram(data, YEAR_KEY, Object.fromEntries(CORE.filter(l => maxes[l] > 0).map(l => [l, maxes[l]])), now);
+  Object.assign(programsOf(data).active, { startISO, year: newYear({ maxes, goalKg }) });
+  delete experimentOf(data).plan;
+}
+
+const fullDays = data => ((data.weekPlan && data.weekPlan.days) || []).map((d, i) => ((d.lifts || []).includes('full') ? i : -1)).filter(i => i >= 0);
+
 export function stopFullProgram(data, now = new Date()) {
   const st = programsOf(data);
   if (!st.active) return;
-  const days = ((data.weekPlan && data.weekPlan.days) || []).map((d, i) => ((d.lifts || []).includes('full') ? i : -1)).filter(i => i >= 0);
+  const days = fullDays(data);
   st.history.push({ ...st.active, endISO: isoDate(now), stopped: true, days });
   st.active = null;
   freeFullDays(data);
@@ -733,6 +767,7 @@ export function closeFullProgram(data, now = new Date()) {
 // are calculated from, or { kg, pctOnly } when they follow the last workouts.
 export function fullMaxInfo(data, active, lift, idx) {
   const prog = fullProgramByKey(active.key);
+  if (isYear(active)) return { kg: maxNow(data, active, lift, idx) };
   if (!prog || !(active.oneRm[lift] > 0)) return null;
   const ex = sessionsOf(active).flatMap(s => s.ex).filter(e => e.lift === lift || same(e.name, LIFTS[lift].name));
   if (!ex.length) return null;
@@ -758,6 +793,12 @@ export function programResult(data, entry) {
   const done = programWorkouts(data, entry.id);
   const lifts = {};
   for (const l of CORE) {
+    if (isYear(entry)) {
+      const list = entry.year.maxes[l] || [], tested = list.filter(m => m.kind === 'tested' || m.kind === 'estimated');
+      const before = list.length ? list[0].value : null, after = tested.length ? tested[tested.length - 1].value : null;
+      lifts[l] = { before, after, diff: before && after ? after - before : null };
+      continue;
+    }
     const before = entry.oneRm[l] || null;
     let after = null;
     for (const d of done) {

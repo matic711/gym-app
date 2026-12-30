@@ -116,7 +116,7 @@ ${breaksHtml(store.data)}
 ${(() => {
     const n = nextFullSession(store.data);
     const b = n ? null : nextBenchSession(store.data);
-    const head = n ? `Program · ${escapeHtml(n.prog.name)} · teden ${n.week}/${n.weeks}` : b ? `Bench eksperiment · ${escapeHtml(b.prog.name)}` : 'Programi';
+    const head = n ? `Program · ${escapeHtml(n.prog.name)} · ${n.where}` : b ? `Bench eksperiment · ${escapeHtml(b.prog.name)}` : 'Programi';
     const sub = n ? (n.blocked ? n.blocked : `Naslednji: ${escapeHtml(n.sess.name)}`) : b ? 'Bench sledi programu, ostale vaje po svoje' : 'Celotni programi, specializacije in primerjava, kaj ti najbolj prinese';
     return `<a href="#/programi" style="background: var(--card); border-radius: 20px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); box-shadow: var(--shadow)">
 <div style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0">

@@ -7,6 +7,7 @@ import { sessionPlan as benchSessionPlan, closeProgram } from './experiment.js';
 import { runningPrograms, sessionWhere, linkWorkout, isLastSession } from './programAdmin.js';
 import { commitWorkout } from './activeWorkout.js';
 import { liftDays, placeFirst, placeSessions, untouched } from './weekPlan.js';
+import { isYear, passedIdx } from './yearState.js';
 import { addDays, isoDate, fromIso, same, fmtKg } from './util.js';
 
 const COUNT = 6;
@@ -19,7 +20,8 @@ function heldIdx(w, r) {
 
 function openIdx(data, r, count) {
   if (r.kind === 'lift') return upcomingLiftIdx(data, r.entry, count);
-  return Array.from({ length: Math.min(count, sessionsOf(r.entry).length - r.idx) }, (_, i) => r.idx + i);
+  const all = sessionsOf(r.entry), from = isYear(r.entry) ? Math.max(-1, ...passedIdx(data, r.entry)) + 1 : r.idx;
+  return Array.from({ length: Math.min(count, all.length - from) }, (_, i) => from + i);
 }
 
 const planOf = (data, r, idx) => (r.kind === 'full' ? sessionPrescription(data, r.entry, idx) : r.kind === 'lift' ? liftPrescription(data, r.entry, idx) : null);
@@ -36,10 +38,12 @@ export function sessionChoices(data, w, now = new Date()) {
     const days = liftDays(data, r.lift), until = isoDate(addDays(now, 20));
     const items = list.slice(0, COUNT).map((idx, i) => {
       const p = planOf(data, r, idx);
-      const skips = r.kind === 'lift' ? leftOut(r.entry, idx, list.slice(0, i)) : list.slice(0, i);
-      const after = list.find(x => x !== idx && !skips.includes(x));
+      // Leaving out the fifth day of the one-year program is not a skipped session.
+      const skips = r.kind === 'lift' ? leftOut(r.entry, idx, list.slice(0, i)) : list.slice(0, i).filter(x => !(n.sessions && n.sessions[x].optional));
+      const after = list.find(x => (r.kind === 'lift' ? x !== idx && !skips.includes(x) : x > idx && !(n.sessions && n.sessions[x].optional && !n.fiveDays)));
       // As if this session was done today.
-      const [day] = after == null ? [] : placeSessions({ ...n, thisWeek: n.thisWeek + 1, last: isoDate(now), count: n.count + 1 }, days, r.kind === 'full' ? n.prog.days : n.prog.perWeek, [after], now, until);
+      const one = n.sessions && n.sessions[idx].optional ? 0 : 1;
+      const [day] = after == null ? [] : placeSessions({ ...n, thisWeek: n.thisWeek + one, last: isoDate(now), lastIdx: idx, count: n.count + 1 }, days, r.kind === 'full' ? n.prog.days : n.prog.perWeek, [after], now, until);
       return {
         idx, where: sessionWhere(r, idx), exercises: p ? p.exercises.map(e => ({ name: e.name, title: e.title || '' })) : [],
         skips, next: after == null ? null : { where: sessionWhere(r, after), iso: day ? day.iso : null }
@@ -74,7 +78,7 @@ export function addSession(data, w, r, idx, skips = [], uid = () => String(Date.
 // ---- a session done earlier and not written down then ---------------------------------
 
 // Which one it may have been: only a lift program lets the days change places.
-export const openSessions = (data, r) => (r.kind === 'lift' ? openIdx(data, r, COUNT) : [r.idx]).map(idx => ({ idx, where: sessionWhere(r, idx) }));
+export const openSessions = (data, r) => (r.kind === 'lift' ? openIdx(data, r, COUNT) : isYear(r.entry) ? [...new Set([r.idx, openIdx(data, r, 1)[0]])] : [r.idx]).map(idx => ({ idx, where: sessionWhere(r, idx) }));
 
 // The workout for it as the editor wants it: the program's working sets with
 // their numbers; what the program leaves open (reps of an AMAP set, weights of

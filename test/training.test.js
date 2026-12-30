@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { emptyData, migrate } from '../www/js/state.js';
 import { recommend } from '../www/js/progression.js';
 import { LIFT_PROGRAMS, startLiftProgram, stopLiftProgram, resumeLiftProgram, nextLiftSession, liftPrescription, liftProgramsOf } from '../www/js/liftPrograms.js';
-import { FULL_PROGRAMS, startFullProgram, nextFullSession, sessionPrescription, sessionsOf } from '../www/js/programs.js';
+import { FULL_PROGRAMS, startFullProgram, startYearProgram, nextFullSession, sessionPrescription, sessionsOf } from '../www/js/programs.js';
 import { addDays, isoDate } from '../www/js/util.js';
 import { person, trainOn } from './support/person.js';
 
@@ -76,7 +76,8 @@ test(`celotni programi (${FULL_PROGRAMS.length}): vsi treningi imajo prave teže
   assert.equal(new Set(FULL_PROGRAMS.map(p => p.key)).size, FULL_PROGRAMS.length);
   for (const mx of MAXES) for (const p of FULL_PROGRAMS) {
     const d = fresh();
-    startFullProgram(d, p.key, mx, DAY);
+    if (p.year) startYearProgram(d, { maxes: { ...mx, hack: mx.squat }, goalKg: { bench: mx.bench * 1.1, deadlift: mx.deadlift * 1.1, ohp: mx.ohp, hack: mx.squat * 1.1 }, startISO: isoDate(DAY) }, DAY);
+    else startFullProgram(d, p.key, mx, DAY);
     const a = nextFullSession(d, DAY).active, n = sessionsOf(a).length;
     for (let i = 0; i < n; i++) check(`${p.key}, trening ${i + 1}`, sessionPrescription(d, a, i, DAY).exercises, mx.deadlift);
   }

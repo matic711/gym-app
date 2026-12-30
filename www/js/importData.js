@@ -13,6 +13,7 @@ import { formReport } from './analysis.js';
 import { buildReport } from './reports.js';
 import { planStatus, experimentOf, nextSession } from './experiment.js';
 import { programsOf, nextFullSession, programResult, CORE } from './programs.js';
+import { YEAR, YEAR_KEY, YEAR_LIFTS, openTests, suggestions, isYear } from './yearState.js';
 import { liftProgramsOf, liftResults, nextLiftSession } from './liftPrograms.js';
 import { weekPlanOf, todayPlan, planAhead } from './weekPlan.js';
 import { tagOldWarmups } from './repairs.js';
@@ -99,13 +100,37 @@ function cleanTemplate(t) {
   return { ...t, id: safeId(t.id) || newId(), name: text(t.name, 200) || 'Predloga', summary: text(t.summary, 300), exercises };
 }
 
+// What the one-year program keeps on its entry (yearState.js); null when its
+// weights could not be calculated from it.
+function cleanYear(y) {
+  if (!isObj(y)) return null;
+  const phases = YEAR.phases.length, week = idx, kg = v => num(v, 1, MAX_KG), perLift = (o, fn) => Object.fromEntries(YEAR_LIFTS.map(l => [l, fn(isObj(o) ? o[l] : null, l)]));
+  const sequence = list(y.sequence).map(s => (isObj(s) && num(s.phase, 1, phases) && num(s.week, 1, YEAR.weeksPerPhase) && idx(s.phase) && idx(s.week) ? { phase: s.phase, week: s.week, repeat: idx(s.repeat) ?? 0 } : null));
+  if (!sequence.length || sequence.includes(null)) return null;
+  const maxes = perLift(y.maxes, o => list(o).filter(m => isObj(m) && kg(m.value) && week(m.fromSeq)).map(m => tidy({
+    ...m, value: kg(m.value), kind: ['start', 'tested', 'estimated', 'set'].includes(m.kind) ? m.kind : 'set', atSeq: week(m.atSeq) ?? undefined, dateISO: day(m.dateISO) || undefined,
+    old: kg(m.old) ?? undefined, done: week(m.done) ?? undefined, why: text(m.why, 20) || undefined, workoutId: safeId(m.workoutId) || undefined,
+    ...('weight' in m ? { weight: kg(m.weight), reps: num(m.reps, 1, 100), rpe: num(m.rpe, 1, 10) } : {})
+  })));
+  const goals = perLift(y.goals, kg), goalKg = perLift(y.goalKg, kg), planned = perLift(y.planned, o => (Array.isArray(o) && o.length === phases + 1 && o.every(kg) ? o.map(kg) : null));
+  if (YEAR_LIFTS.some(l => !maxes[l].some(m => m.fromSeq === 1) || !goals[l] || !goalKg[l] || !planned[l])) return null;
+  return tidy({
+    ...y, sequence, maxes, goals, goalKg, planned,
+    tests: Array.isArray(y.tests) ? y.tests.filter(t => isObj(t) && week(t.seq) && YEAR_LIFTS.includes(t.lift) && ['kept', 'later'].includes(t.how)).map(t => tidy({ ...t, iso: day(t.iso) || undefined })) : undefined,
+    seen: isObj(y.seen) ? Object.fromEntries(Object.entries(y.seen).filter(([l, q]) => YEAR_LIFTS.includes(l) && week(q))) : undefined,
+    asked: isObj(y.asked) ? Object.fromEntries(Object.entries(y.asked).map(([k, v]) => [safeId(k), text(v, 40)])) : undefined
+  });
+}
+
 // { id, key, startISO, … } of a running or finished program.
 function cleanEntry(e) {
   if (!isObj(e) || !safeId(e.id) || !safeId(e.key) || !day(e.startISO)) return null;
+  const year = e.key === YEAR_KEY ? cleanYear(e.year) : undefined;
+  if (year === null) return null;
   const ints = v => list(v).filter(i => idx(i) != null);
   const maxes = isObj(e.oneRm) ? Object.fromEntries(CORE.map(l => [l, num(e.oneRm[l], 1, MAX_KG)]).filter(([, v]) => v)) : num(e.oneRm, 1, MAX_KG) ?? undefined;
   return tidy({
-    ...e, id: safeId(e.id), key: safeId(e.key), oneRm: maxes, basis: num(e.basis, 1, MAX_KG) ?? undefined, endISO: day(e.endISO) || undefined,
+    ...e, id: safeId(e.id), key: safeId(e.key), year, oneRm: maxes, basis: num(e.basis, 1, MAX_KG) ?? undefined, endISO: day(e.endISO) || undefined,
     lift: isLift(e.lift) ? e.lift : undefined, stance: text(e.stance, 20) || undefined, weeks: idx(e.weeks) || undefined,
     firstDay: idx(e.firstDay) || undefined, planIdx: idx(e.planIdx) ?? undefined, breakOk: day(e.breakOk) || undefined,
     days: Array.isArray(e.days) ? ints(e.days).filter(i => i < 7) : undefined,
@@ -223,6 +248,8 @@ function tryOut(data, now = new Date()) {
   const full = programsOf(d);
   nextFullSession(d, now);
   for (const h of full.history) programResult(d, h);
+  openTests(d, now);
+  if (isYear(full.active)) suggestions(d, full.active, now);
   const lifts = liftProgramsOf(d);
   for (const lift of Object.keys(lifts.active)) nextLiftSession(d, lift, now);
   for (const h of [...Object.values(lifts.active), ...lifts.history]) liftResults(d, h);

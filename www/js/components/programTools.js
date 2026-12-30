@@ -12,12 +12,12 @@ import { openMove, openPast } from './moveSheet.js';
 import { escapeHtml, fromIso, fmtDateShort, plural, toNum, fmtKg } from '../util.js';
 
 const link = (tool, key, label, color = 'var(--accentText)') => `<button type="button" data-tool="${tool}" data-prog="${key}" style="border: 0; background: transparent; padding: 9px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
-const label = l => (l === 'ohp' ? 'OHP' : LIFTS[l].label);
+const label = l => (l === 'ohp' ? 'OHP' : (LIFTS[l] || { label: 'Hack squat (8RM)' }).label);
 const pctText = q => `${q < 1 ? '−' : '+'}${fmtKg(Math.abs(Math.round((q - 1) * 1000) / 10))} %`;
 
 // Card "you are back after N days", or ''.
-export function breakHtml(r) {
-  const b = breakInfo(r);
+export function breakHtml(data, r) {
+  const b = breakInfo(data, r);
   if (!b) return '';
   return `<div style="background: var(--accentSoft); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
 <div style="font-size: 15px; font-weight: 700">${escapeHtml(r.name)}: ${plural(b.days, ['dan', 'dneva', 'dni', 'dni'])} premora</div>
@@ -27,18 +27,18 @@ export function breakHtml(r) {
 <button type="button" data-tool="breakKeep" data-prog="${r.key}" style="min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Pusti teže</button>
 </div></div>`;
 }
-export const breaksHtml = data => runningPrograms(data).map(breakHtml).join('');
+export const breaksHtml = data => runningPrograms(data).map(r => breakHtml(data, r)).join('');
 
 // Everything under a running program's card.
 export function toolsHtml(data, key) {
   const r = runningProgram(data, key);
   if (!r) return '';
-  const edits = r.lifts.map(l => [l, openEdit(r, l)]).filter(([, e]) => e);
-  const older = r.lifts.map(l => [l, (r.entry.edits || []).filter(e => e.lift === l && e !== openEdit(r, l)).pop()]).filter(([, e]) => e);
+  const edits = r.lifts.map(l => [l, openEdit(data, r, l)]).filter(([, e]) => e);
+  const older = r.lifts.map(l => [l, (r.entry.edits || []).filter(e => e.lift === l && e !== openEdit(data, r, l)).pop()]).filter(([, e]) => e);
   const skip = lastSkip(r);
   const small = t => `<span style="font-size: 13px; color: var(--text2)">${t}</span>`;
   const text = ([l, e]) => { const m = maxInfo(data, r, l); return `${r.lifts.length > 1 ? label(l) + ': ' : ''}${m && m.pctOnly ? pctText(e.kg / e.old) : `max ${fmtKg(Math.round(e.old * 10) / 10)} → ${fmtKg(Math.round(e.kg * 10) / 10)} kg`}`; };
-  return `${breakHtml(r)}
+  return `${breakHtml(data, r)}
 ${edits.length ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Popravljeno · ${edits.map(text).join(', ')}`)}${link('undoMax', key, 'Razveljavi')}</div>` : ''}
 ${!edits.length && older.length ? `<div>${small(`Zadnji popravek (${fmtDateShort(fromIso(older[older.length - 1][1].iso))}) · ${older.map(text).join(', ')}`)}</div>` : ''}
 ${skip ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Preskočen trening (${fmtDateShort(fromIso(skip.iso))})`)}${link('undoSkip', key, 'Razveljavi')}</div>` : ''}
@@ -114,8 +114,8 @@ export function wireTools(root) {
   on('past', key => openPast(slotOf(key)));
   on('max', openMax);
   on('share', key => { const r = runningProgram(store.data, key); if (r) openShareProgram(r.kind, r.kind === 'full' ? fullProgramByKey(r.entry.key) : liftProgramByKey(r.entry.key)); });
-  on('undoMax', withRun(r => r.lifts.forEach(l => undoEdit(r, l))));
+  on('undoMax', withRun(r => r.lifts.forEach(l => undoEdit(store.data, r, l))));
   on('undoSkip', withRun(undoSkip));
   on('breakKeep', withRun(keepAfterBreak));
-  on('breakApply', withRun(r => { const b = breakInfo(r); if (b) applyBreak(store.data, r, b.pct); }));
+  on('breakApply', withRun(r => { const b = breakInfo(store.data, r); if (b) applyBreak(store.data, r, b.pct); }));
 }

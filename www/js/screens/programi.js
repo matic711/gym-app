@@ -10,7 +10,9 @@ import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLif
 import { toolsHtml, wireTools } from '../components/programTools.js';
 import { openOneRm } from '../components/oneRm.js';
 import { openStartSheet } from '../components/startSheet.js';
+import { openYearStart } from '../components/yearStart.js';
 import { openReceive } from '../components/shareSheets.js';
+import { SUGGESTED_DAYS } from '../yearState.js';
 import { DAY_SHORT, liftDays, setLiftDays, applyTodayProgram, partLabel } from '../weekPlan.js';
 
 const card = inner => `<section style="background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow)">${inner}</section>`;
@@ -18,6 +20,7 @@ const h2 = t => `<h2 style="margin: 0; font-size: 15px; font-weight: 600">${t}</
 const small = (t, color = 'var(--text2)') => `<div style="font-size: 13px; color: ${color}">${t}</div>`;
 const btn = (action, label, primary, extra = '') => `<button type="button" data-action="${action}" ${extra} style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: ${primary ? 'var(--accent)' : 'var(--fill)'}; color: ${primary ? 'var(--onAccent)' : 'var(--text)'}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">${label}</button>`;
 const link = (action, label, color = 'var(--accentText)') => `<button type="button" data-action="${action}" style="border: 0; background: transparent; padding: 6px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
+const cap = t => t[0].toUpperCase() + t.slice(1);
 const signed = (v, unit = ' kg') => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${fmtKg(Math.abs(Math.round(v * 10) / 10))}${unit}`);
 
 function oneRmTiles(data) {
@@ -30,7 +33,7 @@ ${CORE.map(l => `<button type="button" data-edit-rm="${l}" style="text-align: le
 function activeHtml(data, n, showAll) {
   const pr = sessionPrescription(data, n.active, n.idx);
   const done = programWorkouts(data, n.active.id);
-  const pct = Math.round(n.done / n.total * 100);
+  const pct = Math.round((n.prog.year ? n.idx : n.done) / n.total * 100);
   const res = programResult(data, n.active);
   const photoHint = !res.photosAtStart && n.done < n.prog.days
     ? `<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--fill); border-radius: 12px; padding: 10px 12px"><span style="font-size: 13px">Naredi začetne slike (spredaj, s strani, zadaj) — na koncu jih primerjaš.</span>${btn('photoNow', 'Slike', false)}</div>`
@@ -39,9 +42,9 @@ function activeHtml(data, n, showAll) {
   const list = all.map((s, i) => {
     const d = done.find(x => x.idx === i);
     return `<div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; ${i ? 'border-top: 1px solid var(--line);' : ''} ${i === n.idx ? 'font-weight: 700;' : ''}">
-<span style="width: 52px; flex-shrink: 0; font-size: 12px; color: var(--text2)">${s.test ? 'test' : `${sessionWeek(n.prog, all, i)}. teden`}</span>
+<span style="width: 52px; flex-shrink: 0; font-size: 12px; color: var(--text2)">${s.test ? 'test' : n.prog.year ? `F${s.phase} T${s.week}` : `${sessionWeek(n.prog, all, i)}. teden`}</span>
 <span style="flex-grow: 1; min-width: 0; font-size: 14px">${escapeHtml(s.name)}</span>
-<span style="font-size: 12px; flex-shrink: 0; color: ${d ? 'var(--good)' : 'var(--text2)'}">${d ? fmtDateShort(fromIso(d.workout.dateISO)) : i === n.idx ? 'naslednji' : (n.active.skipped || []).some(x => x.idx === i) ? 'preskočen' : ''}</span>
+<span style="font-size: 12px; flex-shrink: 0; color: ${d ? 'var(--good)' : 'var(--text2)'}">${d ? fmtDateShort(fromIso(d.workout.dateISO)) : i === n.idx ? 'naslednji' : (n.active.skipped || []).some(x => x.idx === i) ? 'preskočen' : s.optional ? 'po želji' : ''}</span>
 </div>`;
   }).join('');
   return card(`<div style="display: flex; flex-direction: column; gap: 4px">
@@ -51,7 +54,7 @@ ${small(`${escapeHtml(n.prog.origin)} · ${n.prog.days}× na teden · začetek $
 <div style="display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap">${small(`Dnevi: ${liftDays(data, 'full').map(i => DAY_SHORT[i]).join(', ') || 'še niso izbrani'}`, liftDays(data, 'full').length ? undefined : 'var(--mood)')}${link('liftDaysEdit', 'Razpored po dnevih ›')}</div>
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">
-<div style="display: flex; justify-content: space-between; font-size: 13px"><span>Trening ${n.idx + 1} od ${n.total}</span><span style="color: var(--text2)">teden ${n.week} od ${n.weeks} · ta teden ${n.thisWeek}/${n.prog.days}</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 13px"><span>${n.prog.year ? cap(n.where) : `Trening ${n.idx + 1} od ${n.total}`}</span><span style="color: var(--text2)">${n.prog.year ? '' : `teden ${n.week} od ${n.weeks} · `}ta teden ${n.thisWeek}/${n.prog.days}</span></div>
 <div style="height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden"><div style="width: ${pct}%; height: 6px; background: var(--accent)"></div></div>
 </div>
 ${photoHint}
@@ -235,6 +238,7 @@ const DEFAULT_DAYS = {
   ohp: { 1: [6], 2: [4, 6], 3: [0, 2, 4] }
 };
 const MANY_DAYS = { 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
+const daysOf = prog => [...(prog.year ? SUGGESTED_DAYS : FULL_DAYS[prog.days] || MANY_DAYS[prog.days] || [0, 2, 4])];
 const FULL_DAYS = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 
 // Start a lift program: stance (deadlift), which day comes first and the days in the weekly plan.
@@ -316,6 +320,7 @@ ${resultsHtml(data)}
 
 // Start a full program: its training days in the weekly plan.
 function openStart(prog) {
+  if (prog.year) { openYearStart(); return; }
   const data = store.data;
   const lifts = fullProgramLifts(prog.key);
   const bench = lifts.includes('bench') && experimentOf(data).active;
@@ -323,7 +328,7 @@ function openStart(prog) {
   const stop = activeLiftPrograms(data).filter(e => lifts.includes(e.lift));
   const keep = activeLiftPrograms(data).filter(e => !lifts.includes(e.lift));
   const names = list => list.map(e => LIFTS[e.lift].label).join(', ');
-  let days = [...(FULL_DAYS[prog.days] || MANY_DAYS[prog.days] || [0, 2, 4])];
+  let days = daysOf(prog);
   openStartSheet({
     title: prog.name, kind: 'full', key: prog.key, lifts, optional: CORE.filter(l => !lifts.includes(l)),
     warn: [
@@ -407,7 +412,7 @@ export function mount(root, ctx) {
       if (exp) { stopBenchProgram(d); setLiftDays(d, 'bench', []); }
       for (const e of stopLifts) { stopLiftProgram(d, e.lift); setLiftDays(d, e.lift, []); }
       const r = resumeFullProgram(d, h.id);
-      if (r) setLiftDays(d, 'full', r.days.length ? r.days : [...(FULL_DAYS[prog.days] || MANY_DAYS[prog.days] || [0, 2, 4])]);
+      if (r) setLiftDays(d, 'full', r.days.length ? r.days : daysOf(prog));
       store.save();
     }));
     root.querySelectorAll('[data-action="liftDaysEdit"]').forEach(b => b.addEventListener('click', () => ctx.navigate('plan')));

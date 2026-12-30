@@ -8,7 +8,7 @@ Repozitorij je javen: sem ne sodijo osebni podatki (maksi, cilji, opombe iz dnev
 
 - [x] 1. Raziskava: prava kopija, arhitektura, shramba, obstoječi programi
 - [x] 2. Podatki in izračun: `yearProgram.js`, `yearEngine.js`. Vseh 13 izvirnih testov uspe (tečejo lokalno, ker imajo osebne številke), v projektu so enakovredni z izmišljenimi maksi.
-- [ ] 3. Stanje: shramba, varnostna kopija, uvoz stare kopije, en aktiven program na dvig
+- [x] 3. Stanje: `yearState.js` poveže izračun s podatki, `yearStart.js` je obrazec za začetek. Uvoz kopije od prej in z novim programom ne izgubi nobenega treninga (`test/year.test.js`).
 - [ ] 4. Trening: današnji trening, vnos, pomožne vaje
 - [ ] 5. Testi in prilagajanje: obrazec, potrditve, premični cilji, predlogi, ponovitev tedna
 - [ ] 6. Pregled: program, graf maksov, razlage, ozek zaslon in telefon

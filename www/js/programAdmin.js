@@ -2,10 +2,11 @@
 // full program and the bench experiment: skip a session, correct the max,
 // return after a break, change the weight step.
 import { isoDate, daysApart, same } from './util.js';
-import { LIFTS, programsOf, fullProgramByKey, nextFullSession, programWorkouts, fullProgramLifts, fullMaxInfo, closeFullProgram, sessionsOf, sessionWeek, sessionPrescription } from './programs.js';
+import { LIFTS, programsOf, fullProgramByKey, nextFullSession, programWorkouts, fullProgramLifts, fullMaxInfo, closeFullProgram, sessionsOf, sessionWeek, weekOf, sessionPrescription } from './programs.js';
 import { liftProgramsOf, liftDone, nextLiftSession, liftPrescription, upcomingLiftIdx, liftWhere } from './liftPrograms.js';
 import { experimentOf, programByKey, doneSessions, nextSession, benchMaxInfo, closeProgram, sessionsFor } from './experiment.js';
 import { skippedIdx, stepAt } from './programTweaks.js';
+import { isYear, YEAR_LIFTS, setYearMax, setStart, openChange, undoChange } from './yearState.js';
 
 const lastDate = done => done.reduce((a, d) => (d.workout.dateISO > a ? d.workout.dateISO : a), '');
 
@@ -16,7 +17,7 @@ export function runningPrograms(data, now = new Date()) {
   const fp = programsOf(data).active;
   if (fp && fullProgramByKey(fp.key)) {
     const n = nextFullSession(data, now), done = programWorkouts(data, fp.id);
-    if (n) out.push({ key: 'full', kind: 'full', lift: 'full', entry: fp, name: n.prog.name, idx: n.idx, where: `${n.sess.name} · teden ${n.week}/${n.weeks}`, done, last: lastDate(done), lifts: fullProgramLifts(fp.key).filter(l => fp.oneRm[l] > 0) });
+    if (n) out.push({ key: 'full', kind: 'full', lift: 'full', entry: fp, name: n.prog.name, idx: n.idx, where: `${n.sess.name} · ${n.where}`, done, last: lastDate(done), lifts: isYear(fp) ? YEAR_LIFTS : fullProgramLifts(fp.key).filter(l => fp.oneRm[l] > 0) });
   }
   for (const entry of Object.values(liftProgramsOf(data).active)) {
     const n = entry && nextLiftSession(data, entry.lift, now);
@@ -51,6 +52,7 @@ export function correctMax(data, r, lift, kg, why = '', now = new Date()) {
   const cur = maxInfo(data, r, lift);
   if (!cur || !(kg > 0)) return false;
   kg = Math.round(kg * 100) / 100;
+  if (isYear(r.entry)) { setYearMax(data, r.entry, lift, kg, why || 'manual', r.idx, now); return true; }
   const edits = r.entry.edits = r.entry.edits || [];
   const done = passed(r);
   const last = edits.filter(e => e.lift === lift).pop();
@@ -68,6 +70,7 @@ export function oneRmChanged(data, lift, kg) {
   const ask = [];
   for (const r of runningPrograms(data).filter(x => x.lifts.includes(lift))) {
     if (!passed(r).length) {
+      if (isYear(r.entry)) setStart(r.entry, lift, kg);
       if (r.kind === 'full') r.entry.oneRm[lift] = kg; else r.entry[r.kind === 'bench' ? 'basis' : 'oneRm'] = kg;
       const edits = (r.entry.edits || []).filter(e => e.lift !== lift);
       if (edits.length) r.entry.edits = edits; else delete r.entry.edits;
@@ -79,13 +82,15 @@ export function oneRmChanged(data, lift, kg) {
   return ask;
 }
 // The correction made since the last session, if any (it can still be undone).
-export function openEdit(r, lift) {
+export function openEdit(data, r, lift) {
+  if (isYear(r.entry)) return openChange(data, r.entry, lift);
   const last = (r.entry.edits || []).filter(e => e.lift === lift).pop();
   return last && last.done.length === passed(r).length ? last : null;
 }
-export function undoEdit(r, lift) {
-  const e = openEdit(r, lift);
+export function undoEdit(data, r, lift) {
+  const e = openEdit(data, r, lift);
   if (!e) return;
+  if (isYear(r.entry)) { undoChange(data, r.entry, lift); return; }
   r.entry.edits = r.entry.edits.filter(x => x !== e);
   if (!r.entry.edits.length) delete r.entry.edits;
 }
@@ -119,11 +124,11 @@ export function undoSkip(r) {
 
 // Two weeks or more without the program: { days, pct } to lower the max by.
 // Strength holds for 2–3 weeks; after that it goes down slowly.
-export function breakInfo(r, now = new Date()) {
+export function breakInfo(data, r, now = new Date()) {
   if (!r.last) return null;
   const days = daysApart(r.last, isoDate(now));
   if (days < 14 || r.entry.breakOk === r.last) return null;
-  if (r.lifts.length && r.lifts.every(l => { const e = openEdit(r, l); return e && e.why === 'break'; })) return null;
+  if (r.lifts.length && r.lifts.every(l => { const e = openEdit(data, r, l); return e && e.why === 'break'; })) return null;
   return { days, pct: days >= 56 ? 20 : days >= 35 ? 15 : days >= 21 ? 10 : 5 };
 }
 export function applyBreak(data, r, pct, now = new Date()) {
@@ -160,7 +165,8 @@ export const sessionWhere = (r, idx) => {
   if (r.kind === 'lift') return liftWhere(r.entry, idx);
   if (r.kind === 'bench') return `trening ${idx + 1}: ${(sessionsFor(r.entry)[idx] || {}).name || ''}`;
   const all = sessionsOf(r.entry);
-  return `${sessionWeek(fullProgramByKey(r.entry.key), all, idx)}. teden, ${all[idx].name}`;
+  const prog = fullProgramByKey(r.entry.key);
+  return prog.year ? `${weekOf(prog, all, idx)}, ${all[idx].name}` : `${sessionWeek(prog, all, idx)}. teden, ${all[idx].name}`;
 };
 const tagOf = (w, r) => {
   if (r.kind === 'full') return w.program && w.program.id === r.entry.id ? w.program.idx : null;

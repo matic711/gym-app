@@ -344,7 +344,7 @@ ${(() => {
     const fp = nextFullSession(store.data);
     const fDone = programsOf(store.data).history.filter(h => !h.stopped).length;
     return `<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">${navTile('#/eksperiment', 'Bench eksperiment', sub, 'var(--accentText)')}${navTile('#/slike', 'Slike napredka', n2 ? plural(n2, ['slika', 'sliki', 'slike', 'slik']) : 'Dodaj prvo sliko', 'var(--text2)')}</div>
-<div style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px">${navTile('#/programi', 'Programi in rezultati', fp ? `${fp.prog.name} · teden ${fp.week}/${fp.weeks}` : fDone ? `${fDone} končanih · primerjava` : 'Celotni programi, specializacije', 'var(--accentText)')}</div>`;
+<div style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px">${navTile('#/programi', 'Programi in rezultati', fp ? `${fp.prog.name} · ${fp.where}` : fDone ? `${fDone} končanih · primerjava` : 'Celotni programi, specializacije', 'var(--accentText)')}</div>`;
   })()}
 
 ${strengthCard}
