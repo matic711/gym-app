@@ -19,6 +19,7 @@ import * as slike from './screens/slike.js';
 import * as programi from './screens/programi.js';
 import * as plan from './screens/plan.js';
 import * as predloga from './screens/predloga.js';
+import * as leto from './screens/leto.js';
 import * as uvod from './screens/uvod.js';
 import { closeAllSheets, sheetOpen } from './components/dialog.js';
 import { isoDate } from './util.js';
@@ -41,6 +42,7 @@ const SCREENS = {
   eksperiment: { mod: eksperiment, tab: 'analitika' },
   slike: { mod: slike, tab: 'analitika' },
   programi: { mod: programi, tab: 'trening' },
+  leto: { mod: leto, tab: 'trening' },
   plan: { mod: plan, tab: 'trening' }
 };
 

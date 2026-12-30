@@ -14,6 +14,7 @@ Koda je bila obnovljena iz nameščenega APK-ja (`com.gymapp.mobile`).
 - **nastavitve** – tema, velikost pisave, opomniki, izvoz/uvoz podatkov (JSON)
 - **urediTrening** – urejanje že končanega treninga (klik na trening v zgodovini)
 - **vaja** – statistika posamezne vaje z grafi (najtežji dvig, volumen, ponovitve)
+- **leto** – pregled enoletnega programa: teden, maksi in cilji, graf maksov, teže po tednih
 - **koledar** – mesečni pregled (treningi, vpisi počutja); klik na dan pokaže počutje in treninge tistega dne
 - **forma** – analiza: kako spanec, stres, energija in teža vplivajo na lifte; opozorilo, ko nazaduješ
 
@@ -78,6 +79,17 @@ sproti pokaže, kdaj pridejo naslednji treningi. Pravila (`moves.js`, `placeSess
 
 „Vpiši za nazaj“ (kartica programa) ali „Ta trening je že opravljen“ (okno za premik) odpre urejevalnik s serijami iz
 programa in izbranim datumom; shrani se šele s „Shrani“ in šteje v program (`sessionPick.js`, `components/moveSheet.js`).
+
+## Program moči 2027 (`www/js/yearProgram.js`, `yearEngine.js`, `yearState.js`)
+Enoletni program za bench, mrtvi dvig, OHP in hack squat (4 faze po 12 tednov, 4 dnevi na teden, peti po želji).
+V knjižnici programov je med celotnimi programi, zaslon `leto` je njegov pregled.
+- Teže prihodnjih treningov se vedno računajo iz maksa, ki velja za tisti teden. Opravljeni treningi obdržijo svoje.
+- Test velja od naslednjega tedna. Rezultat, ki je več kot 7,5 % višji ali 5 % nižji, je treba najprej potrditi.
+- Brez testa ostane prejšnji max ali se uporabi ocena iz dnevnika, ki je v pregledu in na grafu vedno označena.
+- Med testi aplikacija samo predlaga (dvig, znižanje, ponovitev tedna), sama ne spremeni ničesar.
+- Izpuščen trening počaka, datumi se zamaknejo sami.
+- `yearProgram.js` so podatki, `yearEngine.js` čist izračun, `yearState.js` povezava s podatki aplikacije.
+  Začetni maksi in cilji so samo na telefonu.
 
 ## Deljenje s kodo QR (`www/js/share.js`, `components/shareSheets.js`)
 Predloge (Trening → Predloge → Deli predloge ali v urejanju predloge) in vgrajeni programi (začetni list ali

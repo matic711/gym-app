@@ -65,6 +65,7 @@ ${pr.exercises.map(e => `<div style="display: flex; justify-content: space-betwe
 ${n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 </div>
 ${n.blocked ? '' : btn('startSession', 'Začni trening', true)}
+${n.prog.year ? link('year', 'Pregled programa ›') : ''}
 ${link('toggleAll', showAll ? 'Skrij program' : 'Pokaži ves program')}
 ${showAll ? `<div>${list}</div>` : ''}
 ${toolsHtml(data, 'full')}
@@ -423,6 +424,7 @@ export function mount(root, ctx) {
       if (d > 1) e.firstDay = d; else delete e.firstDay;
       store.save();
     }));
+    root.querySelector('[data-action="year"]')?.addEventListener('click', () => ctx.navigate('leto'));
     root.querySelector('[data-action="toggleAll"]')?.addEventListener('click', () => { showAll = !showAll; render(); });
     root.querySelector('[data-action="toggleLib"]')?.addEventListener('click', () => { showLib = !showLib; render(); });
     root.querySelector('[data-action="stop"]')?.addEventListener('click', () => {

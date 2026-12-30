@@ -11,7 +11,8 @@ Repozitorij je javen: sem ne sodijo osebni podatki (maksi, cilji, opombe iz dnev
 - [x] 3. Stanje: `yearState.js` poveže izračun s podatki, `yearStart.js` je obrazec za začetek. Uvoz kopije od prej in z novim programom ne izgubi nobenega treninga (`test/year.test.js`).
 - [x] 4. Trening: računane serije, pomožne vaje, opombe, počitek, »Zakaj ta serija« in izbira ob bolečini (`yearSheets.js`)
 - [x] 5. Testi in prilagajanje: obrazec, potrditve, cilji, predlogi in ponovitev tedna (`yearTest.js`). Vseh 6 ročnih preizkusov iz navodil deluje v aplikaciji.
-- [ ] 6. Pregled: program, graf maksov, razlage, ozek zaslon in telefon
+- [x] 6. Pregled: zaslon `leto` (teden, maksi, cilji, odstopanje, teže po tednih) in graf maksov (`yearChart.js`). Preverjeno pri 320, 360 in 390 px, v temni temi in s povečano pisavo.
+- [ ] Preizkus na pravem telefonu
 
 Vmesne faze imajo v sporočilu commita `[skip ci]`, sicer bi vsak push izdal nedokončano različico. Izda se šele celota.
 

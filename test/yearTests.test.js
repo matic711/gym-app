@@ -10,6 +10,7 @@ import { runningProgram, skipNext } from '../www/js/programAdmin.js';
 import { readBackup } from '../www/js/importData.js';
 import * as Y from '../www/js/yearState.js';
 import { activeMax } from '../www/js/yearEngine.js';
+import { yearLine, yearChartHtml } from '../www/js/components/yearChart.js';
 import { trainOn, copy } from './support/person.js';
 
 const START = '2027-01-18', at = iso => { const d = fromIso(iso); d.setHours(18); return d; };
@@ -149,4 +150,33 @@ test('the backup keeps results, answers and questions', () => {
   Y.answered(e, { lift: 'hack', seq: 4 });
   Y.answerExperience(e, 'no');
   assert.deepEqual(readBackup(JSON.stringify(data)).data.programs.active, copy(e));
+});
+
+test('the overview compares each max with the plan made at the start', () => {
+  const data = begin(), e = active(data), n = e.year.sequence.length, all = sessionsOf(e);
+  const now = Y.standing(data, e, 'bench', 0);
+  assert.deepEqual([now.max, now.diff, now.versus], [100, 0, 'on-plan']);
+  assert.ok(now.aim > 100);
+  e.year.maxes.bench.push({ value: 105, fromSeq: 5, kind: 'tested', atSeq: 4, weight: 105, reps: 1 });
+  assert.equal(Y.standing(data, e, 'bench', all.findIndex(s => s.seq === 5)).versus, 'ahead');
+  // After the last test there is no goal of a phase any more, and the sign fits the word.
+  e.skipped = all.map((s, idx) => ({ idx, iso: START }));
+  e.year.maxes.bench.push({ value: 110, fromSeq: n + 1, kind: 'tested', atSeq: n, weight: 110, reps: 1 });
+  const end = Y.standing(data, e, 'bench', all.length);
+  assert.deepEqual([end.max, end.aim, end.plan, end.diff, end.versus, end.status], [110, null, 115, -5, 'behind', 'ok']);
+  e.year.maxes.bench[2].value = 115;
+  assert.equal(Y.standing(data, e, 'bench', all.length).status, 'goal-reached');
+});
+
+test('the chart: maxes from the week they are in force, the plan week by week, estimates apart', () => {
+  const data = begin(), e = active(data), n = e.year.sequence.length;
+  e.year.maxes.bench.push({ value: 105, fromSeq: 5, kind: 'tested', atSeq: 4, weight: 105, reps: 1 }, { value: 107, fromSeq: 9, kind: 'estimated', atSeq: 8, weight: 97.5, reps: 3 }, { value: 100, fromSeq: 11, kind: 'set', why: 'lower', old: 107, done: 40 });
+  const L = yearLine(e, 'bench', 12);
+  assert.deepEqual([L.at(4), L.at(5), L.at(9), L.at(12)], [100, 105, 107, 100]);
+  assert.deepEqual(L.marks.map(m => [m.x, m.kind]), [[0, 'start'], [4, 'test'], [8, 'estimate'], [10, 'set']]);
+  assert.deepEqual([L.plan(0), L.plan(12), L.plan(n)], [100, e.year.planned.bench[1], e.year.planned.bench[4]]);
+  // A repeated week moves the plan with it.
+  e.year.sequence.splice(6, 0, { ...e.year.sequence[5], repeat: 1 });
+  assert.equal(yearLine(e, 'bench', 12).plan(13), e.year.planned.bench[1]);
+  for (const l of Y.YEAR_LIFTS) assert.doesNotMatch(yearChartHtml(e, l, 12, 'cilj'), /NaN|undefined/);
 });

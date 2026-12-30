@@ -20,7 +20,7 @@ export function openWhy({ name, why, notes = '', onPain = null }) {
 ${groups.map(g => `<div style="background: var(--card); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
 ${g.sets.map(s => `<div style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 16px; font-weight: 700">${escapeHtml(s.what)}</span>${s.share ? text(escapeHtml(s.share), undefined, 12) : ''}</div>`).join('')}
 ${text(escapeHtml(g.why), 'var(--text)', 14)}
-${text(`Vir: ${escapeHtml(g.from)} (${escapeHtml(g.type)})`, undefined, 12)}
+${text(`${g.from.toLowerCase() === g.type ? escapeHtml(g.from) : `Vir: ${escapeHtml(g.from)} (${escapeHtml(g.type)})`}`, undefined, 12)}
 </div>`).join('')}
 ${notes ? text(escapeHtml(notes)) : ''}
 ${sheetBtn('ok', 'Zapri', 'primary')}${onPain ? sheetBtn('pain', 'Bolečina pri vaji', 'quiet') : ''}`,

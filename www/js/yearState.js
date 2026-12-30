@@ -167,7 +167,7 @@ export function yearExercise(data, entry, idx, e, state = yearState(data, entry)
       if (r.addKg) add(`Dodatek +${fmtKg(r.addKg)} kg.`);
     }
     add(it.note);
-    why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(r.max)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg`, type: TYPES[src.type], from: src.from, why: src.why });
+    why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(Math.round(r.max * 10) / 10)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg`, type: TYPES[src.type], from: src.from, why: src.why });
   }
   if (e.lift === 'hack') add(P.lifts.hack.variantNote);
   if (e.name === 'Bench Press' && !notes.some(t => /pomočnik/.test(t))) add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
@@ -235,6 +235,13 @@ export const goalMax = (lift, kg) => E.goalAsMax(P, lift, kg, testReps[lift]);
 export const plannedMost = (lift, max) => asTest(lift, max + P.phases.length * P.lifts[lift].maxGainPerPhase);
 
 export const target = (entry, lift, seq) => E.nextTarget(P, entry.year, lift, Math.min(seq, entry.year.sequence.length));
+// A lift against the plan made at the start: { max, start, plan, diff, versus, aim,
+// status }. aim is the goal of the phase in progress, null after the last test.
+export function standing(data, entry, lift, idx) {
+  const y = entry.year, seq = changeSeq(data, entry, lift, idx), over = seq > y.sequence.length, max = E.activeMax(y, lift, seq), t = target(entry, lift, seq);
+  const plan = over ? y.planned[lift][P.phases.length] : t.plan, diff = Math.round((max - plan) * 10) / 10;
+  return { max, start: y.maxes[lift][0].value, plan, diff, versus: diff > 0 ? 'ahead' : diff < 0 ? 'behind' : 'on-plan', aim: over ? null : t.value, status: !over ? t.status : asTest(lift, max) >= y.goalKg[lift] ? 'goal-reached' : 'ok' };
+}
 // A max as the weight of the lift's test ("90 kg × 3").
 export const asTest = (lift, max, step = P.lifts[lift].stepKg) => E.weightFor(P, lift, max, testReps[lift], step);
 
@@ -378,10 +385,10 @@ export function repeatable(data, entry) {
 export function repeatWeek(data, entry) {
   const seq = repeatable(data, entry), y = entry.year;
   if (seq == null) return null;
-  const before = JSON.parse(JSON.stringify(y)), s = E.repeatWeek({ sequence: y.sequence, maxes: y.maxes, amrap: {} }, seq);
+  const before = JSON.parse(JSON.stringify(y)), moves = data.weekPlan && data.weekPlan.moves, full = moves && moves.full, s = E.repeatWeek({ sequence: y.sequence, maxes: y.maxes, amrap: {} }, seq);
   y.sequence = s.sequence; y.maxes = s.maxes;
   if (y.seen) y.seen = Object.fromEntries(Object.entries(y.seen).map(([l, q]) => [l, q > seq ? q + 1 : q]));
-  if (data.weekPlan && data.weekPlan.moves) delete data.weekPlan.moves.full;
-  return () => { entry.year = before; };
+  if (full) delete moves.full;
+  return () => { entry.year = before; if (full) moves.full = full; };
 }
 export const repeatsText = n => plural(n, ['ponovljen teden', 'ponovljena tedna', 'ponovljeni tedni', 'ponovljenih tednov']);
