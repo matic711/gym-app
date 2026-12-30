@@ -5,6 +5,7 @@ import { recommend, bodyweightLike } from './progression.js';
 import { isBench, experimentRec, experimentOf, tagWorkout } from './experiment.js';
 import { programRec, tagFullWorkout } from './programs.js';
 import { liftRec, tagLiftWorkout } from './liftPrograms.js';
+import { floorStep } from './programTweaks.js';
 import { toNum, validKg, validReps, MAX_KG, MAX_REPS, isoDate, fromIso, same } from './util.js';
 
 export const exKey = name => String(name || '').trim().toLowerCase();
@@ -103,6 +104,20 @@ export function tick(ex, si, plan, prev, now = Date.now()) {
   delete set.auto;
   return null;
 }
+// The sets of an exercise still to do, lighter by a share (0.1 = 10 %).
+// Returns how many changed.
+export function lighten(ex, rec, share, step) {
+  let n = 0;
+  ex.sets.forEach((s, si) => {
+    if (s.done || s.warm) return;
+    const plan = planFor(rec, ex.sets, si), kg = toNum(s.kg) ?? (plan ? plan.kg : null);
+    if (!(kg > 0)) return;
+    s.kg = kgText(floorStep(kg * (1 - share), step));
+    if (!filled(s.reps)) s.auto = true;
+    n++;
+  });
+  return n;
+}
 export function untick(set) { set.done = false; delete set.doneAt; }
 
 // ---- supersets ------------------------------------------------------------------
@@ -161,10 +176,11 @@ export function nextSet(w, ei) {
   return null;
 }
 
-export function restSecFor(data, ex, set) {
+// plan: the planned row of the set, which may say how long to rest.
+export function restSecFor(data, ex, set, plan) {
   const s = data.settings;
   const own = (s.restByExercise || {})[exKey(ex.name)];
-  const base = own != null ? own : s.defaultRestSec || 90;
+  const base = own != null ? own : (plan && plan.rest) || s.defaultRestSec || 90;
   return set && set.warm ? Math.min(60, base) : base;
 }
 

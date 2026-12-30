@@ -606,7 +606,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       } else {
         const kg = year ? accessoryStart(data, active, idx, e) : null;
         rows = Array.from({ length: e.sets }, () => ({ kg, reps: e.min, working: true }));
-        desc = kg ? `Prvič: ${fmtKg(kg)} kg.` : `Prvič: izberi težo, s katero narediš ~${e.min + 2} ponovitev.`;
+        desc = kg ? `Prvič: ${fmtKg(kg)} kg (${Math.round(e.startFrom.share * 100)} % maksa za mrtvi dvig).` : `Prvič: izberi težo, s katero narediš ~${e.min + 2} ponovitev.`;
       }
       const range = e.min === e.max ? `${e.sets} × ${e.min}` : `${e.sets} × ${e.min}–${e.max}`;
       title = title || range;
@@ -658,7 +658,7 @@ export function nextFullSession(data, now = new Date()) {
 export function workoutForSession(data, n, uid) {
   const pr = sessionPrescription(data, n.active, n.idx);
   return {
-    id: uid(), name: `${n.prog.name} · ${n.sess.name}`, startedAt: Date.now(),
+    id: uid(), name: n.prog.year ? n.sess.name : `${n.prog.name} · ${n.sess.name}`, startedAt: Date.now(),
     programSession: { id: n.active.id, idx: n.idx },
     exercises: pr.exercises.map(e => ({ name: e.name, muscle: e.muscle, sets: e.rows.map(emptyRow), fit: true }))
   };
@@ -671,7 +671,7 @@ export function programRec(data, workout, exName, now = new Date()) {
   const st = programsOf(data);
   if (!ps || !st.active || st.active.id !== ps.id) return null;
   // One prescription per render, not one per exercise.
-  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps, st.active.year])}`;
+  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps, st.active.year, isYear(st.active) && yearState(data, st.active).amrap])}`;
   if (recCache.key !== key) recCache = { key, pr: sessionPrescription(data, st.active, ps.idx, now) };
   const pr = recCache.pr;
   const e = pr && pr.exercises.find(x => same(x.name, exName));
@@ -679,7 +679,7 @@ export function programRec(data, workout, exName, now = new Date()) {
   const working = e.rows.filter(r => r.working);
   return {
     type: 'program', program: true, title: e.title, reason: e.desc, link: pr.prog.year ? '#/leto' : '#/programi', ...(e.why ? { why: e.why, lift: e.lift } : {}),
-    head: `${pr.prog.name} · ${weekOf(pr.prog, sessionsOf(st.active), ps.idx)}`, last: pr.sess.name,
+    head: pr.prog.year ? weekOf(pr.prog, sessionsOf(st.active), ps.idx) : `${pr.prog.name} · ${weekOf(pr.prog, sessionsOf(st.active), ps.idx)}`, last: pr.sess.name,
     plan: e.rows, kg: working.length ? working[0].kg : null, reps: working.map(r => r.reps)
   };
 }

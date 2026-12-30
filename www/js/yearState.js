@@ -35,11 +35,12 @@ export const SUGGESTED_DAYS = P.days.filter(d => d.weekday != null).map(d => d.w
 const LIGHT_WEEKS = [4, 8, 12]; // two sets of accessories, no fifth day
 const firstSequence = P.phases.flatMap((p, i) => p.weeks.map(w => ({ phase: i + 1, week: w.week, repeat: 0 })));
 
+const sentence = t => { const x = t.replace(/^[\s,;]+/, ''); return x ? `${x[0].toUpperCase()}${x.slice(1)}.` : ''; };
 function accessoriesOf(day, pos) {
   return P.accessories.filter(a => a.day === day).map(a => {
     const x = pos.phase % 2 ? a.odd : a.even, sets = LIGHT_WEEKS.includes(pos.week) ? Math.min(2, x.sets) : x.sets;
     const start = /^Začni pri (\d+) % deadlift maksa/.exec(a.note);
-    return { kind: x.repsMin == null ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: a.note ? `${a.note}.` : '', ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
+    return { kind: x.repsMin == null ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: sentence(start ? a.note.slice(start[0].length) : a.note), ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
   });
 }
 
@@ -132,6 +133,7 @@ export function weekDates(data, entry, now = new Date()) {
 
 // ---- what to do -------------------------------------------------------------------------
 
+const restText = ([a, b]) => { const [f, u] = a % 60 || b % 60 ? [1, 's'] : [60, 'min']; return a === b ? `${a / f} ${u}` : `${a / f}–${b / f} ${u}`; };
 const range = it => (it.repsMax == null ? `${it.repsMin}+` : it.repsMax !== it.repsMin ? `${it.repsMin}–${it.repsMax}` : String(it.repsMin));
 const pctText = p => `${fmtKg(Math.round(p * 1000) / 10)} %`;
 const maxWord = l => (P.lifts[l].baseReps === 1 ? 'maksa' : `${P.lifts[l].baseReps}RM`);
@@ -160,14 +162,14 @@ export function yearExercise(data, entry, idx, e, state = yearState(data, entry)
       for (let i = 0; i < it.sets; i++) rows.push({ kg: r.load, reps: it.repsMin, working: true, label: it.amrap ? '8 ali več' : it.repsMax !== it.repsMin ? range(it) : '', ...(it.amrap ? { amrap: true, confirm: true } : it.repsMax !== it.repsMin ? { range: range(it) } : {}), ...(it.restSec ? { rest: it.restSec[1] } : {}) });
       what = `${it.sets} × ${range(it)} @ ${fmtKg(r.load)} kg`;
       titles.push(it.sets > 1 ? `${it.sets} × ${range(it)} @ ${fmtKg(r.load)}` : `${fmtKg(r.load)} × ${range(it)}`);
-      if (it.restSec) add(`Počitek ${it.restSec[0] === it.restSec[1] ? it.restSec[0] : it.restSec.join('–')} s.`);
+      if (it.restSec) add(`Počitek ${restText(it.restSec)}.`);
       if (r.addKg) add(`Dodatek +${fmtKg(r.addKg)} kg.`);
     }
     add(it.note);
     why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(r.max)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg`, type: TYPES[src.type], from: src.from, why: src.why });
   }
   if (e.lift === 'hack') add(P.lifts.hack.variantNote);
-  if (e.name === 'Bench Press') add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
+  if (e.name === 'Bench Press' && !notes.some(t => /pomočnik/.test(t))) add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
   if (e === s.ex[0]) for (const it of s.rest) add(`${it.exercise} ta teden počiva.`);
   const work = rows.filter(r => r.working);
   return { rows: [...warmups(work[0].kg), ...rows], title: titles.join(', ') + (/kg$/.test(titles[titles.length - 1]) ? '' : ' kg'), desc: notes.join(' '), why };

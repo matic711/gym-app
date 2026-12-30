@@ -12,6 +12,8 @@ import { sessionChoices } from '../www/js/sessionPick.js';
 import { readBackup } from '../www/js/importData.js';
 import * as Y from '../www/js/yearState.js';
 import * as E from '../www/js/yearEngine.js';
+import { workoutForSession, programRec } from '../www/js/programs.js';
+import { recFor, planFor, lighten, restSecFor, fitRows, tick } from '../www/js/activeWorkout.js';
 import { person, trainOn, copy } from './support/person.js';
 
 export const MAXES = { bench: 100, deadlift: 160, ohp: 65, hack: 140 }, GOALS = { bench: 115, deadlift: 190, ohp: 64, hack: 170 };
@@ -195,4 +197,49 @@ test('the whole year can be trained to the end', () => {
   assert.ok(r.lifts.bench.after >= 115 && r.lifts.deadlift.after >= 187.5 && r.lifts.ohp.diff > 0 && r.lifts.squat.diff === null);
   assert.ok(E.activeMax(e.year, 'hack', 48) > 140);
   assert.equal(dowMon(fromIso(e.endISO)), 5);
+});
+
+// A workout of session n of the program, open.
+const openWorkout = (data, iso) => {
+  data.activeWorkout = workoutForSession(data, nextFullSession(data, at(iso)), uid);
+  fitRows(data);
+  return data.activeWorkout;
+};
+
+test('a set to 8 or more: the reps must be typed, fewer than 8 hold the addition', () => {
+  const data = begin();
+  run(data, START, 7 * 16); // up to phase 2, week 5
+  const w = openWorkout(data, '2027-05-10'), ex = w.exercises[1], rec = recFor(data, ex.name);
+  assert.equal(ex.name, 'Deadlift');
+  assert.match(rec.title, /× 8\+ kg$/);
+  const last = ex.sets.length - 1, plan = planFor(rec, ex.sets, last);
+  assert.equal(tick(ex, last, plan, null).text, 'Vpiši, koliko ponovitev je šlo.');
+  data.activeWorkout = null;
+  run(data, '2027-05-10', 1);
+  const e = active(data), idx = sessionsOf(e).findIndex(s => s.seq === 18 && s.day === 'd1'), single = () => main(data, idx)[1].rows.filter(r => r.working)[5].kg;
+  assert.equal(single(), 160 * 0.9 + 5 - 1.5, 'two additions');
+  const set = data.workouts[data.workouts.length - 1].exercises[1].sets.filter(s => !s.warm).pop();
+  set.reps = 6;
+  assert.equal(single(), 160 * 0.9 + 2.5 - 1.5, 'corrected in the log, corrected in the plan');
+  set.reps = 8; set.kg -= 5;
+  assert.equal(single(), 145, 'a lighter set earns nothing');
+  assert.equal(Y.yearState(data, e).amrap[17], 0);
+});
+
+test('an exercise that hurts: the sets left get lighter, the ones done stay', () => {
+  const data = begin(), w = openWorkout(data, START), ex = w.exercises[0], rec = recFor(data, ex.name);
+  const first = ex.sets.findIndex(s => !s.warm);
+  tick(ex, first, planFor(rec, ex.sets, first), null);
+  assert.equal(lighten(ex, rec, 0.1, 2.5), 5);
+  assert.deepEqual(ex.sets.filter(s => !s.warm).map(s => s.kg), ['80', '70', '70', '70', '75', '75']);
+  assert.deepEqual(rec.why.map(x => x.what), ['4 × 5 @ 80 kg', '2 × 3 @ 85 kg']);
+  assert.equal(programRec(data, w, 'Plank').title, '3 serije');
+});
+
+test('the rest the program asks for, unless the exercise has its own', () => {
+  const data = begin();
+  assert.equal(restSecFor(data, { name: 'Deadlift' }, {}, { rest: 180 }), 180);
+  data.settings.restByExercise = { deadlift: 240 };
+  assert.equal(restSecFor(data, { name: 'Deadlift' }, {}, { rest: 180 }), 240);
+  assert.equal(restSecFor(data, { name: 'Bench Press' }, {}, null), 90);
 });

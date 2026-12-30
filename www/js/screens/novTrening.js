@@ -11,11 +11,11 @@ import { buildTodayWorkout, missingToday, applyTodayProgram } from '../weekPlan.
 import { sessionChoices, addSession } from '../sessionPick.js';
 import { openSessionSheet } from '../components/sessionSheet.js';
 import { runningPrograms } from '../programAdmin.js';
+import { LIFTS, programsOf } from '../programs.js';
+import { isYear } from '../yearState.js';
+import { openWhy, openPain } from '../components/yearSheets.js';
 import {
-  LIFTS
-} from '../programs.js';
-import {
-  recFor, planRows, planFor, prevFor, fitRows, tick, untick, emptySet, isWarmRow, kgText, groupOf, nextSet, cleanGroups, restSecFor,
+  recFor, planRows, planFor, prevFor, fitRows, tick, untick, emptySet, isWarmRow, kgText, groupOf, nextSet, cleanGroups, restSecFor, lighten,
   finishState, savedWorkout, programShare, commitWorkout, lastNote, exKey, elapsedMs, repsText
 } from '../activeWorkout.js';
 import { startRest, adjustRest, stopRest, restOf, restLeftMs, unlockAudio, keepAwake, resumeRest } from '../restTimer.js';
@@ -23,6 +23,8 @@ import { startRest, adjustRest, stopRest, restOf, restLeftMs, unlockAudio, keepA
 const REC_COLORS = { up: 'var(--good)', reps: 'var(--accentText)', hold: 'var(--mood)', deload: 'var(--danger)', calib: 'var(--accentText)', program: 'var(--accentText)' };
 const REC_ICONS = { up: '↑', reps: '+1', hold: '=', deload: '↓', calib: '≈', program: '' };
 const RPE_QUICK = [6, 7, 8, 8.5, 9, 9.5, 10];
+
+const yearWorkout = (data, w) => { const e = programsOf(data).active; return isYear(e) && !!w.programSession && w.programSession.id === e.id; };
 
 function ensureActiveWorkout(ctx) {
   const data = store.data;
@@ -86,6 +88,7 @@ const cupIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" str
 const applyBtn = ei => `<button type="button" data-action="applyRec" data-ei="${ei}" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0">Uporabi</button>`;
 const dpBtn = (ei, o) => `<button type="button" data-action="enableDp" data-ei="${ei}" style="align-self: flex-start; border: 0; background: transparent; padding: 6px 0; color: var(--accentText); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer">Vklopi double progression (${o.sets || 3} × ${o.min}–${o.max})</button>`;
 
+const whyBtn = ei => `<button type="button" data-action="why" data-ei="${ei}" style="align-self: flex-start; min-height: 36px; border: 0; background: transparent; padding: 4px 0; color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer">Zakaj ta serija</button>`;
 function recCardHtml(rec, ei, ex, plateau, dpOffer) {
   const box = (inner, side = '') => `<div style="margin: 0 4px; padding: 10px 10px 10px 12px; border-radius: 12px; background: var(--fill); display: flex; align-items: center; gap: 10px">
 <div style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0">${inner}</div>${side}</div>`;
@@ -93,7 +96,7 @@ function recCardHtml(rec, ei, ex, plateau, dpOffer) {
   if (rec.program) {
     return box(`<a href="${rec.link || '#/eksperiment'}" style="font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accentText); text-decoration: none">${rec.head ? rec.head : `Bench eksperiment · ${rec.last}`} ›</a>
 <div style="font-size: 15px; font-weight: 700">${rec.title}</div>
-${small(rec.reason)}${rec.note ? small(rec.note, 'var(--mood)') : ''}`, rec.blocked ? '' : applyBtn(ei));
+${small(rec.reason)}${rec.note ? small(rec.note, 'var(--mood)') : ''}${rec.why && !rec.blocked ? whyBtn(ei) : ''}`, rec.blocked ? '' : applyBtn(ei));
   }
   if (rec.rule && rec.rule.dp) {
     const r = rec.rule;
@@ -336,12 +339,12 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
       return;
     }
     const info = infoOf(store.data, ex);
-    const err = tick(ex, si, planFor(info.rec, ex.sets, si), prevFor(info.prev, ex.sets, si));
+    const plan = planFor(info.rec, ex.sets, si), err = tick(ex, si, plan, prevFor(info.prev, ex.sets, si));
     if (err) { ui.error = { ei, si, ...err }; focus = `input[data-field="${err.field}"][data-ei="${ei}"][data-si="${si}"]`; render(); return; }
     ui.rpe = !set.warm && store.data.settings.toggles.rpe !== false ? { ei, si } : null;
     const next = nextSet(w, ei);
     change(() => {});
-    if (next && next.rest) startRest(restSecFor(store.data, ex, set), describe(next));
+    if (next && next.rest) startRest(restSecFor(store.data, ex, set, plan), describe(next));
     else {
       stopRest();
       // Inside a superset: straight on to the next exercise.
@@ -399,6 +402,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
           if (ex.ss) n.ss = ex.ss;
           if (done.length) { ex.sets = done; w.exercises.splice(ei + 1, 0, n); } else w.exercises.splice(ei, 1, n);
         }),
+        pain: yearWorkout(store.data, active()) ? () => actions.pain(ei) : null,
         note: () => { ui.openNotes.add(ex); focus = `[data-note-ex="${ei}"]`; render(); },
         remove: async () => {
           const done = ex.sets.filter(s => s.done).length, rec = infoOf(store.data, ex).rec;
@@ -411,6 +415,31 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
           if (i < 0) return;
           change(() => { w.exercises.splice(i, 1); cleanGroups(w); ui.rpe = ui.error = null; });
           toast(`${ex.name}: odstranjeno.`, { action: 'Razveljavi', ms: 6000, onAction: () => { if (active() !== w || gone) return; change(() => w.exercises.splice(Math.min(i, w.exercises.length), 0, ex)); } });
+        }
+      });
+    },
+    why(ei) {
+      const ex = active().exercises[ei], { rec } = infoOf(store.data, ex);
+      if (rec && rec.why) openWhy({ name: ex.name, why: rec.why, notes: rec.reason, onPain: () => actions.pain(ei) });
+    },
+    pain(ei) {
+      const w = active(), ex = w.exercises[ei], { rec } = infoOf(store.data, ex);
+      const left = ex.sets.some(s => !s.done && !s.warm);
+      openPain({
+        name: ex.name,
+        lighter: left ? () => {
+          const before = ex.sets.map(s => ({ ...s }));
+          let n = 0;
+          change(() => { n = lighten(ex, rec, 0.1, store.data.settings.loadStep || 2.5); });
+          toast(n ? 'Preostale serije so 10 % lažje.' : 'Vpiši težo, potem jo lahko znižaš.', n ? { action: 'Razveljavi', onAction: () => { if (active() === w && !gone) change(() => { ex.sets = before; }); } } : {});
+        } : null,
+        skip: () => {
+          const i = w.exercises.indexOf(ex), done = ex.sets.filter(s => s.done);
+          if (i < 0 || active() !== w) return;
+          const before = ex.sets;
+          // What is already done stays in the workout.
+          change(() => { if (done.length) ex.sets = done; else { w.exercises.splice(i, 1); cleanGroups(w); } });
+          toast(`${ex.name}: preskočeno.`, { action: 'Razveljavi', ms: 6000, onAction: () => { if (active() !== w || gone) return; change(() => { ex.sets = before; if (!w.exercises.includes(ex)) w.exercises.splice(Math.min(i, w.exercises.length), 0, ex); }); } });
         }
       });
     },
@@ -511,7 +540,7 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     on('addSet', actions.addSet);
     on('noteEx', actions.noteEx);
     on('setMenu', actions.setMenu);
-    on('exMenu', actions.exMenu);
+    on('exMenu', actions.exMenu); on('why', actions.why);
     on('enableDp', actions.enableDp);
     on('rpe', (ei, si, b) => { const v = Number(b.dataset.v); change(w => { const s = w.exercises[ei].sets[si]; if (s.rpe === v) delete s.rpe; else { s.rpe = v; ui.rpe = null; } }); });
     on('restMenu', () => openRestSheet({ start: sec => { unlockAudio(); startRest(sec, 'Počitek'); }, changed: () => { store.persist(store.data); render(); } }));

@@ -66,7 +66,7 @@ ${sheetBtn('start', 'Začni počitek zdaj', 'primary')}${sheetBtn('ok', 'Zapri',
 }
 
 // The "…" menu of an exercise.
-export function openExerciseSheet({ data, w, ei, info, change, swap, note, remove }) {
+export function openExerciseSheet({ data, w, ei, info, change, swap, note, remove, pain = null }) {
   const ex = w.exercises[ei];
   const at = () => w.exercises.indexOf(ex);
   let view = 'menu', typed = null;
@@ -87,9 +87,10 @@ ${row('down', 'Premakni dol', { off: i === w.exercises.length - 1 })}
 ${hasNext ? row('link', `Superset z naslednjo: ${escapeHtml(nextEx.name)}`) : ''}
 ${inGroup ? row('split', 'Razdruži superset') : ''}
 ${row('warm', 'Dodaj ogrevalne serije', { off: !(firstWork() > 20), side: firstWork() > 20 ? `do ${fmtKg(firstWork())} kg` : 'vpiši težo' })}
-${row('rest', 'Počitek za to vajo', { side: own() != null ? mmss(own()) : 'splošno' })}
+${row('rest', 'Počitek za to vajo', { side: own() != null ? mmss(own()) : info.rec && (info.rec.plan || []).some(r => r.rest) ? 'po programu' : 'splošno' })}
 ${barbellLike(ex.name) ? row('plates', 'Plošče na palici') : ''}
 ${row('note', 'Beležka za vajo')}
+${pain ? row('pain', 'Bolečina pri vaji') : ''}
 <a href="#/vaja?name=${encodeURIComponent(ex.name)}" style="min-height: 50px; border-top: 1px solid var(--line); padding: 6px 2px; display: flex; align-items: center; font-size: 16px; color: var(--text); text-decoration: none; box-sizing: border-box">Statistika in napredovanje</a>
 ${row('remove', 'Odstrani vajo', { danger: true })}
 </div>`;
@@ -111,6 +112,7 @@ ${row('remove', 'Odstrani vajo', { danger: true })}
       on('rest', go('rest')); on('plates', go('plates'));
       on('note', () => { sheet.close(); note(); });
       on('remove', () => { sheet.close(); remove(); });
+      on('pain', () => { sheet.close(); pain(); });
       on('warm', () => {
         const kg = firstWork();
         change(() => {

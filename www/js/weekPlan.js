@@ -210,7 +210,7 @@ export function buildTodayWorkout(data, now, uid, opts = {}) {
   };
   const added = applyTodayProgram(data, w, now, uid);
   const full = added.find(p => p.kind === 'full');
-  const names = [full ? `${full.n.prog.name} · ${full.n.sess.name}` : null, tpl ? tplName(tpl) : null, ...added.filter(p => p.kind !== 'full').map(partLabel)].filter(Boolean);
+  const names = [full ? (full.n.prog.year ? full.n.sess.name : `${full.n.prog.name} · ${full.n.sess.name}`) : null, tpl ? tplName(tpl) : null, ...added.filter(p => p.kind !== 'full').map(partLabel)].filter(Boolean);
   w.name = names.join(' + ') || opts.fallbackName || 'Trening';
   return w;
 }
