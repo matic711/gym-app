@@ -7,7 +7,7 @@ Repozitorij je javen: sem ne sodijo osebni podatki (maksi, cilji, opombe iz dnev
 ## Faze
 
 - [x] 1. Raziskava: prava kopija, arhitektura, shramba, obstoječi programi
-- [ ] 2. Podatki in izračun: vseh 13 testov uspe v projektu
+- [x] 2. Podatki in izračun: `yearProgram.js`, `yearEngine.js`. Vseh 13 izvirnih testov uspe (tečejo lokalno, ker imajo osebne številke), v projektu so enakovredni z izmišljenimi maksi.
 - [ ] 3. Stanje: shramba, varnostna kopija, uvoz stare kopije, en aktiven program na dvig
 - [ ] 4. Trening: današnji trening, vnos, pomožne vaje
 - [ ] 5. Testi in prilagajanje: obrazec, potrditve, premični cilji, predlogi, ponovitev tedna
@@ -41,13 +41,17 @@ Vmesne faze imajo v sporočilu commita `[skip ci]`, sicer bi vsak push izdal ned
 - Razmik med dnevi v tedenskem planu je zdaj enak za cel program. Tu velja samo za d1/d2, d3/d4 in d4/d1.
 - OHP se testira s 3RM, izračun ga označi kot oceno. Na grafu naj se vidi kot načrtovan test.
 
+## Potrjeno
+
+1. Načrta GZCLP in Texas v eksperimentu se odstranita ob začetku programa. Sta samo načrta, nič ne teče.
+2. Zaokroževanje: skupna nastavitev koraka, da je vnos na enem mestu.
+3. Neuspešna serija 8+ pri Mag/Ort zadrži dodatek, zraven je gumb za ponovitev tedna.
+4. Izpuščeni dnevi: trening počaka do izvedbe, datumi se zamaknejo sami. Preskok samo na zahtevo.
+5. Pomožne vaje: One-arm Dumbbell Row, Plank, Romanian Deadlift, Incline Dumbbell Press, Face Pull, Triceps Pushdown, Dumbbell Curl.
+6. Osebni podatki ostanejo na telefonu, vnesejo se ob začetku.
+7. Pomožne vaje v tednih 4, 8 in 12 imajo 2 seriji.
+8. Dan d5 je na voljo po želji in nikoli ne zadrži naslednjega tedna.
+
 ## ČAKA NA POTRDITEV
 
-1. Načrta GZCLP in Texas v eksperimentu: odstraniti ob vklopu programa? Predlog: da. Sta samo načrta, nič ne teče.
-2. Zaokroževanje: skupna nastavitev koraka ali ločena za vsak dvig? Predlog: skupna, da je vnos na enem mestu.
-3. Neuspešna serija 8+ pri Mag/Ort: zadrži dodatek ali ponovi teden? Predlog: zadrži, zraven gumb za ponovitev tedna.
-4. Izpuščeni dnevi: samodejni zamik ali po potrditvi? Predlog: samodejno, trening počaka do izvedbe. Preskok samo na zahtevo.
-5. Imena pomožnih vaj. Predlog, vse so že v seznamu vaj: One-arm Dumbbell Row, Plank, Romanian Deadlift, Incline Dumbbell Press, Face Pull, Triceps Pushdown, Dumbbell Curl.
-6. Osebni podatki iz paketa (začetni maksi, cilji, opombe): v javno kodo ali samo na telefon? Predlog: samo na telefon, vnesejo se ob začetku.
-7. Pomožne vaje v lahkih in testnih tednih (4, 8, 12) v paketu niso določene. Predlog: 2 seriji namesto polnega števila.
-8. Dan d5 v fazi 1 ima samo pomožne vaje. Predlog: na voljo po želji, nikoli ne zadrži naslednjega tedna.
+Trenutno nič.
