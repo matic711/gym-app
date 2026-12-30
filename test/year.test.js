@@ -102,7 +102,7 @@ test('a finished workout keeps its weights, the coming ones follow the max', () 
   assert.equal(Y.openTests(data, at('2027-02-14')).map(t => t.lift).join(), 'bench,ohp');
   const next = nextFullSession(data, at('2027-02-15')).idx;
   assert.equal(main(data, next)[0].rows.find(r => r.working).kg, 80);
-  Y.saveTest(e, { lift: 'bench', seq: 4, weight: 105, reps: 1 });
+  Y.saveTest(data, e, { lift: 'bench', seq: 4, weight: 105, reps: 1 });
   assert.equal(main(data, next)[0].rows.find(r => r.working).kg, 82.5, '80 % of 105 is 84');
   assert.deepEqual(data.workouts, before);
   assert.deepEqual(main(data, 0)[0].rows.filter(r => r.working).map(r => r.kg), [80, 80, 80, 80, 85, 85]);
@@ -160,7 +160,7 @@ test('a backup from before and one with the program lose nothing', () => {
   assert.equal(a.data.workouts.length, old.workouts.length);
   const data = begin(copy(old));
   run(data, START, 28);
-  Y.saveTest(active(data), { lift: 'bench', seq: 4, weight: 105, reps: 1, dateISO: '2027-02-11' });
+  Y.saveTest(data, active(data), { lift: 'bench', seq: 4, weight: 105, reps: 1, dateISO: '2027-02-11' });
   Y.markTest(active(data), 4, 'ohp', 'later', at('2027-02-14'));
   const b = readBackup(JSON.stringify(data));
   assert.deepEqual(b.data.programs.active, active(migrate(copy(data))));
@@ -185,7 +185,7 @@ test('the whole year can be trained to the end', () => {
   while (active(data) && n++ < 400) {
     trainOn(data, day);
     const e = active(data) || programsOf(data).history[0];
-    for (const t of Y.openTests(data, day)) Y.saveTest(e, { lift: t.lift, seq: t.seq, weight: Y.asTest(t.lift, Y.target(e, t.lift, t.seq).value), reps: t.reps });
+    for (const t of Y.openTests(data, day)) Y.saveTest(data, e, { lift: t.lift, seq: t.seq, weight: Y.asTest(t.lift, Y.target(e, t.lift, t.seq).value), reps: t.reps });
     day = addDays(day, 1);
   }
   const e = programsOf(data).history[0];
@@ -221,8 +221,8 @@ test('a set to 8 or more: the reps must be typed, fewer than 8 hold the addition
   const set = data.workouts[data.workouts.length - 1].exercises[1].sets.filter(s => !s.warm).pop();
   set.reps = 6;
   assert.equal(single(), 160 * 0.9 + 2.5 - 1.5, 'corrected in the log, corrected in the plan');
-  set.reps = 8; set.kg -= 5;
-  assert.equal(single(), 145, 'a lighter set earns nothing');
+  set.reps = 8; set.kg -= 12.5;
+  assert.equal(single(), 145, 'a much lighter set earns nothing');
   assert.equal(Y.yearState(data, e).amrap[17], 0);
 });
 

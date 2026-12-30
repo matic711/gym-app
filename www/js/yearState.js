@@ -105,7 +105,8 @@ export function yearState(data, entry) {
     if (!e) continue;
     const it = e.items.find(x => x.amrap), set = workSets(done.get(i), e.name).pop();
     const kg = set ? E.resolveItem(P, state, all[i].seq, it, stepAt(entry, i)).load : 0;
-    state.amrap[all[i].seq] = set && set.kg >= kg - 2.5 ? set.reps : 0;
+    // Much lighter than planned earns nothing; a little is a max corrected later.
+    state.amrap[all[i].seq] = set && set.kg >= kg * 0.92 ? set.reps : 0;
   }
   return state;
 }
@@ -209,6 +210,8 @@ export function setStart(entry, lift, kg) {
   entry.year.maxes[lift] = [{ value: kg, fromSeq: 1, kind: 'start' }];
   entry.year.planned[lift] = E.plannedMaxes(P, lift, kg, entry.year.goals[lift]);
 }
+// A goal reached early: the next one, a phase's worth of progress higher.
+export const higherGoal = (entry, lift, seq) => asTest(lift, Math.max(target(entry, lift, seq).goal, E.activeMax(entry.year, lift, seq)) + P.lifts[lift].maxGainPerPhase);
 export function setGoal(entry, lift, kg) {
   entry.year.goalKg = { ...entry.year.goalKg, [lift]: kg };
   entry.year.goals = { ...entry.year.goals, [lift]: E.goalAsMax(P, lift, kg, testReps[lift]) };
@@ -241,8 +244,10 @@ const yearsOf = data => { const p = data.programs || {}; return [p.active, ...(p
 export const yearById = (data, id) => yearsOf(data).find(e => e.id === id) || null;
 
 // Tests whose session is behind us and which have no result yet, the last one of
-// each lift: [{ entry, seq, lift, reps, checkpoint, later, iso, sets }]. The last
-// tests of the year can still be entered after the program has ended.
+// each lift: [{ entry, seq, lift, reps, checkpoint, later, changed, iso, sets }].
+// later: to be repeated; changed: the set the result was taken from was corrected
+// or deleted in the log. The last tests of the year can still be entered after
+// the program has ended.
 export function openTests(data, now = new Date()) {
   const p = data.programs || {}, ended = (p.history || []).filter(isYear).filter(h => !h.stopped).pop();
   const entry = isYear(p.active) ? p.active : ended && ended.endISO >= isoDate(addDays(now, -60)) ? ended : null;
@@ -252,13 +257,19 @@ export function openTests(data, now = new Date()) {
     for (const e of all[i] && all[i].test ? all[i].ex : []) {
       const it = e.kind === 'year' && e.items.find(x => x.kind === 'test');
       if (!it) continue;
-      const { seq } = all[i], mark = (entry.year.tests || []).find(t => t.seq === seq && t.lift === it.lift);
-      const known = entry.year.maxes[it.lift].some(m => m.atSeq === seq) || (mark && mark.how === 'kept');
-      out[it.lift] = known ? null : { entry, seq, lift: it.lift, reps: it.testReps, checkpoint: it.checkpoint, later: !!mark, iso: done.has(i) ? done.get(i).dateISO : null, workoutId: done.has(i) ? done.get(i).id : null, sets: workSets(done.get(i), e.name) };
+      const { seq } = all[i], { lift } = it, w = done.get(i), sets = workSets(w, e.name);
+      const mark = (entry.year.tests || []).find(x => x.seq === seq && x.lift === lift), known = testAt(entry, lift, seq);
+      const changed = !!(known && known.workoutId && !sets.some(s => s.kg === known.weight && s.reps === known.reps));
+      out[lift] = (known && !changed) || (mark && mark.how === 'kept') ? null
+        : { entry, seq, lift, reps: it.testReps, checkpoint: it.checkpoint, later: !!mark, changed, iso: w ? w.dateISO : null, workoutId: w ? w.id : null, sets };
     }
   }
   return Object.values(out).filter(Boolean);
 }
+// The result of the test of a week, or undefined.
+export const testAt = (entry, lift, seq) => entry.year.maxes[lift].find(m => m.atSeq === seq);
+// A result with the reps the program asked for and nothing left; the rest are estimates.
+export const isTest = (lift, m) => m.kind === 'tested' || (m.kind === 'estimated' && !m.log && m.reps === testReps[lift] && (m.rpe == null || m.rpe >= 10));
 
 // The logged set that says the most, as the first proposal of the form.
 export function bestSet(lift, sets) {
@@ -270,15 +281,41 @@ export function bestSet(lift, sets) {
   return best;
 }
 
+// What a result would do: E.recordTest's result, nothing is written.
 export const readTest = (entry, t) => E.recordTest(P, entry.year, t).result;
-// Writes the result; the new max is in force from the next week.
-export function saveTest(entry, t) {
-  const y = entry.year, { state, result } = E.recordTest(P, y, { ...t, confirmed: true });
+// Writes the result. The new max is in force from the next week, or from the first
+// week without a workout of this lift when the result comes later. log: the
+// estimate from ordinary sets, always marked as one.
+export function saveTest(data, entry, { log = false, ...t }) {
+  const old = testAt(entry, t.lift, t.seq);
+  const fromSeq = old ? old.fromSeq : Math.max(t.seq + 1, changeSeq(data, entry, t.lift, Math.max(-1, ...passedIdx(data, entry)) + 1));
+  const { state, result } = E.recordTest(P, entry.year, { ...t, fromSeq, confirmed: true });
   if (!result.applied) return result;
-  y.maxes = state.maxes;
+  entry.year.maxes = state.maxes;
+  const m = testAt(entry, t.lift, t.seq);
+  if (!m.dateISO) delete m.dateISO;
+  if (log) Object.assign(m, { kind: 'estimated', log: true });
   markTest(entry, t.seq, t.lift, null);
-  return result;
+  return { ...result, fromSeq };
 }
+// The max before the test stays: nothing of the test is used.
+export function keepMax(entry, seq, lift, now = new Date()) {
+  entry.year.maxes[lift] = entry.year.maxes[lift].filter(m => m.atSeq !== seq);
+  markTest(entry, seq, lift, 'kept', now);
+}
+// The result stays as it was typed, although the log says something else now.
+export function keepResult(entry, seq, lift) { const m = testAt(entry, lift, seq); if (m) delete m.workoutId; }
+
+// The weights of a lift in week seq with two maxes: [{ sets, reps, before, after }].
+export function compareWeek(data, entry, lift, seq, before, after) {
+  const state = yearState(data, entry), pos = state.sequence[seq - 1], out = [];
+  if (!pos) return out;
+  const at = value => ({ ...state, maxes: { ...state.maxes, [lift]: [{ value, fromSeq: 1, kind: 'start' }] } });
+  const step = stepAt(entry, Infinity), kg = (it, m) => E.resolveItem(P, at(m), seq, it, step).load;
+  for (const s of E.phaseWeek(P, pos).sessions) for (const it of s.items) if (it.lift === lift && it.kind === 'work' && !it.optional) out.push({ exercise: it.exercise, sets: it.sets, reps: range(it), before: kg(it, before), after: kg(it, after) });
+  return out;
+}
+
 // how: 'kept' (no new max), 'later' (it will be repeated), null: forget the mark.
 export function markTest(entry, seq, lift, how, now = new Date()) {
   const y = entry.year, rest = (y.tests || []).filter(t => t.seq !== seq || t.lift !== lift);
@@ -303,6 +340,8 @@ export function liftLogs(data, entry, lift, state = yearState(data, entry)) {
   return out;
 }
 
+// Without a test: { value, from: { weight, reps, rpe } } from the sets of the last
+// three weeks with an RPE, or null.
 export const estimateWithoutTest = (data, entry, lift, seq) => E.estimateFromLogs(P, lift, seq, liftLogs(data, entry, lift));
 
 // Suggestions from the workouts since the last week: [{ lift, seq, type, value, reason }].
@@ -318,6 +357,14 @@ export function suggestions(data, entry, now = new Date()) {
   }).filter(Boolean);
 }
 export function answered(entry, s) { entry.year.seen = { ...entry.year.seen, [s.lift]: s.seq }; }
+
+// Phase 4 is written for lifters with some experience in the deadlift: asked once,
+// when phase 3 is over.
+export function askExperience(data, entry) {
+  const last = yearSessions(entry)[Math.max(-1, ...passedIdx(data, entry))];
+  return !!last && ((last.phase === P.phases.length - 1 && last.week === P.weeksPerPhase) || last.phase === P.phases.length) && !(entry.year.asked || {}).experience;
+}
+export function answerExperience(entry, v) { entry.year.asked = { ...entry.year.asked, experience: v }; }
 
 // ---- shifts ---------------------------------------------------------------------------------
 

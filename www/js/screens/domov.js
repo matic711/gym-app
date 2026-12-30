@@ -2,6 +2,7 @@ import { store } from '../state.js';
 import { computeReminders, logStreak } from '../reminders.js';
 import { formReport, sleepMinutes } from '../analysis.js';
 import { breaksHtml, wireTools } from '../components/programTools.js';
+import { yearCards, wireYearCards } from '../components/yearTest.js';
 import { pendingReport } from '../reports.js';
 import { nutritionEnabled, dayTotals, goalsOf } from '../nutrition.js';
 import { nextSession, sessionPlan as benchSessionPlan } from '../experiment.js';
@@ -190,6 +191,7 @@ ${streakHtml}
 <a href="#/nastavitve" aria-label="Profil in nastavitve" style="width: 44px; height: 44px; border-radius: 22px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px; font-weight: 700">${vm.initial || '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>'}</a>
 </header>
 
+${yearCards(store.data)}
 ${breaksHtml(store.data)}
 ${todayHtml()}
 
@@ -355,6 +357,7 @@ export function mount(root, ctx) {
     const vm = computeViewModel();
     root.innerHTML = template(vm);
     wireTools(root);
+    wireYearCards(root);
     root.querySelectorAll('[data-action="startToday"]').forEach(b => b.addEventListener('click', () => {
       const data = store.data;
       if (data.activeWorkout) { ctx.navigate('nov'); return; }

@@ -759,6 +759,7 @@ export function closeFullProgram(data, now = new Date()) {
   st.history.push(entry);
   st.active = null;
   freeFullDays(data);
+  if (isYear(entry)) return; // its tests set the 1RM when their results are entered
   const r = programResult(data, entry);
   for (const l of CORE) if (r.lifts[l] && r.lifts[l].after > 0) setOneRm(data, l, r.lifts[l].after);
 }

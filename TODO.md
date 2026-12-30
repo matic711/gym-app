@@ -10,7 +10,7 @@ Repozitorij je javen: sem ne sodijo osebni podatki (maksi, cilji, opombe iz dnev
 - [x] 2. Podatki in izračun: `yearProgram.js`, `yearEngine.js`. Vseh 13 izvirnih testov uspe (tečejo lokalno, ker imajo osebne številke), v projektu so enakovredni z izmišljenimi maksi.
 - [x] 3. Stanje: `yearState.js` poveže izračun s podatki, `yearStart.js` je obrazec za začetek. Uvoz kopije od prej in z novim programom ne izgubi nobenega treninga (`test/year.test.js`).
 - [x] 4. Trening: računane serije, pomožne vaje, opombe, počitek, »Zakaj ta serija« in izbira ob bolečini (`yearSheets.js`)
-- [ ] 5. Testi in prilagajanje: obrazec, potrditve, premični cilji, predlogi, ponovitev tedna
+- [x] 5. Testi in prilagajanje: obrazec, potrditve, cilji, predlogi in ponovitev tedna (`yearTest.js`). Vseh 6 ročnih preizkusov iz navodil deluje v aplikaciji.
 - [ ] 6. Pregled: program, graf maksov, razlage, ozek zaslon in telefon
 
 Vmesne faze imajo v sporočilu commita `[skip ci]`, sicer bi vsak push izdal nedokončano različico. Izda se šele celota.
@@ -54,4 +54,5 @@ Vmesne faze imajo v sporočilu commita `[skip ci]`, sicer bi vsak push izdal ned
 
 ## ČAKA NA POTRDITEV
 
-Trenutno nič.
+- Coan-Phillipi v 4. fazi: če odgovor na vprašanje ni »da«, aplikacija ponudi samo nižji max (−5 % ali −10 %). Ali naj ponudi drug program?
+- Poskusi pri testih 3RM in 8RM so po paketu trije (90, 95 in 100 %) in na koncu faze še cilj, vsak s 3 oziroma 8 ponovitvami. Ali naj bo pri 8RM hack squata poskusov manj?

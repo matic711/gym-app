@@ -12,8 +12,9 @@ import { sessionChoices, addSession } from '../sessionPick.js';
 import { openSessionSheet } from '../components/sessionSheet.js';
 import { runningPrograms } from '../programAdmin.js';
 import { LIFTS, programsOf } from '../programs.js';
-import { isYear } from '../yearState.js';
+import { isYear, openTests } from '../yearState.js';
 import { openWhy, openPain } from '../components/yearSheets.js';
+import { openTest } from '../components/yearTest.js';
 import {
   recFor, planRows, planFor, prevFor, fitRows, tick, untick, emptySet, isWarmRow, kgText, groupOf, nextSet, cleanGroups, restSecFor, lighten,
   finishState, savedWorkout, programShare, commitWorkout, lastNote, exKey, elapsedMs, repsText
@@ -497,8 +498,11 @@ ${[['restMinus', '−15'], ['restPlus', '+15'], ['restSkip', 'Preskoči']].map((
     store.save();
     keepAwake(false);
     ctx.navigate('home');
-    const news = !recs.length ? '' : ` ${recordsStr(recs.length)}: ${recs.length === 1 ? `${recs[0].name} ${setText(recs[0].top)}` : recs.map(r => r.name).join(', ')}.`;
+    const news = !recs.length ? '' : ` ${recordsStr(recs.length)}: ${recs.length === 1 ? `${recs[0].name} ${setText(recs[0].top).replace(/\.$/, '')}` : recs.map(r => r.name).join(', ')}.`;
     toast(`Shranjeno: ${plural(sets, ['serija', 'seriji', 'serije', 'serij'])}.${news}${notCounted.length ? ` Program (${notCounted.join(', ')}) čaka na ta trening.` : ''}`, { ms: notCounted.length || news ? 6000 : 3000 });
+    // A test of the one-year program: straight on to its result, once home is drawn.
+    const t = openTests(store.data).find(x => x.workoutId === saved.id);
+    if (t) window.addEventListener('hashchange', () => openTest(t), { once: true });
   }
 
   function dropWorkout() {
