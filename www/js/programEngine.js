@@ -278,7 +278,9 @@ export const rowsTitle = rows => {
     if (l && l.kg === r.kg && l.rep === rep) l.n++;
     else g.push({ kg: r.kg, rep, n: 1 });
   }
-  return g.map(x => `${x.n > 1 ? `${x.n} × ` : ''}${x.rep}${x.kg != null ? ` @ ${fmtKg(x.kg)}` : ''}`).join(', ') + ' kg';
+  // "kg" after the last of the weighted sets in a row, "z lastno težo" after bodyweight ones.
+  const kind = x => (x && (x.kg > 0 ? 'kg' : x.kg === 0 ? 'z lastno težo' : ''));
+  return g.map((x, i) => `${x.n > 1 ? `${x.n} × ` : ''}${x.rep}${x.kg > 0 ? ` @ ${fmtKg(x.kg)}` : ''}${kind(x) && kind(x) !== kind(g[i + 1]) ? ` ${kind(x)}` : ''}`).join(', ');
 };
 
 const tierText = tiers => tiers.map(([min, add, pct], k) => `${min}${tiers[k + 1] ? `–${tiers[k + 1][0] - 1}` : '+'} pon. → ${add === 0 && pct ? 'brez spremembe' : `${add < 0 ? '−' : '+'}${fmtKg(Math.abs(add))}${pct ? ' %' : ' kg'}`}`).join(', ');
@@ -304,7 +306,7 @@ function prescribeExercise(E, c, i, ei) {
         const at = r.w.attempts || [95, 100, 103];
         let last = 0;
         at.forEach((p, k) => {
-          const kgA = max != null ? Math.max(last + 2.5, roundStep(max * p / 100, step)) : null;
+          const kgA = max != null ? Math.max(last + 2.5, roundStep((max + (p.maxAdd || 0)) * (p.pct || p) / 100, step)) : null;
           last = kgA || 0;
           rows.push({ kg: kgA, reps: 1, working: true, label: `${k + 1}. poskus`, confirm: true });
         });

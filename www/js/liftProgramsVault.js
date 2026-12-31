@@ -66,19 +66,19 @@ const SQUAT = [
 3.2 85:3x3
 3.3 60:4x3`),
   V('gene-bell', 'squat', 1, 12, 'Gene Bell Jr · peaking', 'The WeighTrainer · Gene Bell Jr.',
-    '12 tednov, 1× na teden. Teže so iz ciljnega maksa (+6,7 %); vsak trening ima svoje stopnjevanje in težko serijo, ki se do konca dviga do 97 % cilja. Na koncu nov max.', `
-1.1 main@1.067 : 22.5:2x8 37.5:1x8 52.5:4x6 60:1x4
-2.1 main@1.067 : 22.5:2x10 37.5:1x8 52.5:1x8 60:4x4
-3.1 main@1.067 : 22.5:1x8 37.5:1x8 52.5:1x6 60:1x8 65:1x4
-4.1 main@1.067 : 22.5:1x8 37.5:1x8 52.5:1x6 65:1x4 70:4x6
-5.1 main@1.067 : 22.5:1x8 37.5:1x8 52.5:1x6 66.25:1x4 75:2x4
-6.1 main@1.067 : 22.5:1x8 37.5:1x8 52.5:1x6 67.5:1x2 80:4x4
-7.1 main@1.067 : 22.5:1x8 37.5:1x8 52.5:1x4 70:1x4 80:1x2 85.8:2x2
-8.1 main@1.067 : 22.5:1x6 37.5:1x6 52.5:1x6 70:1x4 83.3:1x1 90.8:3x3
-9.1 main@1.067 : 22.5:1x6 37.5:1x5 52.5:1x5 70:1x3 83.3:1x1 92.5:2x3
-10.1 main@1.067 : 22.5:1x6 37.5:1x5 52.5:1x3 71.7:1x3 86.7:1x1 96.7:2x3
-11.1 main@1.067 : 22.5:1x5 41.7:1x3 60:1x2 75:1x1 86.7:1x1
-12.1 main@1.067 : 22.5:1x5 41.7:1x3 60:1x2 75:1x1 86.7:1x1 T102/106.5 # Nov max: 102 %, nato cilj 106,5 %.`),
+    '12 tednov, 1× na teden. Teže so iz trenutnega maksa; vsak trening ima svoje stopnjevanje in težko serijo, ki do 10. tedna zraste na 97 %. Na koncu nov max (cilj +6,7 %).', `
+1.1 22.5:2x8 37.5:1x8 52.5:4x6 60:1x4
+2.1 22.5:2x10 37.5:1x8 52.5:1x8 60:4x4
+3.1 22.5:1x8 37.5:1x8 52.5:1x6 60:1x8 65:1x4
+4.1 22.5:1x8 37.5:1x8 52.5:1x6 65:1x4 70:4x6
+5.1 22.5:1x8 37.5:1x8 52.5:1x6 66.25:1x4 75:2x4
+6.1 22.5:1x8 37.5:1x8 52.5:1x6 67.5:1x2 80:4x4
+7.1 22.5:1x8 37.5:1x8 52.5:1x4 70:1x4 80:1x2 85.8:2x2
+8.1 22.5:1x6 37.5:1x6 52.5:1x6 70:1x4 83.3:1x1 90.8:3x3
+9.1 22.5:1x6 37.5:1x5 52.5:1x5 70:1x3 83.3:1x1 92.5:2x3
+10.1 22.5:1x6 37.5:1x5 52.5:1x3 71.7:1x3 86.7:1x1 96.7:2x3
+11.1 22.5:1x5 41.7:1x3 60:1x2 75:1x1 86.7:1x1
+12.1 22.5:1x5 41.7:1x3 60:1x2 75:1x1 86.7:1x1 95.8:1x1 T102.5/106.7 # Nov max: 102,5 %, nato cilj 106,7 %.`),
   V('everett', 'squat', 6, 10, 'Everett · volumen in frekvenca', 'Greg Everett · 10-tedenski cikel za počep',
     'Počep 6× na teden: ponedeljek glavni volumen, sreda front squat, ostali dnevi lahke dvojke pri 60–70 %. Volumen raste do 4. tedna, nato teža do 95 %; 10. teden nov max.', `
 1.1 65:4x6
@@ -161,24 +161,24 @@ const SQUAT = [
 7.3 70:1x2 80:1x2 T`, { notes: { 'Front Squat': 'Front squat: % od ocenjenega maksa za front squat (80 % maksa za počep).' } }),
   V('rsf', 'squat', 3, 6, 'Russian Squats Forever', 'u/IA_EGG · različica ruske rutine',
     'Ruska rutina s 3 dnevi: počep pri 72 % (80 % trening maksa), od 4. tedna težje po 2,5 kg; ob tem front squat, zgibi in hiperekstenzije. Zadnji dan AMAP pri +15 kg.', `
-1.1 72:6x2 | Front Squat@0.8 : 70:1x6 | Back Extension : BW:6x8
+1.1 72:6x2 | Front Squat@0.8 : 72:1x6 | Back Extension : BW:6x8
 1.2 72:6x3 | Pull-ups : F:6x2 | Back Extension : BW:1x20
-1.3 72:6x2 | Front Squat@0.8 : 70:1x6 | Back Extension : BW:6x8
+1.3 72:6x2 | Front Squat@0.8 : 72:1x6 | Back Extension : BW:6x8
 2.1 72:6x4 | Pull-ups : F:5x2 F:1x3 | Back Extension : BW:1x20
-2.2 72:6x2 | Front Squat@0.8 : 70:2x6 | Back Extension : BW:6x8
+2.2 72:6x2 | Front Squat@0.8 : 72:2x6 | Back Extension : BW:6x8
 2.3 72:6x5 | Pull-ups : F:5x2 F:1x3 | Back Extension : BW:1x20
-3.1 72:6x2 | Front Squat@0.8 : 70:3x6 | Back Extension : BW:6x8
+3.1 72:6x2 | Front Squat@0.8 : 72:3x6 | Back Extension : BW:6x8
 3.2 72:6x6 | Pull-ups : F:4x2 F:2x3 | Back Extension : BW:1x20
-3.3 72:6x2 | Front Squat@0.8 : 70:3x6 | Back Extension : BW:6x8
+3.3 72:6x2 | Front Squat@0.8 : 72:3x6 | Back Extension : BW:6x8
 4.1 72+2.5kg:5x5 | Pull-ups : F:3x2 F:3x3 | Back Extension : BW:1x20
-4.2 72+5kg:6x2 | Front Squat@0.8 : 70:4x6 | Back Extension : BW:6x8
+4.2 72+5kg:6x2 | Front Squat@0.8 : 72:4x6 | Back Extension : BW:6x8
 4.3 72+7.5kg:4x4 | Pull-ups : F:2x2 F:4x5 | Back Extension : BW:1x20
-5.1 72+5kg:6x2 | Front Squat@0.8 : 70:5x6 | Back Extension : BW:6x8
+5.1 72+5kg:6x2 | Front Squat@0.8 : 72:5x6 | Back Extension : BW:6x8
 5.2 72+10kg:3x3 | Pull-ups : F:1x2 F:5x5 | Back Extension : BW:1x20
-5.3 72+5kg:6x2 | Front Squat@0.8 : 70:5x6 | Back Extension : BW:6x8
+5.3 72+5kg:6x2 | Front Squat@0.8 : 72:5x6 | Back Extension : BW:6x8
 6.1 72+12.5kg:2x2 | Pull-ups : F:6x3 | Back Extension : BW:1x20
-6.2 72+5kg:6x2 | Front Squat@0.8 : 70:6x6 | Back Extension : BW:6x8
-6.3 72+15kg:1xA1 | Pull-ups : F:6x3 | Back Extension : BW:1x20`, { notes: { 'Front Squat': 'Front squat pri 70 % maksa za front squat (ocena: 80 % maksa za počep).', 'Pull-ups': 'Zgibi z dodatno težo.' } }),
+6.2 72+5kg:6x2 | Front Squat@0.8 : 72:6x6 | Back Extension : BW:6x8
+6.3 72+15kg:1xA1 | Pull-ups : F:6x3 | Back Extension : BW:1x20`, { notes: { 'Front Squat': 'Front squat pri 72 % maksa za front squat (ocena: 80 % maksa za počep).', 'Pull-ups': 'Zgibi z dodatno težo.' } }),
   V('cowboy', 'squat', 3, 13, 'Cowboy metoda', 'LiftVault · Cowboy Method (samo počep), po Texas metodi',
     '13 tednov, 3× na teden: ponedeljek volumen (10 × 5 → 5 × 3), sreda front squat, petek do xRM (10RM → 2RM). Vsak 4. teden razbremenitev, 13. teden nov max.', `
 1.1 60:10x5
@@ -436,7 +436,7 @@ const BENCH = [
 9.1 95:1x2
 10.1 T100/104/108`),
   V('6wk-power', 'bench', 2, 7, '6-tedenski power bench', 'The WeighTrainer · 6 Week Power Bench Press',
-    '6 tednov, dan A in B: stopnjevanje do 4 × 1 pri 95 %, 3 × 3 pri 85 % ali 3 × 5 pri 75 %; max za izračun vsak drugi trening +2,5 kg. 7. teden nov max.', `
+    '6 tednov, dan A in B: stopnjevanje do 4 × 1 pri 95 %, 3 × 3 pri 85 % ali 3 × 5 pri 75 %; max za izračun vsak drugi trening +2,5 kg. 7. teden nov max (cilj okoli +8 kg).', `
 1.1 45:1x10 65:1x5 75:1x3 85:1x2 95:4x1
 1.2 45:1x10 65:1x5 75:1x3 85:3x3
 2.1 45:1x10 65:1x5 75:3x5
@@ -449,7 +449,7 @@ const BENCH = [
 5.2 45m7.5:1x10 65m7.5:1x5 75m7.5:1x3 85m7.5:1x2 95m7.5:4x1
 6.1 45m7.5:1x10 65m7.5:1x5 75m7.5:1x3 85m7.5:3x3
 6.2 45m7.5:1x10 65m7.5:1x5 75m7.5:3x5
-7.1 45:1x10 65:1x5 75:1x3 85:1x2 95:1x1 T100/103`),
+7.1 45m7.9:1x10 65m7.9:1x5 75m7.9:1x3 85m7.9:1x2 T95m7.9/100m7.9`),
   V('gillingham-bench', 'bench', 2, 12, 'Brad Gillingham · raw bench', 'Brad Gillingham · 12-tedenski raw bench',
     'Težek dan: enojka 90 → 102,5 % in 3 × 5 ali 5 × 3 pri 80–90 %; lahek dan izmenično 2 × 8 (65 → 77,5 %) in 8 × 3 pri 60 %. 12 tednov.', `
 1.1 90:1x1 80:3x5
@@ -492,38 +492,38 @@ const BENCH = [
 6.2 60:3x5 | Barbell Row : F:3x8-10
 7.1 90:1x1 T95/100/103`, { notes: { 'Incline Dumbbell Press': 'Superserija s face pull, RPE 7–9.', 'Overhead Press': 'Potisk nad glavo pri ~70 % svojega maksa.' } }),
   V('nyman', 'bench', 2, 6, 'Patrik Nyman · Prilepin', 'Patrik Nyman · 6-tedenski bench po Prilepinu',
-    '6 tednov, 2× na teden: serije po Prilepinovi tabeli pri 73–90 %, vse ponovitve s pavzo na prsih, eno ponovitev pred odpovedjo. Pomožne za triceps, hrbet in rame.', `
+    '6 tednov, 2× na teden: serije po Prilepinovi tabeli pri 73–90 % maksa za bench, 1. dan običajen prijem, 2. dan ozek. Vse ponovitve s pavzo na prsih, eno ponovitev pred odpovedjo. Pomožne za triceps, hrbet in rame.', `
 1.1 89:3x2 | JM Press : F:3x8 | Lat Pulldown : F:4x6-10 | Overhead Press : F:3x12 | Tate Press : F:2x16
-1.2 82:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
+1.2 Close-grip Bench Press@1! : 82:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
 2.1 80:5x3 | JM Press : F:3x8 | Lat Pulldown : F:4x6-10 | Overhead Press : F:3x12 | Tate Press : F:2x16
-2.2 85:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
+2.2 Close-grip Bench Press@1! : 85:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
 3.1 85:5x3 | JM Press : F:3x8 | Lat Pulldown : F:4x6-10 | Overhead Press : F:3x12 | Tate Press : F:2x16
-3.2 73:6x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
+3.2 Close-grip Bench Press@1! : 73:6x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
 4.1 90:3x2 | JM Press : F:3x8 | Lat Pulldown : F:4x6-10 | Overhead Press : F:3x12 | Tate Press : F:2x16
-4.2 82:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
+4.2 Close-grip Bench Press@1! : 82:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
 5.1 80:5x3 | JM Press : F:3x8 | Lat Pulldown : F:4x6-10 | Overhead Press : F:3x12 | Tate Press : F:2x16
-5.2 85:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
+5.2 Close-grip Bench Press@1! : 85:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16
 6.1 86:5x3 | JM Press : F:3x8 | Lat Pulldown : F:4x6-10 | Overhead Press : F:3x12 | Tate Press : F:2x16
-6.2 73:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16`, { notes: { '1.1': 'Vse ponovitve s pavzo na prsih, eksplozivno; serija naj se konča eno ponovitev pred odpovedjo.' } }),
+6.2 Close-grip Bench Press@1! : 73:5x3 | Overhead Triceps Extension : F:3x12 | Face Pull : F:3x8-12 | Lateral Raise : F:3x12-16 | Hammer Curl : F:3x12-16`, { notes: { '1.1': 'Vse ponovitve s pavzo na prsih, eksplozivno; serija naj se konča eno ponovitev pred odpovedjo.' } }),
   V('monolith', 'bench', 2, 6, 'Benching the Monolith (5/3/1)', 'Jim Wendler · 5/3/1 Benching the Monolith (različica u/benchpolkov)',
     '6 tednov, 2× na teden po 5/3/1 z delovnim maksom 85 %: ponedeljek 5/3/1 valovi s 5 seti po 5 pri vrhu, petek veliko setov po 5 pri 50–75 %. Po 3 tednih +2,5 kg na delovni max. Zgibi in face pulli po 100 ponovitev.', `
-1.1 main@0.85 : 70:1x5 80:1x5 90:6x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
+1.1 main@0.85 : 70:1x5 80:1x5 90:5x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
 1.2 main@0.85 : 70:10x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
-2.1 main@0.85 : 65:1x5 75:1x5 85:6x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
+2.1 main@0.85 : 65:1x5 75:1x5 85:5x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
 2.2 main@0.85 : 50:10x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
-3.1 main@0.85 : 75:1x5 85:1x5 95:6x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
+3.1 main@0.85 : 75:1x5 85:1x5 95:5x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
 3.2 main@0.85 : 75:10x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
-4.1 main@0.85 : 70+2.5kg:1x5 80+2.5kg:1x5 90+2.5kg:6x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
+4.1 main@0.85 : 70+2.5kg:1x5 80+2.5kg:1x5 90+2.5kg:5x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
 4.2 main@0.85 : 60+2.5kg:12x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
-5.1 main@0.85 : 65+2.5kg:1x5 75+2.5kg:1x5 85+2.5kg:6x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
+5.1 main@0.85 : 65+2.5kg:1x5 75+2.5kg:1x5 85+2.5kg:5x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
 5.2 main@0.85 : 55+2.5kg:15x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
-6.1 main@0.85 : 75+2.5kg:1x5 85+2.5kg:1x5 95+2.5kg:6x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
+6.1 main@0.85 : 75+2.5kg:1x5 85+2.5kg:1x5 95+2.5kg:5x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20
 6.2 main@0.85 : 75+2.5kg:12x5 | Chin-ups : BW:5x20 | Face Pull : F:5x20`, { notes: {
       'Chin-ups': 'Skupaj 100 ponovitev v poljubnem številu setov.',
       'Face Pull': 'Skupaj 100 ponovitev v poljubnem številu setov.'
     } }),
   V('pyramid-4', 'bench', 5, 4, 'Piramida za bench · 4 tednov', 'Fitness Volt · 4 Week Bench Press Pyramid',
-    '4 tedne, 5× na teden: vsak dan 3 × 3 (70 → 85 %), ob ponedeljkih težke enojke, poleg pa bench z ozkim prijemom, pin press ali OHP. Zadnji teden 10 × 3 pri 85 %, 5RM in nov max.', `
+    '4 tedne, 5× na teden: vsak dan 3 × 3 (70 → 85 %), ob ponedeljkih težke enojke, poleg pa bench z ozkim prijemom, pin press ali OHP. Zadnji teden 10 × 3 pri 85 %, 5RM in nov max. Pin press nad maksom v 3. tednu je 3 × 3 kot v daljših različicah (v tej preglednici piše 3 × 12).', `
 1.1 70:3x3 | Slingshot Bench Press : F:3x8
 1.2 70:3x3 | Overhead Press : F:3x6
 1.3 75:3x3 | Slingshot Bench Press : F:3x6
@@ -871,7 +871,7 @@ const BENCH = [
 11.1 103.7:2x2
 12.1 T100/105/111`, { notes: { '1.1': WARM_OWN } }),
   V('smolov-jr-b', 'bench', 4, 4, 'Smolov Jr', 'Sergey Smolov · Smolov Jr (3 tedni)',
-    '3 tedni, 4× na teden: 6 × 6 @ 70 %, 7 × 5 @ 75 %, 8 × 4 @ 80 %, 10 × 3 @ 85 %; 2. teden +2,5 kg, 3. teden +5 kg na vse dni. Zelo zahtevno: ob njem le malo pomožnega dela. 4. teden nov max.', `
+    '3 tedni, 4× na teden: 6 × 6 @ 70 %, 7 × 5 @ 75 %, 8 × 4 @ 80 %, 10 × 3 @ 85 %; 2. teden +2,5 kg, 3. teden +5 kg na vse dni. Zelo zahtevno: ob njem le malo pomožnega dela. 4. teden nov max. Sheme so iz izdaje Smolov Jr Spreadsheet; izdaja Mesocycle ima 9 × 4, 7 × 5, 5 × 7 in 3 × 10.', `
 1.1 70:6x6
 1.2 75:7x5
 1.3 80:8x4
@@ -927,16 +927,16 @@ const DEADLIFT = [
 9.1 89:1x1
 10.1 82:5x3`),
   V('coan-phillipi', 'deadlift', 1, 10, 'Coan-Phillipi', 'Ed Coan / Phillipi · Deadlift Routine',
-    '10 tednov, 1× na teden: težka dvojka (75 → 97,5 % ciljnega maksa, cilj +5 %) in hitre trojke s kratkim počitkom; od 5. tedna še skomigi. 10. teden nov max.', `
+    '10 tednov, 1× na teden: težka dvojka (75 → 97,5 % ciljnega maksa, cilj +5 %) in hitre trojke s kratkim počitkom; od 5. tedna še skomigi pri 60–75 % maksa. 10. teden nov max.', `
 1.1 main@1.05 : 75:1x2 60:8x3
 2.1 main@1.05 : 80:1x2 65:8x3
 3.1 main@1.05 : 85:1x2 70:6x3
 4.1 main@1.05 : 90:1x2 75:5x3
-5.1 main@1.05 : 80:3x3 65:3x3 | Shrugs : F:3x8
-6.1 main@1.05 : 85:1x2 70:3x3 | Shrugs : F:3x8
-7.1 main@1.05 : 90:1x2 75:3x3 | Shrugs : F:3x8
-8.1 main@1.05 : 95:1x2 70:3x3 | Shrugs : F:3x8
-9.1 main@1.05 : 97.5:1x1 70:2x3 | Shrugs : F:3x8
+5.1 main@1.05 : 80:3x3 65:3x3 | Shrugs@1 : 60:3x8
+6.1 main@1.05 : 85:1x2 70:3x3 | Shrugs@1 : 65:3x8
+7.1 main@1.05 : 90:1x2 75:3x3 | Shrugs@1 : 70:3x8
+8.1 main@1.05 : 95:1x2 70:3x3 | Shrugs@1 : 75:3x8
+9.1 main@1.05 : 97.5:1x1 70:2x3 | Shrugs@1 : 75:3x8
 10.1 T100/105 63:2x3`, { notes: { '1.1': 'Po težki dvojki hitre trojke: 90–120 s počitka.' } }),
   V('vince-anello', 'deadlift', 1, 13, 'Vince Anello', 'Vince Anello · program za mrtvi dvig',
     '13 tednov, 1× na teden: stopnjevanje 10-5-3-2-1 do težke enojke in vsak drugi teden delni dvig od kolen; vsaka 2 tedna ~2 % težje. 13. teden nov max.', `

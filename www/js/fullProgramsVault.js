@@ -38,7 +38,7 @@ const CANDITO = P('candito6', 'power', 'Candito 6 tednov', 5, 6, 'Jonnie Candito
 // fatigue sets a step lighter, "1+2R" = the top weight repeated. The taper week
 // is a test week here.
 const CBB = P('cbb16', 'power', 'Calgary Barbell 16 tednov', 4, 16, 'Calgary Barbell · 16 Week Program (revidirana preglednica)',
-  'Štirje dnevi: tekmovalni počep, bench s pavzo in mrtvi + različice (pavze, pin, spoto, ozek bench). Odstotki trening maksa (95 % 1RM) in RPE, v zadnjih tednih zgornja serija in nazaj serije. Na koncu test 1RM.', `
+  'Štirje dnevi: tekmovalni počep, bench s pavzo in mrtvi + različice (pavze, pin, spoto, ozek bench). Odstotki trening maksa (95 % 1RM) in RPE, v zadnjih tednih zgornja serija in nazaj serije. Na koncu test 1RM. Teden pred tekmo je zamenjan s tednom testa.', `
 1.1 {Počep + bench} Squat : 67:4x7 | Bench Press : 67:4x7 | Overhead Press : D:3x8 | Barbell Row : D:3x12
 1.2 {Mrtvi + bench s pavzo} Deadlift : 67:4x7 | Pause Bench Press@bench : 60:3x5 | Safety Bar Squat@squat0.85 : RPE8:3x5 | Chest-supported Row : D:5x8
 1.3 {Pin počep + spoto} Pin Squat@squat! : 65:3x6 | Spoto Press@bench : RPE8:3x6 | One-arm Dumbbell Row : D:5x10
@@ -277,7 +277,7 @@ const JUGG = P('juggernaut', 'power', 'Juggernaut Method', 4, 17, 'Chad Wesley S
 // 5/3/1 Building the Monolith (Jim Wendler): 6 weeks, training max 85 %, raised
 // after week 3 (+2,5 kg bench/OHP, +5 kg squat/deadlift).
 const MONOLITH = P('monolith', 'full', '5/3/1 Building the Monolith', 3, 7, 'Jim Wendler · 5/3/1 Building the Monolith',
-  'Šest tednov za maso in moč: počep 2× na teden (v petek še serija 20 ponovitev), veliko serij po 5, OHP 10–15 × 5, 100–200 dipov, zgibi, face pull, veslanje. Trening maks 85 %, po 3. tednu višji. Kardio dnevi po želji. Na koncu test 1RM.', `
+  'Šest tednov za maso in moč: počep 2× na teden (v petek še serija 20 ponovitev), veliko serij po 5, OHP 10–15 × 5, 100–200 dipov, zgibi, face pull, veslanje. Trening maks 85 %, po 3. tednu višji. Kardio dnevi po želji. Na koncu test 1RM. Sledi izdaji v kg; druge izdaje imajo v 2. in 5. tednu ob petkih počep pri 65/75/85 % in drugačno zadnjo serijo pri OHP.', `
 1.1 {Počep + OHP} Squat : 70:1x5 80:1x5 90:5x5 | Overhead Press : 70:1x5 80:1x5 90:1x5 70:1xA | Chin-ups : BW:10x10 | Face Pull : F:4x25 | Dips : BW:5x20
 1.2 {Mrtvi + bench} Deadlift : 70:1x5 80:1x5 90:3x5 | Bench Press : 70:1x5 80:1x5 90:5x5 | One-arm Dumbbell Row : D:5x10-20 | Dumbbell Curl : F:5x20
 1.3 {OHP + počep} Overhead Press : 70:10x5 | Chin-ups : D:5x5 | Face Pull : F:4x25 | Shrugs : F:4x25 | Squat : 70:1x5 80:1x5 90:1x5 45:1x20
@@ -307,7 +307,7 @@ const MONOLITH = P('monolith', 'full', '5/3/1 Building the Monolith', 3, 7, 'Jim
 // above Monday's top set and a back-off 8; +2,5 % a week. Week 1's top set of 5
 // is ~93 % of the 5RM, so the old best comes back in week 4 and new ones follow.
 const MADCOW = P('madcow', 'full', 'Madcow 5×5', 3, 9, 'Bill Starr / Madcow · 5x5 Intermediate',
-  'Trije dnevi, počep vsak dan: ponedeljek 5 serij po 5 s stopnjevanjem do zgornje serije, sreda lahko (OHP, mrtvi), petek 1 × 3 nad ponedeljkom in 1 × 8. Vsak teden +2,5 %. Ko dvakrat zapored ne gre, 5–10 % nazaj. Na koncu test 1RM.', `
+  'Trije dnevi, počep vsak dan: ponedeljek 5 serij po 5 s stopnjevanjem do zgornje serije, sreda lahko (OHP, mrtvi), petek 1 × 3 nad ponedeljkom in 1 × 8. Vsak teden +2,5 %. Ko dvakrat zapored ne gre, 5–10 % nazaj. Na koncu test 1RM. Izhodiščni 5RM je preračunan iz 1RM, zato je začetek lažji kot s pravim 5RM.', `
 1.1 {Pon · volumen 5×5} Squat : 39.6:1x5 49.6:1x5 59.5:1x5 69.4:1x5 79.3:1x5 | Bench Press : 39.6:1x5 49.6:1x5 59.5:1x5 69.4:1x5 79.3:1x5 | Barbell Row@bench0.9 : 39.6:1x5 49.6:1x5 59.5:1x5 69.4:1x5 79.3:1x5 | Back Extension : D:2x10 | Crunch : D:4x10
 1.2 {Sre · lahko} Squat : 39.6:1x5 49.5:1x5 59.5:1x5 69.4:1x5 | Overhead Press : 39.6:1x5 52.9:1x5 66.1:1x5 79.3:1x5 | Deadlift : 39.6:1x5 52.9:1x5 66.1:1x5 79.3:1x5 | Crunch : D:3x10
 1.3 {Pet · intenzivnost 1×3} Squat : 39.6:1x5 49.6:1x5 59.5:1x5 69.4:1x5 81.3:1x3 61.5:1x8 | Bench Press : 39.6:1x5 49.6:1x5 59.5:1x5 69.4:1x5 81.3:1x3 61.5:1x8 | Barbell Row@bench0.9 : 39.6:1x5 49.6:1x5 59.5:1x5 69.4:1x5 81.3:1x3 61.5:1x8 | Dips : D:3x5-8 | Barbell Curl : D:3x8 | Skullcrusher : D:3x8
@@ -355,8 +355,8 @@ const RTS = P('rtsgi', 'power', 'RTS General Intermediate', 4, 9, 'Reactive Trai
 4.2 Deadlift : RPE9:1x4 RPE9-5:2x4 | Pin Press@bench0.96! : RPE9:1x2 RPE9-5:2x2 | Tempo Squat@squat0.62 : RPE9:1x6 RPE9-5:2x6
 4.3 Squat : RPE9.5:1x3 RPE9.5-5:2x3 | Touch and Go Bench@bench1.05! : RPE9:1x4 RPE9-5:2x4 | Overhead Press : RPE9:1x6 RPE9-5:2x6
 4.4 Tempo Deadlift@deadlift0.74! : RPE9:1x5 RPE9-5:2x5 | JM Press@bench0.35 : RPE9:1x6 RPE9-5:2x6 | One-arm Dumbbell Row : F:3x6
-5.1 Squat : RPE9:1x3 RPE9-5:2x3 | Touch and Go Bench@bench1.05! : RPE10:1x7 RPE10-5:2x7 | Close-grip Bench Press@bench0.88 : RPE8:1x5 =:2x5 | Dips : F:3x3
-5.2 Deadlift : RPE9:1x3 RPE9-5:2x3 | Overhead Press : RPE8:1x5 =:2x5 | Lat Pulldown : F:3x5
+5.1 Squat : RPE9:1x3 RPE9-5:2x3 | Touch and Go Bench@bench1.05! : RPE10:1x7 RPE10-5:2x7 | Close-grip Bench Press@bench0.88 : RPE8:1x5 =:2x5
+5.2 Deadlift : RPE9:1x3 RPE9-5:2x3 | Dips : F:3x3 | Overhead Press : RPE8:1x5 =:2x5 | Lat Pulldown : F:3x5
 5.3 Bench Press : RPE9:1x3 RPE9-5:2x3 | Close-grip Floor Press@bench0.95 : RPE8:1x8 =:2x8 | Pendlay Row : F:3x10 | Power Clean : F:3x3
 5.4 Pause Squat@squat0.86! : RPE9:1x4 RPE9-7:3x4 | Close-grip Floor Press@bench0.95! : RPE9:1x5 RPE9-7:3x5 | Snatch-grip Stiff-leg Deadlift@deadlift0.62 : RPE8:1x5 =:3x5
 6.1 Squat : RPE9:1x4 RPE9-5:2x4 | Push-ups : F:3x3 | Close-grip Floor Press@bench0.95! : RPE8:1x6 =:2x6 | Pendlay Row : F:3x10
@@ -631,7 +631,7 @@ const POLLACK = P('pollack', 'pb', 'Ben Pollack powerbuilding', 3, 8, 'Ben Polla
 5.1 {Noge} Squat : 75:1x5 80:1x3 85:1x1 | High-bar Squat@squat : F+2.5:1x20 | Leg Press : RMf10:1x10 | Seated Leg Curl : F:2xA | Standing Calf Raise : D:2x12-15
 5.2 {Potisk} Bench Press : RPE9:1x3 | Close-grip Bench Press@bench : F:3x10 | Lateral Raise : F:3xA | Dips : RMf10:1x10
 5.3 {Poteg} Deadlift : 80:1x6 =:1xA | Pull-ups : F:2x5 =:1xA | One-arm Dumbbell Row : F:2xA | Barbell Curl : F+2.5:6x6
-6.1 {Celo telo A} Pin Squat@squat! : 80:2x2 70:2x2 | Pin Press@bench : 85:1x2 80:1x4 75:1xA | Dumbbell Shoulder Press : D:3x12 | Dumbbell Curl : F:3xA
+6.1 {Celo telo A} Pin Squat@squat! : 80:2x1 70:2x2 | Pin Press@bench : 85:1x2 80:1x4 75:1xA | Dumbbell Shoulder Press : D:3x12 | Dumbbell Curl : F:3xA
 6.2 {Celo telo B} Rack Pull@deadlift! : 80:1x5 85:1x3 90:3x1 | Close-grip Pin Press@bench : RPE9:1x5 | Lat Pulldown : D:3x12 | Leg Curl : F:1x8 =:2xA | Standing Calf Raise : D:2x12-15
 7.1 {Noge} Squat : 85:1xA | High-bar Squat@squat : F+2.5:1x20 | Seated Leg Curl : F:1x15 =:1xA | Standing Calf Raise : D:2x12-15
 7.2 {Potisk} Bench Press : F:1xA | Close-grip Bench Press@bench : 70:1xA | Lateral Raise : F:1xA | Dips : F:2xA
@@ -686,7 +686,7 @@ const BROGAINS = P('brogains', 'pb', 'Brogains Powerbuilding', 4, 12, 'Brogains 
 7.4 {Počep volumen + hitri mrtvi} Squat : 86:1x1 62:3x7 | Pause Squat : D:2x6-8 | Front Squat : D:2x6-8 | Speed Deadlift@deadlift : 60:2x3
 8.1 {Bench težko + hipertrofija} Bench Press : 78:3x3 74:1xA[1:-3%;5:0%;7:1.5%;9:3%;11:4.5%] | Speed Bench@bench : 60:2x3 | Dips : D:2x6-8 | Incline Bench Press : D:2x6-8 | Rack Hold : F:1x90 | Wide-grip Seated Row : D:2x10-12 | Wide-grip Pull-ups : D:2x10-12 | Dumbbell Shoulder Press : D:2x6-8 | Hammer Curl : D:2x8-10
 8.2 {Počep težko + noge} Squat : 78:3x3 74:1xA[1:-3%;5:0%;7:1.5%;9:3%;11:4.5%] | Speed Squat@squat : 60:2x3 | Pause Squat : D:2x10-12 | Front Squat : D:2x10-12
-8.3 {Mrtvi težko + bench volumen} Deadlift : 78:2x3 =:1x1 74:1xA[1:-3%;5:0%;7:1.5%;9:3%;11:4.5%] | Bench Press : 68:3x6 | Pause Bench Press@bench : 76:2x3 | Close-grip Bench Press : D:3x5 | Chin-ups : D:2x6-8 | Spider Curl : D:2x8-10 | Rear Delt Fly : D:2x15-20
+8.3 {Mrtvi težko + bench volumen} Deadlift : 78:3x3 74:1xA[1:-3%;5:0%;7:1.5%;9:3%;11:4.5%] | Bench Press : 68:3x6 | Pause Bench Press@bench : 76:2x3 | Close-grip Bench Press : D:3x5 | Chin-ups : D:2x6-8 | Spider Curl : D:2x8-10 | Rear Delt Fly : D:2x15-20
 8.4 {Počep volumen + hitri mrtvi} Squat : 68:3x6 | Pause Squat : D:2x6-8 | Front Squat : D:2x6-8 | Speed Deadlift@deadlift : 60:2x3
 9.1 {Bench težko + hipertrofija} Bench Press : 78:3x3 74:1xA[1:-3%;5:0%;7:1.5%;9:3%;11:4.5%] | Speed Bench@bench : 60:2x3 | Dips : D:2x6-8 | Incline Bench Press : D:2x6-8 | Rack Pull : D:2x5-7 | Wide-grip Seated Row : D:2x10-12 | Wide-grip Pull-ups : D:2x10-12 | Dumbbell Shoulder Press : D:2x6-8 | Hammer Curl : D:2x8-10
 9.2 {Počep težko + noge} Squat : 78:3x3 74:1xA[1:-3%;5:0%;7:1.5%;9:3%;11:4.5%] | Speed Squat@squat : 60:2x3 | Pause Squat : D:2x10-12 | Front Squat : D:2x10-12
@@ -755,8 +755,8 @@ const PB10 = P('pb10', 'pb', '10-tedenski powerbuilding', 4, 11, '/u/smallof2pie
 9.2 {Bench + ramena, roke} Bench Press : 95:1xA[1:2.5] | Dumbbell Shoulder Press : D:3x4 | Lateral Raise : D:5x10 | Lat Pulldown : D:5x10 | Dumbbell Curl : D:4x8 | Skullcrusher : D:4x8
 9.3 {Mrtvi + počep s pavzo} Deadlift : 95:1xA[1:5] | Pause Squat@squat0.85 : RPE8:3x4 | Hip Thrust : D:5x10 | Jackknife Sit-up : BW:5x14
 9.4 {OHP + prsi, hrbet} Overhead Press : 95:1xA[1:2.5] | Dumbbell Bench Press : D:3x4 | Dumbbell Fly : D:5x10 | One-arm Dumbbell Row : D:5x10 | Hammer Curl : D:4x8 | Overhead Triceps Extension : D:4x8
-10.1 {Razbremenitev} Squat : 80:3x5 | Bench Press : 70:3x5
-10.2 {Razbremenitev} Deadlift : 80:3x5 | Overhead Press : 70:3x5
+10.1 {Razbremenitev} Squat : 60:3x5 | Bench Press : 60:3x5
+10.2 {Razbremenitev} Deadlift : 60:3x5 | Overhead Press : 60:3x5
 `, { tm: 0.9, notes: {
   '1.1': 'AMAP z 1–2 ponovitvama v rezervi; po glavnem dvigu pomožne vaje v supersetih.',
   'Jackknife Sit-up': 'V supersetu s prejšnjo vajo.',

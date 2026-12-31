@@ -15,7 +15,7 @@
 //   85:1xA[e1rm]  the AMAP set's estimated 1RM becomes the max from next week on
 //   75:1xA[+10:1.25]  every AMAP rep over 10 adds 1,25 kg to the max from next week on
 //   60:6x3e       EMOM                         =:3x5       same weight as the row before
-//   T  T95/100/105   new 1RM (attempts in %)  TR3  find a 3RM, the new max follows
+//   T  T95/100/105   new 1RM (attempts in %, 100m8: of max + 8 kg)  TR3  find a 3RM, the new max follows
 //   F:3x8  by feel · H:3x8  heavier than last week · W1:3x8  week-1 weight · BW:3xA  bodyweight
 //   F+2.5:1x20  last logged weight + kg · =80%:1x10  80 % of the row before · =+5:1xA  row before + kg
 //   RM10:1x10  find a 10RM (suggested from the max) · RMf10:1x10  10RM by feel
@@ -58,8 +58,8 @@ function weight(t) {
 
 function row(tok) {
   let m;
-  if ((m = tok.match(/^T((\d+(\.\d+)?)(\/\d+(\.\d+)?)*)?$/))) {
-    return { w: m[1] ? { test: true, attempts: m[1].split('/').map(Number) } : { test: true }, s: 1, r: 1 };
+  if ((m = tok.match(/^T([\d./m]+)?$/))) {
+    return { w: m[1] ? { test: true, attempts: m[1].split('/').map(weight) } : { test: true }, s: 1, r: 1 };
   }
   if ((m = tok.match(/^TR(\d+)$/))) return { w: { rmtest: Number(m[1]) }, s: 1, r: Number(m[1]) };
   m = tok.match(/^([^:]+):(\d+)x([^e[]+)(e?)(\[(.+)\])?$/);
