@@ -80,6 +80,12 @@ sproti pokaže, kdaj pridejo naslednji treningi. Pravila (`moves.js`, `placeSess
 „Vpiši za nazaj“ (kartica programa) ali „Ta trening je že opravljen“ (okno za premik) odpre urejevalnik s serijami iz
 programa in izbranim datumom; shrani se šele s „Shrani“ in šteje v program (`sessionPick.js`, `components/moveSheet.js`).
 
+## Predogled programa (`www/js/programPreview.js`, `components/previewSheet.js`)
+„Predogled“ ob „Začni“ (in v začetnem listu) pokaže vse treninge programa po tednih, z datumi, vajami in težami, še
+preden se začne. Program za en dvig se ponavlja, zato je prikazan za leto naprej, ostali do konca.
+- Računa isti izračun kot pri tekočem programu, v podatke ne zapiše ničesar (`test/preview.test.js` primerja oba).
+- Teže so iz zdajšnjih maksov. Kjer jih določijo prejšnji treningi, je teža samo pri prvem, brez maksa pa je ni.
+
 ## Program moči 2027 (`www/js/yearProgram.js`, `yearEngine.js`, `yearState.js`)
 Enoletni program za bench, mrtvi dvig, OHP in hack squat (4 faze po 12 tednov, 4 dnevi na teden, peti po želji).
 V knjižnici programov je med celotnimi programi, zaslon `leto` je njegov pregled.

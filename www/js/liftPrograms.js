@@ -237,10 +237,14 @@ export function liftNextWhere(data, entry) {
   return whereText(prog, Math.floor(idx / S.length) + 1, sess.week, sess.day);
 }
 
-// The same for any session: "cikel 1, teden 2, dan 1".
+// The place of any session in the program, and the same as text: "cikel 1, teden 2, dan 1".
 export function liftWhere(entry, idx) {
+  const s = liftSessionAt(entry, idx);
+  return whereText(liftProgramByKey(entry.key), s.cycle, s.week, s.day);
+}
+export function liftSessionAt(entry, idx) {
   const S = sessionsOf(entry), sess = S[idx % S.length];
-  return whereText(liftProgramByKey(entry.key), Math.floor(idx / S.length) + 1, sess.week, sess.day);
+  return { cycle: Math.floor(idx / S.length) + 1, week: sess.week, day: sess.day, test: isTestSess(sess) };
 }
 
 // Resumes a stopped program where it stopped: same id, so its done sessions count

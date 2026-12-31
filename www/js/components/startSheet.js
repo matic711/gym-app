@@ -7,15 +7,20 @@ import {
 import { openSheet, sheetBtn } from './dialog.js';
 import { openOneRm, tooLightNote } from './oneRm.js';
 import { openShareProgram } from './shareSheets.js';
+import { openPreview } from './previewSheet.js';
 import { escapeHtml, fmtKg } from '../util.js';
+
+// The 1RM a program would start from: the one entered, else an estimate from the log.
+export const startRm = l => readOneRm(getOneRm(store.data, l) || estimateOneRm(store.data, l));
 
 const text = (t, color) => `<div style="font-size: 13px; line-height: 1.4; color: ${color}">${t}</div>`;
 
 // lifts: the program needs their 1RM; optional: only its test at the end does.
 // warn: what stops when it starts; info: other notes; extra(rm): more html;
-// wire(el, sheet); onStart({ lift: kg }) returns false to keep the sheet open.
-export function openStartSheet({ title, origin = '', desc = '', kind, key, lifts, optional = [], warn = [], info = [], extra = () => '', wire, onStart }) {
-  const rm = l => readOneRm(getOneRm(store.data, l) || estimateOneRm(store.data, l));
+// wire(el, sheet); onStart({ lift: kg }) returns false to keep the sheet open;
+// preview(): what is chosen so far (programPreview.js), for "Predogled treningov".
+export function openStartSheet({ title, origin = '', desc = '', kind, key, lifts, optional = [], warn = [], info = [], extra = () => '', wire, onStart, preview }) {
+  const rm = startRm;
   const missing = () => lifts.filter(l => !rm(l));
   openSheet({
     title,
@@ -31,11 +36,12 @@ ${lifts.map(l => tooLightNote(kind, key, l, rm(l))).filter(Boolean).map(t => tex
 ${extra(rm)}
 ${warn.map(t => text(t, 'var(--mood)')).join('')}${info.map(t => text(t, 'var(--text2)')).join('')}
 ${desc ? text(escapeHtml(desc), 'var(--text2)') : ''}
-${sheetBtn('start', missing().length ? 'Vpiši 1RM' : 'Začni program', 'primary')}${kind === 'bench' ? '' : sheetBtn('share', 'Deli s kodo QR')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`,
+${sheetBtn('start', missing().length ? 'Vpiši 1RM' : 'Začni program', 'primary')}${preview ? sheetBtn('preview', 'Predogled treningov') : ''}${kind === 'bench' ? '' : sheetBtn('share', 'Deli s kodo QR')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`,
     wire: (el, sheet) => {
       const edit = focus => openOneRm({ focus, starting: lifts, onSave: () => sheet.draw() });
       el.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => edit(b.dataset.rm)));
       el.querySelector('[data-key="cancel"]').addEventListener('click', () => sheet.close());
+      el.querySelector('[data-key="preview"]')?.addEventListener('click', () => openPreview({ kind, key, options: preview, starting: lifts, onClose: () => sheet.draw() }));
       el.querySelector('[data-key="share"]')?.addEventListener('click', () => openShareProgram(kind, { key, name: title, origin }));
       el.querySelector('[data-key="start"]').addEventListener('click', () => {
         if (missing().length) { edit(missing()[0]); return; }

@@ -7,6 +7,7 @@ import { activeLiftPrograms, liftProgramByKey, stopLiftProgram } from '../liftPr
 import { DAY_SHORT, setLiftDays, comingSessions } from '../weekPlan.js';
 import { YEAR, YEAR_LIFTS, YEAR_KEY, SUGGESTED_DAYS, DAYS_PER_WEEK, liftName, testReps, daysFit, bestRecent, plannedMost, goalMax, setText } from '../yearState.js';
 import { openSheet, sheetBtn, toast } from './dialog.js';
+import { openPreview } from './previewSheet.js';
 import { addDays, dayStr, escapeHtml, fmtDate, fmtDateShort, fmtKg, fromIso, isoDate, startOfWeek, toNum } from '../util.js';
 
 const text = (t, color = 'var(--text2)') => `<div style="font-size: 13px; line-height: 1.4; color: ${color}">${t}</div>`;
@@ -16,16 +17,22 @@ const chip = (attr, v, label, on) => `<button type="button" ${attr}="${v}" aria-
 const field = (label, inner) => `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">${label}</span>${inner}</div>`;
 const repsWord = r => (r === 1 ? '1 ponovitev' : `${r} ${r < 5 ? 'ponovitve' : 'ponovitev'}`);
 
+// What the sheet starts with, also used by the preview in the library.
+export function yearDefaults(data, now = new Date()) {
+  const known = Object.fromEntries(YEAR_LIFTS.map(l => [l, LIFTS[l] ? getOneRm(data, l) : null]));
+  const best = Object.fromEntries(YEAR_LIFTS.map(l => [l, bestRecent(data, l, now)]));
+  const first = l => known[l] || (LIFTS[l] ? estimateOneRm(data, l, now) : best[l] ? Math.floor(best[l].value / 2.5) * 2.5 : null);
+  const monday = startOfWeek(now), weeks = [...new Set([0, 1, 2, 3, 4].map(i => isoDate(addDays(monday, 7 * i))).concat(YEAR.startISO > isoDate(addDays(monday, 28)) ? [YEAR.startISO] : []))];
+  return { known, best, oneRm: Object.fromEntries(YEAR_LIFTS.map(l => [l, first(l)])), weeks, startISO: weeks.includes(YEAR.startISO) ? YEAR.startISO : weeks[now.getDay() === 1 ? 0 : 1], days: [...SUGGESTED_DAYS] };
+}
+
 export function openYearStart(now = new Date()) {
   const data = store.data, prog = fullProgramByKey(YEAR_KEY);
   const benchExp = experimentOf(data).active, plan = planStatus(data), other = programsOf(data).active;
   const lifts = activeLiftPrograms(data), stop = lifts.filter(e => YEAR_LIFTS.includes(e.lift)), keep = lifts.filter(e => !YEAR_LIFTS.includes(e.lift));
-  const known = Object.fromEntries(YEAR_LIFTS.map(l => [l, LIFTS[l] ? getOneRm(data, l) : null]));
-  const best = Object.fromEntries(YEAR_LIFTS.map(l => [l, bestRecent(data, l, now)]));
-  const first = l => known[l] || (LIFTS[l] ? estimateOneRm(data, l, now) : best[l] ? Math.floor(best[l].value / 2.5) * 2.5 : null);
-  const maxes = Object.fromEntries(YEAR_LIFTS.map(l => [l, first(l) ? fmtKg(first(l)) : ''])), goals = Object.fromEntries(YEAR_LIFTS.map(l => [l, '']));
-  const monday = startOfWeek(now), weeks = [...new Set([0, 1, 2, 3, 4].map(i => isoDate(addDays(monday, 7 * i))).concat(YEAR.startISO > isoDate(addDays(monday, 28)) ? [YEAR.startISO] : []))];
-  let startISO = weeks.includes(YEAR.startISO) ? YEAR.startISO : weeks[now.getDay() === 1 ? 0 : 1], days = [...SUGGESTED_DAYS];
+  const { known, best, oneRm: first, weeks, ...suggested } = yearDefaults(data, now);
+  const maxes = Object.fromEntries(YEAR_LIFTS.map(l => [l, first[l] ? fmtKg(first[l]) : ''])), goals = Object.fromEntries(YEAR_LIFTS.map(l => [l, '']));
+  let { startISO, days } = suggested;
   const maxLabel = l => `${YEAR.lifts[l].baseReps}RM`;
 
   const warn = [
@@ -52,7 +59,7 @@ export function openYearStart(now = new Date()) {
     if (g > most) return `Program načrtuje v letu največ do ${setText(l, most)}. Cilj lahko vseeno ostane.`;
     return `program v letu načrtuje največ do ${fmtKg(most)} kg${r > 1 ? ` × ${r}` : ''}`;
   };
-  const source = l => (known[l] ? 'tvoj 1RM v aplikaciji' : first(l) ? 'ocena iz treningov' : 'ni podatkov') + (best[l] ? ` · najboljša serija ${fmtKg(best[l].kg)} × ${best[l].reps}, ${fmtDateShort(fromIso(best[l].iso))}` : '');
+  const source = l => (known[l] ? 'tvoj 1RM v aplikaciji' : first[l] ? 'ocena iz treningov' : 'ni podatkov') + (best[l] ? ` · najboljša serija ${fmtKg(best[l].kg)} × ${best[l].reps}, ${fmtDateShort(fromIso(best[l].iso))}` : '');
 
   let bad = null;
   openSheet({
@@ -71,7 +78,7 @@ ${days.length >= DAYS_PER_WEEK && !daysFit(days) ? text('Med 1. in 2. treningom,
 ${days.length && days.length < DAYS_PER_WEEK ? text(`Izbrani dnevi: ${days.length}. Teden programa bo zato trajal dlje, noben trening ne odpade.`, 'var(--mood)') : ''}
 ${warn.map(t => text(t, 'var(--mood)')).join('')}${keep.map(e => text(`${LIFTS[e.lift].label} teče naprej poleg tega programa.`)).join('')}
 ${bad ? `<div role="alert" style="font-size: 14px; font-weight: 600; color: var(--danger)">${bad}</div>` : ''}
-${sheetBtn('start', startISO > isoDate(now) ? `Začni ${fmtDate(fromIso(startISO))}` : 'Začni program', 'primary')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`,
+${sheetBtn('start', startISO > isoDate(now) ? `Začni ${fmtDate(fromIso(startISO))}` : 'Začni program', 'primary')}${sheetBtn('preview', 'Predogled treningov')}${sheetBtn('cancel', 'Prekliči', 'quiet')}`,
     wire: (el, sheet) => {
       const redraw = fn => { fn(); bad = null; sheet.draw(); };
       const typed = (attr, to) => el.querySelectorAll(`[data-${attr}]`).forEach(i => i.addEventListener('input', () => {
@@ -83,6 +90,10 @@ ${sheetBtn('start', startISO > isoDate(now) ? `Začni ${fmtDate(fromIso(startISO
       el.querySelectorAll('[data-week]').forEach(b => b.addEventListener('click', () => redraw(() => { startISO = b.dataset.week; })));
       el.querySelectorAll('[data-wd]').forEach(b => b.addEventListener('click', () => redraw(() => { const i = Number(b.dataset.wd); days = days.includes(i) ? days.filter(x => x !== i) : [...days, i].sort((a, z) => a - z); })));
       el.querySelector('[data-key="cancel"]').addEventListener('click', () => sheet.close());
+      el.querySelector('[data-key="preview"]').addEventListener('click', () => {
+        const kg = o => Object.fromEntries(YEAR_LIFTS.map(l => [l, toNum(o[l])]).filter(([, v]) => v >= RM_MIN && v <= RM_MAX));
+        openPreview({ kind: 'full', key: YEAR_KEY, options: () => ({ oneRm: kg(maxes), goalKg: kg(goals), startISO, days }), now });
+      });
       el.querySelector('[data-key="start"]').addEventListener('click', () => {
         const p = problem();
         if (p) {

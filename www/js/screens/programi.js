@@ -9,8 +9,9 @@ import { openPhotoAdd, openPhotoViewer } from '../components/photoSheets.js';
 import { LIFT_PROGRAMS, PROGRAM_LIFTS, liftProgramsOf, liftProgramByKey, nextLiftSession, liftPrescription, liftResults, startLiftProgram, stopLiftProgram, resumeLiftProgram, liftNextWhere, liftDone, activeLiftPrograms, firstWeekDays } from '../liftPrograms.js';
 import { toolsHtml, wireTools } from '../components/programTools.js';
 import { openOneRm } from '../components/oneRm.js';
-import { openStartSheet } from '../components/startSheet.js';
-import { openYearStart } from '../components/yearStart.js';
+import { openStartSheet, startRm } from '../components/startSheet.js';
+import { openYearStart, yearDefaults } from '../components/yearStart.js';
+import { openPreview } from '../components/previewSheet.js';
 import { openReceive } from '../components/shareSheets.js';
 import { SUGGESTED_DAYS } from '../yearState.js';
 import { DAY_SHORT, liftDays, setLiftDays, applyTodayProgram, partLabel } from '../weekPlan.js';
@@ -19,6 +20,7 @@ const card = inner => `<section style="background: var(--card); border-radius: 2
 const h2 = t => `<h2 style="margin: 0; font-size: 15px; font-weight: 600">${t}</h2>`;
 const small = (t, color = 'var(--text2)') => `<div style="font-size: 13px; color: ${color}">${t}</div>`;
 const btn = (action, label, primary, extra = '') => `<button type="button" data-action="${action}" ${extra} style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: ${primary ? 'var(--accent)' : 'var(--fill)'}; color: ${primary ? 'var(--onAccent)' : 'var(--text)'}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">${label}</button>`;
+const startBtns = (kind, key) => `<div style="display: flex; gap: 8px; flex-wrap: wrap">${btn(kind === 'lift' ? 'startLift' : 'start', 'Začni', false, `data-key="${key}"`)}${btn('preview', 'Predogled', false, `data-kind="${kind}" data-key="${key}"`)}</div>`;
 const link = (action, label, color = 'var(--accentText)') => `<button type="button" data-action="${action}" style="border: 0; background: transparent; padding: 6px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const signed = (v, unit = ' kg') => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${fmtKg(Math.abs(Math.round(v * 10) / 10))}${unit}`);
@@ -85,7 +87,7 @@ ${list.map(p => `<div style="border-top: 1px solid var(--line); padding-top: 12p
 </div>
 ${small(escapeHtml(p.origin), 'var(--accentText)')}
 ${small(escapeHtml(p.desc))}
-<div>${btn('start', 'Začni', false, `data-key="${p.key}"`)}</div>
+${startBtns('full', p.key)}
 </div>`).join('')}
 </div>
 </details>`).join('');
@@ -167,7 +169,7 @@ function liftHtml(data) {
 <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">${escapeHtml(p.title || LEVEL_LABEL[p.level] || p.level)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${p.open ? 'brez konca' : `${p.weeks} t.${p.title ? '' : ' cikel'}`}</span></div>
 ${p.title ? small(escapeHtml(p.origin), 'var(--accentText)') : ''}
 ${small(escapeHtml(p.desc))}
-<div>${btn('startLift', 'Začni', false, `data-key="${p.key}"`)}</div>
+${startBtns('lift', p.key)}
 </div>`;
       const byFreq = list => [...new Set(list.map(p => p.perWeek))].sort((a, b) => a - b)
         .map(f => `<div style="margin-top: 8px"><div style="font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em">${f}× na teden</div>${list.filter(p => p.perWeek === f).map(row).join('')}</div>`).join('');
@@ -247,11 +249,15 @@ const chip = (attr, v, label, on) => `<button type="button" ${attr}="${v}" aria-
 const field = (label, inner) => `<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: var(--text2)">${label}</span>${inner}</div>`;
 const dayChips = days => `<div style="display: flex; gap: 6px; flex-wrap: wrap">${DAY_SHORT.map((d, i) => chip('data-wd', i, d, days.includes(i))).join('')}</div>`;
 
+function liftStartDays(data, prog) {
+  const days = liftDays(data, prog.lift);
+  return days.length === prog.perWeek ? days : [...((DEFAULT_DAYS[prog.lift] || {})[prog.perWeek] || MANY_DAYS[prog.perWeek] || [2])];
+}
+
 function openLiftStart(prog) {
   const data = store.data;
   let stance = 'conv', firstDay = 1;
-  let days = liftDays(data, prog.lift);
-  if (days.length !== prog.perWeek) days = [...((DEFAULT_DAYS[prog.lift] || {})[prog.perWeek] || MANY_DAYS[prog.perWeek] || [2])];
+  let days = liftStartDays(data, prog);
   const fullAct = programsOf(data).active;
   const full = fullAct && fullProgramLifts(fullAct.key).includes(prog.lift) ? fullAct : null;
   const benchExp = prog.lift === 'bench' && experimentOf(data).active;
@@ -271,6 +277,7 @@ function openLiftStart(prog) {
       benchExp ? 'Bench eksperiment se bo prekinil (opravljeni treningi ostanejo).' : '',
       runningProg ? `${escapeHtml(runningProg.name)} se bo končal in shranil med končane.` : ''
     ].filter(Boolean),
+    preview: () => ({ oneRm: { [prog.lift]: startRm(prog.lift) }, days, stance, firstDay }),
     info: fullAct && !full ? [`${fullName} teče naprej, ker ne trenira ${LIFTS[prog.lift].label}.`] : [],
     extra: rm => {
       const w1 = week1(rm);
@@ -319,6 +326,16 @@ ${resultsHtml(data)}
 </main>`;
 }
 
+const allRm = () => Object.fromEntries(CORE.map(l => [l, startRm(l)]));
+
+// The workouts of a program from the list, with what its start sheet suggests.
+function previewFromList(kind, key) {
+  const prog = kind === 'lift' ? liftProgramByKey(key) : fullProgramByKey(key), now = new Date();
+  const options = () => (kind === 'lift' ? { oneRm: { [prog.lift]: startRm(prog.lift) }, days: liftStartDays(store.data, prog), stance: 'conv' }
+    : prog.year ? yearDefaults(store.data, now) : { oneRm: allRm(), days: daysOf(prog) });
+  openPreview({ kind, key, options, now, onStart: () => (kind === 'lift' ? openLiftStart(prog) : openStart(prog)) });
+}
+
 // Start a full program: its training days in the weekly plan.
 function openStart(prog) {
   if (prog.year) { openYearStart(); return; }
@@ -337,6 +354,7 @@ function openStart(prog) {
       other ? 'Trenutni program se bo prekinil (opravljeni treningi ostanejo).' : '',
       stop.length ? `Ustavili se bodo programi po dvigih za ${names(stop)}, ker jih trenira tudi ta program (opravljeni treningi ostanejo, lahko jih kasneje nadaljuješ).` : ''
     ].filter(Boolean),
+    preview: () => ({ oneRm: allRm(), days }),
     info: keep.length ? [`${names(keep)} teče naprej poleg tega programa.`] : [],
     extra: () => field(`Dnevi treninga (${prog.days}× na teden) — iz njih nastane razpored v tedenskem planu`, dayChips(days)),
     wire: (el, sheet) => el.querySelectorAll('[data-wd]').forEach(b => b.addEventListener('click', () => { days = toggleDay(days, Number(b.dataset.wd)); sheet.draw(); })),
@@ -368,6 +386,7 @@ export function mount(root, ctx) {
     wireTools(root);
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => openStart(fullProgramByKey(b.dataset.key))));
     root.querySelectorAll('[data-action="startLift"]').forEach(b => b.addEventListener('click', () => openLiftStart(liftProgramByKey(b.dataset.key))));
+    root.querySelectorAll('[data-action="preview"]').forEach(b => b.addEventListener('click', () => previewFromList(b.dataset.kind, b.dataset.key)));
     root.querySelectorAll('[data-action="stopLift"]').forEach(b => b.addEventListener('click', () => {
       if (!confirm('Ustavim program? Opravljeni treningi in rezultati ostanejo.')) return;
       stopLiftProgram(store.data, b.dataset.lift);
