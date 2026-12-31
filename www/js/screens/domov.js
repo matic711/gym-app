@@ -246,7 +246,7 @@ ${nextCardHtml}
 
 <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 2px 0">
 <h2 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Danes</h2>
-<a href="#/zdravje" style="font-size: 15px; font-weight: 600; color: var(--accentText); text-decoration: none; padding: 10px 0">Vpiši</a>
+<a href="#/zdravje" style="font-size: 15px; font-weight: 600; color: var(--accentText); text-decoration: none; padding: 12px 0">Vpiši</a>
 </div>
 
 <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
@@ -343,7 +343,7 @@ function todayHtml() {
     ? `<a href="#/nov" style="height: 44px; border-radius: 12px; background: var(--accent); color: var(--onAccent); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 15px; font-weight: 600">Nadaljuj trening</a>`
     : can ? `<button type="button" data-action="startToday" style="height: 44px; border: 0; border-radius: 12px; background: var(--accent); color: var(--onAccent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Začni današnji trening</button>` : '';
   return `<section style="background: var(--card); border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow)">
-<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes · ${tp.dayName}</span><a href="#/plan" style="font-size: 13px; font-weight: 600; color: var(--accentText); text-decoration: none">Plan ›</a></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Danes · ${tp.dayName}</span><a href="#/plan" style="min-height: 40px; margin: -10px 0; padding-left: 16px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--accentText); text-decoration: none">Plan ›</a></div>
 <div style="font-size: 18px; font-weight: 700">${tp.tpl ? esc(tp.tpl.name) : tp.parts.length === 1 && tp.parts[0].kind === 'full' ? esc(tp.parts[0].n.sess.name) : tp.parts.length ? 'Program' : 'Počitek'}</div>
 ${tp.tpl ? `<div style="font-size: 13px; color: var(--text2)">${esc(tp.tpl.exercises.map(e => e.name).join(', '))}</div>` : ''}
 ${lines}

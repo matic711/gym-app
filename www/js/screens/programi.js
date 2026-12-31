@@ -21,8 +21,9 @@ const h2 = t => `<h2 style="margin: 0; font-size: 15px; font-weight: 600">${t}</
 const small = (t, color = 'var(--text2)') => `<div style="font-size: 13px; color: ${color}">${t}</div>`;
 const btn = (action, label, primary, extra = '') => `<button type="button" data-action="${action}" ${extra} style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: ${primary ? 'var(--accent)' : 'var(--fill)'}; color: ${primary ? 'var(--onAccent)' : 'var(--text)'}; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">${label}</button>`;
 const startBtns = (kind, key) => `<div style="display: flex; gap: 8px; flex-wrap: wrap">${btn(kind === 'lift' ? 'startLift' : 'start', 'Začni', false, `data-key="${key}"`)}${btn('preview', 'Predogled', false, `data-kind="${kind}" data-key="${key}"`)}</div>`;
-const link = (action, label, color = 'var(--accentText)') => `<button type="button" data-action="${action}" style="border: 0; background: transparent; padding: 6px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
+const link = (action, label, color = 'var(--accentText)') => `<button type="button" data-action="${action}" style="border: 0; background: transparent; min-height: 40px; padding: 6px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
 const cap = t => t[0].toUpperCase() + t.slice(1);
+const kg1 = v => (v > 0 ? `${fmtKg(Math.round(v * 10) / 10)} kg` : '—');
 const signed = (v, unit = ' kg') => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${fmtKg(Math.abs(Math.round(v * 10) / 10))}${unit}`);
 
 function oneRmTiles(data) {
@@ -78,7 +79,7 @@ function libraryHtml(data, showLib, hasActive) {
   const st = programsOf(data);
   const doneKeys = new Set(st.history.filter(h => !h.stopped).map(h => h.key));
   const body = GROUPS.map(([g, label]) => [label, FULL_PROGRAMS.filter(p => p.group === g)]).filter(([, list]) => list.length).map(([label, list]) => `<details style="border-top: 1px solid var(--line); padding-top: 10px">
-<summary style="cursor: pointer; padding: 6px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${label} (${list.length})</summary>
+<summary style="cursor: pointer; padding: 13px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2)">${label} (${list.length})</summary>
 <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px">
 ${list.map(p => `<div style="border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px">
 <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
@@ -110,9 +111,9 @@ function resultsHtml(data) {
   const rows = [...results].reverse().map(({ h, r }, i) => `<div style="display: flex; flex-direction: column; gap: 4px; padding: 12px 0; ${i ? 'border-top: 1px solid var(--line);' : ''}">
 <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 15px; font-weight: 700">${escapeHtml(r.prog ? r.prog.name : h.key)}</span><span style="font-size: 12px; color: var(--text2); flex-shrink: 0">${fmtDateShort(fromIso(h.startISO))} – ${fmtDateShort(fromIso(h.endISO))}${h.stopped ? ' · prekinjen' : ''}</span></div>
 <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
-${CORE.map(l => { const x = r.lifts[l]; return `<div style="background: var(--fill); border-radius: 10px; padding: 6px 8px; min-width: 0"><div style="font-size: 11px; color: var(--text2)">${LIFTS[l].label}</div><div style="font-size: 13px; font-weight: 700; color: ${x.diff > 0 ? 'var(--good)' : x.diff < 0 ? 'var(--danger)' : 'var(--text)'}">${x.diff != null ? signed(x.diff, '') : '—'}</div><div style="font-size: 11px; color: var(--text2)">${x.after ? fmtKg(x.after) : fmtKg(x.before)}</div></div>`; }).join('')}
+${CORE.map(l => { const x = r.lifts[l]; return `<div style="background: var(--fill); border-radius: 10px; padding: 6px 8px; min-width: 0"><div style="font-size: 11px; color: var(--text2)">${LIFTS[l].label}</div><div style="font-size: 13px; font-weight: 700; color: ${x.diff > 0 ? 'var(--good)' : x.diff < 0 ? 'var(--danger)' : 'var(--text)'}">${x.diff != null ? signed(x.diff, '') : '—'}</div><div style="font-size: 11px; color: var(--text2)">${kg1(x.after || x.before)}</div></div>`; }).join('')}
 </div>
-${small(`Skupaj ${signed(r.totalDiff)}${r.perWeek != null ? ` (${signed(r.perWeek, ' kg/teden')})` : ''} · teža ${signed(r.weight.diff)} · ${r.done}/${r.planned} treningov${r.sleep != null ? ` · spanec ${hm(r.sleep)}` : ''}`, 'var(--text)')}
+${small(`Skupaj ${signed(r.totalDiff)}${r.perWeek != null ? ` (${signed(r.perWeek, ' kg/teden')})` : ''} · teža ${signed(r.weight.diff)} · ${r.done}/${r.planned} treningov${r.extra ? ` in ${r.extra} po želji` : ''}${r.sleep != null ? ` · spanec ${hm(r.sleep)}` : ''}`, 'var(--text)')}
 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
 <span style="font-size: 12px; color: var(--text2)">Ocena:</span>
 ${[1, 2, 3, 4, 5].map(v => `<button type="button" data-rate="${escapeHtml(h.id)}" data-v="${v}" aria-label="Ocena ${v}" style="width: 36px; height: 36px; border: 0; border-radius: 18px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ${h.rating === v ? 'background: var(--accent); color: var(--onAccent);' : 'background: var(--fill); color: var(--text2);'}">${v}</button>`).join('')}
@@ -175,12 +176,12 @@ ${startBtns('lift', p.key)}
         .map(f => `<div style="margin-top: 8px"><div style="font-size: 13px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em">${f}× na teden</div>${list.filter(p => p.perWeek === f).map(row).join('')}</div>`).join('');
       const nuck = progs.filter(p => !p.source), vault = progs.filter(p => p.source === 'liftvault');
       const group = (title, list, sub) => list.length ? `<details style="margin-top: 8px">
-<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; padding: 8px 0"><span style="font-size: 14px; font-weight: 700">${title}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${list.length} ›</span></summary>
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; padding: 11px 0"><span style="font-size: 14px; font-weight: 700">${title}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${list.length} ›</span></summary>
 ${sub ? small(escapeHtml(sub), 'var(--accentText)') : ''}
 ${byFreq(list)}
 </details>` : '';
       return `<details style="border-top: 1px solid var(--line); padding-top: 10px">
-<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; padding: 8px 0"><span style="font-size: 15px; font-weight: 700">${lift === 'ohp' ? 'OHP · rame' : LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
+<summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; list-style: none; padding: 11px 0"><span style="font-size: 15px; font-weight: 700">${lift === 'ohp' ? 'OHP · rame' : LIFTS[lift].label}</span><span style="font-size: 13px; color: var(--accentText); font-weight: 600">${progs.length} programov ›</span></summary>
 ${benchExp ? small('Bench trenutno teče v bench eksperimentu; program po dvigih bi ga prekinil.', 'var(--mood)') : ''}
 ${group('Greg Nuckols', nuck, nuck[0] && nuck[0].origin)}
 ${group('Zbirka LiftVault', vault, 'Znani programi s preglednic LiftVault (Candito, Sheiko, Russian, Gillingham …).')}
@@ -214,7 +215,7 @@ ${p ? `<button type="button" data-action="resumeLift" data-id="${escapeHtml(h.id
   }).join('');
   return card(`${h2('Programi po dvigih')}
 ${small('Tečejo vzporedno: vsak dvig ima lahko svoj program, npr. bench, mrtvi dvig in OHP hkrati. Poleg celotnega programa tečejo programi za dvige, ki jih ta ne trenira. Razporediš jih v tedenski plan.')}
-<div style="display: flex; gap: 14px"><a href="#/plan" style="font-size: 14px; font-weight: 600; color: var(--accentText); text-decoration: none">Tedenski plan ›</a><a href="#/eksperiment" style="font-size: 14px; font-weight: 600; color: var(--accentText); text-decoration: none">Bench eksperiment ›</a></div>
+<div style="display: flex; gap: 14px"><a href="#/plan" style="min-height: 40px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--accentText); text-decoration: none">Tedenski plan ›</a><a href="#/eksperiment" style="min-height: 40px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--accentText); text-decoration: none">Bench eksperiment ›</a></div>
 ${blocks}
 ${hist ? `<div style="border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px">${small('Končani in ustavljeni programi po dvigih')}${hist}</div>` : ''}`);
 }

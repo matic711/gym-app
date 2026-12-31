@@ -102,18 +102,20 @@ function cleanTemplate(t) {
 
 // What the one-year program keeps on its entry (yearState.js); null when its
 // weights could not be calculated from it.
-function cleanYear(y) {
+function cleanYear(y, lost) {
   if (!isObj(y)) return null;
   const phases = YEAR.phases.length, week = idx, kg = v => num(v, 1, MAX_KG), perLift = (o, fn) => Object.fromEntries(YEAR_LIFTS.map(l => [l, fn(isObj(o) ? o[l] : null, l)]));
   const sequence = list(y.sequence).map(s => (isObj(s) && num(s.phase, 1, phases) && num(s.week, 1, YEAR.weeksPerPhase) && idx(s.phase) && idx(s.week) ? { phase: s.phase, week: s.week, repeat: idx(s.repeat) ?? 0 } : null));
   if (!sequence.length || sequence.includes(null)) return null;
   const maxes = perLift(y.maxes, o => list(o).filter(m => isObj(m) && kg(m.value) && week(m.fromSeq)).map(m => tidy({
     ...m, value: kg(m.value), kind: ['start', 'tested', 'estimated', 'set'].includes(m.kind) ? m.kind : 'set', atSeq: week(m.atSeq) ?? undefined, dateISO: day(m.dateISO) || undefined,
+    any: m.any === true || undefined, rm: isObj(m.rm) && kg(m.rm.set) ? { before: kg(m.rm.before), set: kg(m.rm.set) } : undefined,
     old: kg(m.old) ?? undefined, done: week(m.done) ?? undefined, why: text(m.why, 20) || undefined, workoutId: safeId(m.workoutId) || undefined,
     ...('weight' in m ? { weight: kg(m.weight), reps: num(m.reps, 1, 100), rpe: num(m.rpe, 1, 10) } : {})
   })));
   const goals = perLift(y.goals, kg), goalKg = perLift(y.goalKg, kg), planned = perLift(y.planned, o => (Array.isArray(o) && o.length === phases + 1 && o.every(kg) ? o.map(kg) : null));
   if (YEAR_LIFTS.some(l => !maxes[l].some(m => m.fromSeq === 1) || !goals[l] || !goalKg[l] || !planned[l])) return null;
+  for (const l of YEAR_LIFTS) lost.maxes += list(y.maxes[l]).length - maxes[l].length;
   return tidy({
     ...y, sequence, maxes, goals, goalKg, planned,
     tests: Array.isArray(y.tests) ? y.tests.filter(t => isObj(t) && week(t.seq) && YEAR_LIFTS.includes(t.lift) && ['kept', 'later'].includes(t.how)).map(t => tidy({ ...t, iso: day(t.iso) || undefined })) : undefined,
@@ -123,9 +125,9 @@ function cleanYear(y) {
 }
 
 // { id, key, startISO, … } of a running or finished program.
-function cleanEntry(e) {
+function cleanEntry(e, lost) {
   if (!isObj(e) || !safeId(e.id) || !safeId(e.key) || !day(e.startISO)) return null;
-  const year = e.key === YEAR_KEY ? cleanYear(e.year) : undefined;
+  const year = e.key === YEAR_KEY ? cleanYear(e.year, lost) : undefined;
   if (year === null) return null;
   const ints = v => list(v).filter(i => idx(i) != null);
   const maxes = isObj(e.oneRm) ? Object.fromEntries(CORE.map(l => [l, num(e.oneRm[l], 1, MAX_KG)]).filter(([, v]) => v)) : num(e.oneRm, 1, MAX_KG) ?? undefined;
@@ -142,10 +144,10 @@ function cleanEntry(e) {
   });
 }
 
-const history = (st, lost) => list(st.history).map(cleanEntry).filter(e => { if (!e) lost.programs++; return !!e; });
+const history = (st, lost) => list(st.history).map(e => cleanEntry(e, lost)).filter(e => { if (!e) lost.programs++; return !!e; });
 function running(e, lost) {
   if (e == null) return null;
-  const c = cleanEntry(e);
+  const c = cleanEntry(e, lost);
   if (!c) lost.programs++;
   return c;
 }
@@ -262,7 +264,7 @@ function worksWith(data) {
 const FORMS = [
   ['workouts', ['trening', 'treninga', 'treningi', 'treningov']], ['exercises', ['vaja', 'vaji', 'vaje', 'vaj']], ['sets', ['serija', 'seriji', 'serije', 'serij']],
   ['mornings', ['jutranji vpis', 'jutranja vpisa', 'jutranji vpisi', 'jutranjih vpisov']], ['templates', ['predloga', 'predlogi', 'predloge', 'predlog']],
-  ['programs', ['program', 'programa', 'programi', 'programov']], ['photos', ['slika', 'sliki', 'slike', 'slik']], ['food', ['vnos hrane', 'vnosa hrane', 'vnosi hrane', 'vnosov hrane']]
+  ['programs', ['program', 'programa', 'programi', 'programov']], ['maxes', ['max programa', 'maksa programa', 'maksi programa', 'maksov programa']], ['photos', ['slika', 'sliki', 'slike', 'slik']], ['food', ['vnos hrane', 'vnosa hrane', 'vnosi hrane', 'vnosov hrane']]
 ];
 
 // { data, files, lost } or { error }. lost: "2 treninga, 1 serija" — records that
@@ -272,7 +274,7 @@ export function readBackup(raw) {
   // An own "__proto__" key would change how the objects behave.
   try { d = JSON.parse(raw, (k, v) => (k === '__proto__' ? undefined : v)); } catch (e) { /* not JSON */ }
   if (!usable(d) || !isObj(d.settings)) return { error: 'Datoteke ni bilo mogoče prebrati. Izberi datoteko .json, ki jo je naredila ta aplikacija.' };
-  const lost = { workouts: 0, exercises: 0, sets: 0, mornings: 0, templates: 0, programs: 0, photos: 0, food: 0 };
+  const lost = { workouts: 0, exercises: 0, sets: 0, mornings: 0, templates: 0, programs: 0, maxes: 0, photos: 0, food: 0 };
   // A whole section of the wrong kind counts as one unreadable record.
   if (d.wellness != null && !isObj(d.wellness)) lost.mornings++;
   if (d.templates != null && !Array.isArray(d.templates)) lost.templates++;

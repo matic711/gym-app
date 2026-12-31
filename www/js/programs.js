@@ -15,7 +15,7 @@ import { makeEngine, prescribe } from './programEngine.js';
 import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep, emptyRow } from './programTweaks.js';
 import { datesOf } from './moves.js';
 import { FULL_VAULT } from './fullProgramsVault.js';
-import { YEAR, YEAR_KEY, DAYS_PER_WEEK, isYear, yearSessions, yearState, yearExercise, accessoryStart, nextIdx, newYear, maxNow, weekText } from './yearState.js';
+import { YEAR, YEAR_KEY, DAYS_PER_WEEK, isYear, yearSessions, yearState, yearExercise, accessoryStart, nextIdx, newYear, maxNow, weekText, saveTest, keepMax, testAt } from './yearState.js';
 
 export const LIFTS = {
   bench: { name: 'Bench Press', label: 'Bench', upper: true },
@@ -269,10 +269,10 @@ function legSpec() {
 export const FULL_PROGRAMS = [
   { key: 'bbb', group: 'full', name: '5/3/1 Boring But Big', days: 4, weeks: 9, tm: 0.9, build: wendlerBBB,
     origin: 'Jim Wendler',
-    desc: 'Vsak dan en glavni dvig po 5/3/1 (zadnja serija do odpovedi) in 5 × 10 istega dviga, plus ena pomožna vaja. Dva cikla, trening maks +2,5 kg zgoraj / +5 kg spodaj.' },
+    desc: 'Vsak dan en glavni dvig po 5/3/1 (zadnja serija do odpovedi) in 5 × 10 istega dviga, plus ena pomožna vaja. Dva cikla, trening maks +2,5 kg zgoraj / +5 kg spodaj. Razbremenitev je brez 5 × 10; v drugem ciklu je 5 × 10 pri 60 % po izdaji 3 Month Challenge, brez tretjega meseca s 70 %.' },
   { key: 'gzclp', group: 'full', name: 'GZCLP', days: 4, weeks: 9, tm: 1, build: gzclp,
     origin: 'Cody Lefever (GZCL)',
-    desc: 'T1 težko (5 × 3+), T2 volumen (3 × 10), T3 pomožna (3 × 15+). Ko ne gre, se shema spremeni (6 × 2+, 10 × 1+ …) — teže sledijo tvojim rezultatom.' },
+    desc: 'T1 težko (5 × 3+), T2 volumen (3 × 10), T3 pomožna (3 × 15+). Ko ne gre, se shema spremeni (6 × 2+, 10 × 1+ …) — teže sledijo tvojim rezultatom. OHP in lažji bench rasteta po 2,5 kg (izvirnik po 1,25 kg). Ko ne gre več niti 10 × 1, začneš znova pri 85 % teže (izvirnik: počitek in test 5RM).' },
   { key: 'nsuns', group: 'full', name: 'nSuns 5/3/1 LP (5 dni)', days: 5, weeks: 7, tm: 0.9, dynamic: 'nsuns', build: nsuns,
     origin: 'nSuns (Reddit), 5-dnevna različica',
     desc: 'Veliko volumna: 9 serij glavnega dviga + 8 serij drugega. Serija »1+« vsak teden določi, za koliko se dvigne trening maks.' },
@@ -281,7 +281,7 @@ export const FULL_PROGRAMS = [
     desc: 'Zgornji/spodnji del, dva dneva moči (3–5 pon.) in dva hipertrofije (8–15 pon.). Vse vaje na double progression.' },
   { key: 'texas', group: 'power', name: 'Texas Method', days: 3, weeks: 9, tm: 1, build: texasFull,
     origin: 'Mark Rippetoe / Glenn Pendlay',
-    desc: 'Ponedeljek volumen (5 × 5 pri 90 %), sreda lahko, petek nov 5RM. Bench in OHP se izmenjujeta po tednih, mrtvi 1 × 5 enkrat na teden.' },
+    desc: 'Ponedeljek volumen (5 × 5 pri 90 %), sreda lahko, petek nov 5RM. Bench in OHP se izmenjujeta po tednih, mrtvi 1 × 5 enkrat na teden. V petek je veslanje z drogom namesto power cleana.' },
   { key: 'sheikofull', group: 'power', name: 'Sheiko: počep, bench, mrtvi', days: 3, weeks: 9, tm: 1, build: sheikoFull,
     origin: 'V slogu Borisa Šejka · bench prilagojen na 2× na teden',
     desc: 'Piramide pri 70–85 % z veliko serijami po 2–5 ponovitev, redko nad 90 %. 4 tedne pripravljalne in 4 tedne tekmovalne faze.' },
@@ -337,6 +337,31 @@ export function setOneRm(data, lift, kg) {
   if (!(kg > 0)) return;
   if (lift === 'bench') experimentOf(data).oneRm = kg;
   else programsOf(data).oneRm[lift] = kg;
+}
+
+// Results of the tests of the one-year program (yearState.js). The user's own 1RM
+// follows a real single, never an estimate; the one from before it is kept with
+// the result, so a result that is corrected or dropped later puts it back.
+const rmOfTest = (data, m, lift) => (m && LIFTS[lift] && getOneRm(data, lift) === (m.rm ? m.rm.set : m.kind === 'tested' ? m.value : null) ? m : null);
+function rmBefore(data, entry, lift, m) {
+  if (!rmOfTest(data, m, lift)) return getOneRm(data, lift);
+  if (m.rm) return m.rm.before;
+  // Saved by an older version: the last real one the program knows of.
+  return entry.year.maxes[lift].filter(x => x !== m && x.fromSeq <= m.fromSeq && (x.kind === 'start' || x.kind === 'tested')).sort((x, y) => x.fromSeq - y.fromSeq).pop().value;
+}
+export function saveYearTest(data, entry, t) {
+  const old = testAt(entry, t.lift, t.seq), mine = rmOfTest(data, old, t.lift), before = LIFTS[t.lift] ? rmBefore(data, entry, t.lift, old) : null, result = saveTest(data, entry, t);
+  if (!result.applied || !LIFTS[t.lift]) return result;
+  if (result.exact && !t.log) {
+    testAt(entry, t.lift, t.seq).rm = { before, set: result.value };
+    setOneRm(data, t.lift, result.value);
+  } else if (mine) setOneRm(data, t.lift, before);
+  return result;
+}
+export function dropYearTest(data, entry, seq, lift, now = new Date(), any = false) {
+  const old = testAt(entry, lift, seq);
+  if (old && !!old.any === any && rmOfTest(data, old, lift)) setOneRm(data, lift, rmBefore(data, entry, lift, old));
+  keepMax(entry, seq, lift, now, any);
 }
 
 export const RM_MIN = 10, RM_MAX = 500;
@@ -555,6 +580,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
   const step = stepAt(active, idx);
   const lvP = sess.ex.some(e => e.kind === 'lv') ? prescribe(lvEngine(data, active, prog), idx) : null;
   const year = isYear(active) ? yearState(data, active) : null;
+  const lightDone = new Set(year ? programWorkouts(data, active.id).filter(d => (sessionsOf(active)[d.idx] || {}).light).map(d => d.workout.id) : []);
   const exercises = sess.ex.map((e, ei) => {
     let rows, desc = '', title, why;
     if (e.kind === 'year') {
@@ -585,7 +611,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       const t = RULES[e.rule](data, active, idx, e);
       rows = t.rows; desc = t.desc;
     } else if (e.kind === 'dp') {
-      const rec = recommend(data, e.name, now, { sets: e.sets, min: e.min, max: e.max });
+      const rec = recommend(data, e.name, now, { sets: e.sets, min: e.min, max: e.max, ...(year ? { light: !!e.light, skip: h => lightDone.has(h.workoutId) } : {}) });
       const coreLift = CORE.find(l => same(LIFTS[l].name, e.name));
       if (rec && rec.plan) {
         rows = rec.plan; desc = rec.reason; title = `${rec.title}`;
@@ -671,7 +697,7 @@ export function programRec(data, workout, exName, now = new Date()) {
   const st = programsOf(data);
   if (!ps || !st.active || st.active.id !== ps.id) return null;
   // One prescription per render, not one per exercise.
-  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps, st.active.year, isYear(st.active) && yearState(data, st.active).amrap])}`;
+  const key = `${ps.id}:${ps.idx}:${data.workouts.length}:${isoDate(now)}:${JSON.stringify([st.active.edits, st.active.steps, st.active.year, isYear(st.active) && (y => [y.amrap, y.hold])(yearState(data, st.active))])}`;
   if (recCache.key !== key) recCache = { key, pr: sessionPrescription(data, st.active, ps.idx, now) };
   const pr = recCache.pr;
   const e = pr && pr.exercises.find(x => same(x.name, exName));
@@ -811,6 +837,7 @@ export function programResult(data, entry) {
     }
     lifts[l] = { before, after, diff: before && after ? after - before : null };
   }
+  const extra = done.filter(d => (all[d.idx] || {}).optional).length; // days by choice, on top of the program
   const tested = CORE.filter(l => lifts[l].diff != null);
   const end = entry.endISO || isoDate(new Date());
   const days = Math.max(1, Math.round((fromIso(end) - fromIso(entry.startISO)) / 86400000));
@@ -824,7 +851,7 @@ export function programResult(data, entry) {
   return {
     prog, lifts, tested, totalDiff, days, weeks: days / 7,
     perWeek: totalDiff != null ? totalDiff / (days / 7) : null,
-    planned: all.length, done: done.length,
+    planned: all.filter(s => !s.optional).length, done: done.length - extra, extra,
     weight: { before: w0, after: w1, diff: w0 != null && w1 != null ? w1 - w0 : null },
     sleep: wellnessBetween(data, entry.startISO, end, sleepMinutes),
     stress: wellnessBetween(data, entry.startISO, end, e => e.stress),

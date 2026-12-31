@@ -187,13 +187,16 @@ function poorReadiness(data, now) {
 // Suggestion for today, or null when there is nothing to base it on.
 // { type: 'up' | 'reps' | 'hold' | 'deload' | 'first', kg, reps: [per working set], sets, title, reason, rule }
 // `override` lets a program prescribe its own double progression for an
-// exercise (e.g. { sets: 3, min: 8, max: 12 }) without touching the user's setting.
+// exercise (e.g. { sets: 3, min: 8, max: 12 }) without touching the user's setting;
+// light: a week that must not be heavier, skip(session): not to go by.
 export function recommend(data, name, now = new Date(), override = null) {
   const base0 = override ? { ...ruleFor(data, name), ...override, off: false, dp: true, rangeLocked: true } : ruleFor(data, name);
   if (base0.off) return null;
   const todayIso = isoDate(now);
   let hist = exerciseHistory(data, name).filter(h => h.dateISO <= todayIso);
   if (!hist.length) return null;
+  // Light weeks of a program (skip) do not count, unless there is nothing else.
+  if (base0.skip && hist.some(h => !base0.skip(h))) hist = hist.filter(h => !base0.skip(h));
   let rule = withInferredRange(base0, hist);
 
   // A test day — only heavy singles/doubles, or a heavy test with nothing but
@@ -334,6 +337,11 @@ function suggestFrom(data, hist, rule, now) {
     const next = last.top + rule.step;
     const need = Math.ceil(30 * ((next * (1 + (rule.min - 1) / 30)) / last.top - 1));
     if (need > rule.max) { topReps = Math.min(need, Math.round(rule.max * 1.6)); bridge = true; }
+  }
+  // A light week: nothing goes up, what was earned comes the week after it.
+  if (rule.light && lastReps[0] >= rule.min - 2) {
+    const targets = reps.map(r => Math.min(r, rule.max));
+    return result('hold', last.top, targets, dpTitle(last.top, targets), 'Lahek teden: ista teža kot zadnjič, polovica serij.');
   }
   // Double progression after a session far outside the range (100 × 3 when
   // the range is 6–8, or 60 × 15): pick the weight that fits the range.

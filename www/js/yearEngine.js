@@ -8,7 +8,8 @@
 // state: { startISO, sequence: [{ phase, week, repeat }],
 //   maxes: { lift: [{ value, fromSeq, kind, … }] },  what was tested, never overwritten
 //   goals: { lift: max at the end of the year }, planned: { lift: [start, … after phase 4] },
-//   amrap: { seq: reps of the last set of Mag/Ort } }
+//   amrap: { seq: reps of the last set of Mag/Ort },
+//   hold: { lift: { seq: kg } } }  no set of that week heavier than this (optional)
 
 const EPS = 1e-9;
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -33,7 +34,7 @@ const shareOfMax = (program, lift, reps) => (reps === program.lifts[lift].baseRe
 // (1RM, 8RM) with nothing left, otherwise worked out from the RPE table.
 export function estimateMax(program, lift, set) {
   const L = program.lifts[lift], A = program.adaptation;
-  if (!L || !(set.weight > 0)) return { ok: false, reason: 'invalid' };
+  if (!L || !Number.isFinite(set.weight) || !(set.weight > 0) || (set.rpe != null && !Number.isFinite(set.rpe))) return { ok: false, reason: 'invalid' };
   if (set.reps > A.maxTestReps) return { ok: false, reason: 'too-many-reps' };
   if (set.rpe != null && set.rpe < A.minTestRpe) return { ok: false, reason: 'too-easy' };
   const p = repPct(program, set.reps, set.rpe);
@@ -131,7 +132,8 @@ export function resolveItem(program, state, seq, item, step = program.lifts[item
     return { ...out, testReps: item.testReps, load: weightFor(program, item.lift, target, item.testReps, step), attempts: program.adaptation.testAttempts.map(a => weightFor(program, item.lift, max * a, item.testReps, step)) };
   }
   const addKg = item.progressStep != null ? earnedSteps(program, state, seq) * program.adaptation.magOrt.kgPerStep : 0;
-  return { ...out, addKg, load: floorTo(max * item.pct + addKg, step) };
+  const load = floorTo(max * item.pct + addKg, step), hold = ((state.hold || {})[item.lift] || {})[seq];
+  return { ...out, addKg, load: hold < load ? hold : load, ...(hold < load ? { planned: load } : {}) };
 }
 
 export function resolveWeek(program, state, seq, step) {
@@ -151,6 +153,7 @@ export function resolveWeek(program, state, seq, step) {
 export function recordTest(program, state, t) {
   const est = estimateMax(program, t.lift, t), A = program.adaptation;
   if (!est.ok) return { state, result: { ok: false, reason: est.reason } };
+  if (!Number.isInteger(t.seq) || t.seq < 1 || t.seq > state.sequence.length) return { state, result: { ok: false, reason: 'invalid-week' } };
   const prev = activeMax(state, t.lift, t.seq), change = est.value / prev - 1;
   const result = { ok: true, value: est.value, exact: est.exact, previous: prev, change: Math.round(change * 1e4) / 1e4, needsConfirm: change > A.confirmIfGainOver + EPS || change < -A.confirmIfDropOver - EPS };
   if (result.needsConfirm && !t.confirmed) return { state, result };
@@ -186,9 +189,11 @@ export function suggestAdjustment(program, state, lift, seq, logs) {
     if (!byWeek.has(l.seq)) byWeek.set(l.seq, { missed: false, best: null });
     const w = byWeek.get(l.seq);
     if (l.targetReps != null && l.reps < l.targetReps) w.missed = true;
-    if (l.rpe == null) continue;
-    const e = estimateMax(program, lift, l);
-    if (e.ok && (w.best == null || e.value > w.best)) w.best = e.value;
+    // An estimate from an easy or long set is not reliable enough to act on.
+    if (l.rpe == null || l.rpe < E.minRpe || l.reps > E.maxReps[`base${program.lifts[lift].baseReps}`]) continue;
+    // Without the discount: that is a safeguard for a new max, here it would look like a drop.
+    const e = estimateMax(program, lift, l), value = e.ok ? e.value / e.factor : null;
+    if (value != null && (w.best == null || value > w.best)) w.best = value;
   }
   const weeks = [...byWeek.keys()].sort((a, b) => a - b).slice(-E.weeksInRow).map(k => byWeek.get(k));
   if (!weeks.length) return null;

@@ -9,11 +9,11 @@ import { runningPrograms, runningProgram, maxInfo, correctMax, openEdit, undoEdi
 import { ask, openSheet, sheetBtn, toast } from './dialog.js';
 import { openShareProgram } from './shareSheets.js';
 import { openMove, openPast } from './moveSheet.js';
-import { openRepeat, openGoals } from './yearTest.js';
+import { openRepeat, openGoals, openTestNow } from './yearTest.js';
 import { isYear } from '../yearState.js';
 import { escapeHtml, fromIso, fmtDateShort, plural, toNum, fmtKg } from '../util.js';
 
-const link = (tool, key, label, color = 'var(--accentText)') => `<button type="button" data-tool="${tool}" data-prog="${key}" style="border: 0; background: transparent; padding: 9px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
+const link = (tool, key, label, color = 'var(--accentText)') => `<button type="button" data-tool="${tool}" data-prog="${key}" style="border: 0; background: transparent; min-height: 40px; padding: 9px 0; color: ${color}; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer">${label}</button>`;
 const label = l => (l === 'ohp' ? 'OHP' : (LIFTS[l] || { label: 'Hack squat (8RM)' }).label);
 const pctText = q => `${q < 1 ? '−' : '+'}${fmtKg(Math.abs(Math.round((q - 1) * 1000) / 10))} %`;
 
@@ -44,7 +44,7 @@ export function toolsHtml(data, key) {
 ${edits.length ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Popravljeno · ${edits.map(text).join(', ')}`)}${link('undoMax', key, 'Razveljavi')}</div>` : ''}
 ${!edits.length && older.length ? `<div>${small(`Zadnji popravek (${fmtDateShort(fromIso(older[older.length - 1][1].iso))}) · ${older.map(text).join(', ')}`)}</div>` : ''}
 ${skip ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Preskočen trening (${fmtDateShort(fromIso(skip.iso))})`)}${link('undoSkip', key, 'Razveljavi')}</div>` : ''}
-<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('move', key, 'Prestavi trening')}${link('past', key, 'Vpiši za nazaj')}${link('skip', key, 'Preskoči trening')}${isYear(r.entry) ? link('repeat', key, 'Ponovi teden') + link('goals', key, 'Letni cilji') : ''}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
+<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('move', key, 'Prestavi trening')}${link('past', key, 'Vpiši za nazaj')}${link('skip', key, 'Preskoči trening')}${isYear(r.entry) ? link('test', key, 'Vpiši test') + link('repeat', key, 'Ponovi teden') + link('goals', key, 'Letni cilji') : ''}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
 }
 
 function openMax(key) {
@@ -115,6 +115,7 @@ export function wireTools(root) {
   on('move', key => openMove(slotOf(key)));
   on('past', key => openPast(slotOf(key)));
   on('max', openMax);
+  on('test', () => openTestNow());
   on('repeat', openRepeat);
   on('goals', openGoals);
   on('share', key => { const r = runningProgram(store.data, key); if (r) openShareProgram(r.kind, r.kind === 'full' ? fullProgramByKey(r.entry.key) : liftProgramByKey(r.entry.key)); });

@@ -1,9 +1,9 @@
 // Tests of the one-year program: the form for a result, what an unusual one
 // needs, the summary after it, and the cards with what waits for an answer.
 import { store } from '../state.js';
-import { LIFTS, programsOf, setOneRm } from '../programs.js';
-import { liftName, liftExercise, testReps, isYear, yearById, openTests, bestSet, readTest, saveTest, keepMax, keepResult, markTest, estimateWithoutTest, compareWeek, target, asTest, setText, setGoal, higherGoal, goalMax, suggestions, answered, setYearMax, repeatWeek, repeatable, askExperience, answerExperience, yearSessions, passedIdx, weekText, YEAR, YEAR_LIFTS } from '../yearState.js';
-import { activeMax, resolveItem } from '../yearEngine.js';
+import { programsOf, saveYearTest, dropYearTest } from '../programs.js';
+import { liftName, liftExercise, testReps, isYear, yearById, openTests, testNow, lastTest, attempts, bestSet, readTest, keepResult, markTest, estimateWithoutTest, compareWeek, target, asTest, setText, setGoal, higherGoal, goalMax, suggestions, answered, setYearMax, repeatWeek, repeatable, askExperience, answerExperience, openNote, noteRead, yearSessions, passedIdx, weekText, YEAR, YEAR_LIFTS } from '../yearState.js';
+import { activeMax } from '../yearEngine.js';
 import { openSheet, sheetBtn, toast } from './dialog.js';
 import { escapeHtml, fmtDate, fmtKg, fromIso, toNum, validKg } from '../util.js';
 
@@ -22,48 +22,48 @@ const REFUSED = {
   invalid: 'Vpiši težo in ponovitve od 1 do 10.'
 };
 
-// t: one of openTests(). again: the test that is open now with the same week and
-// lift, because the data may have changed since the card was drawn.
+// t: one of openTests(), testNow() (any: in a week of the user's choice) or
+// lastTest() (edit: a result already saved).
 export function openTest(t) {
   const { seq, lift, reps } = t, entry = yearById(store.data, t.entry.id);
   if (!entry) return;
   const running = programsOf(store.data).active === entry, before = activeMax(entry.year, lift, seq), aim = target(entry, lift, seq);
-  const from = bestSet(lift, t.sets), v = { kg: from ? fmtKg(from.weight) : '', reps: from ? String(from.reps) : t.sets.length ? '' : String(reps), rpe: from && from.rpe != null ? from.rpe : null };
+  const saved = t.edit ? entry.year.maxes[lift].find(m => m.atSeq === seq) : null, from = saved || (t.any ? null : bestSet(lift, t.sets)), v = { kg: from ? fmtKg(from.weight) : '', reps: from ? String(from.reps) : t.sets.length && !t.any ? '' : String(reps), rpe: from && from.rpe != null ? from.rpe : null };
   const est = estimateWithoutTest(store.data, entry, lift, seq);
   let view = 'form', error = '', result = null, higher = '';
   const typed = () => ({ lift, seq, weight: toNum(v.kg), reps: toNum(v.reps), rpe: v.rpe, dateISO: t.iso });
   const same = x => t.sets.some(s => s.kg === x.weight && s.reps === x.reps);
 
   const apply = (x, log) => {
-    result = saveTest(store.data, entry, { ...x, log, ...(same(x) && t.workoutId ? { workoutId: t.workoutId } : {}) });
-    // The user's own 1RM follows a real single, never an estimate.
-    if (result.exact && LIFTS[lift] && YEAR.lifts[lift].baseReps === 1) setOneRm(store.data, lift, result.value);
+    result = saveYearTest(store.data, entry, { ...x, log, any: !!t.any, ...(same(x) && t.workoutId ? { workoutId: t.workoutId } : {}) });
     store.save();
     view = 'done';
   };
-  const step = resolveAttempts(entry, seq, lift);
+  const step = attempts(entry, seq, lift);
   const views = {
-    form: () => `${card(`${text(`Trenutni max: <b>${kg1(before)} kg</b>${YEAR.lifts[lift].baseReps === reps ? '' : ` (${baseText(lift)}), za ${reps} ponovitve približno ${fmtKg(asTest(lift, before))} kg`}`, 'var(--text)', 14)}
+    form: () => `${t.edit ? text(`Vpisano je <b>${resultText(entry, seq, lift)}</b>, ${weekText(yearSessions(entry).find(s => s.seq === seq))}. Popravek velja za teže naprej, opravljeni treningi ostanejo.`, 'var(--text)', 14) : ''}
+${card(`${text(`${t.edit ? 'Max pred testom' : 'Trenutni max'}: <b>${kg1(before)} kg</b>${YEAR.lifts[lift].baseReps === reps ? '' : ` (${baseText(lift)}), za ${reps} ponovitve približno ${fmtKg(asTest(lift, before))} kg`}`, 'var(--text)', 14)}
 ${t.checkpoint === 'phase' ? text(`Cilj faze: <b>${setText(lift, asTest(lift, aim.value))}</b>. Letni cilj: ${setText(lift, entry.year.goalKg[lift])}.`, 'var(--text)', 14) : text(`Cilj: preseči ${setText(lift, asTest(lift, before))}.`, 'var(--text)', 14)}
+${t.any && !t.edit ? text(`Test vpišeš v katerem koli tednu, nov max velja od naslednjega.${t.ahead ? ' Načrtovani test v tem tednu ostane.' : ''}`) : ''}
 ${text(`Predlagani poskusi: ${step.map(fmtKg).join(' → ')} kg × ${reps}.`)}
 ${lift === 'bench' ? text('Test bencha vedno s pomočnikom.') : lift === 'hack' ? text(YEAR.lifts.hack.variantNote) : ''}`)}
-${t.sets.length ? `<div style="display: flex; flex-direction: column; gap: 6px">${text(`Iz treninga ${fmtDate(fromIso(t.iso))}`)}${wrap(t.sets.map((s, i) => chip('data-set', i, `${fmtKg(s.kg)} × ${s.reps}${s.rpe ? ` @ ${fmtKg(s.rpe)}` : ''}`, toNum(v.kg) === s.kg && toNum(v.reps) === s.reps)).join(''))}</div>` : ''}
+${t.sets.length ? `<div style="display: flex; flex-direction: column; gap: 6px">${text(t.any && !t.edit ? 'Iz zadnjih 7 dni' : `Iz treninga ${fmtDate(fromIso(t.iso))}`)}${wrap(t.sets.map((s, i) => chip('data-set', i, `${fmtKg(s.kg)} × ${s.reps}${s.rpe ? ` @ ${fmtKg(s.rpe)}` : ''}`, toNum(v.kg) === s.kg && toNum(v.reps) === s.reps)).join(''))}</div>` : ''}
 ${card(`${field('kg', 'Teža (kg)', v.kg, 'decimal', 'kg')}${field('reps', 'Ponovitve', v.reps, 'numeric', '1–10')}
 <div style="display: flex; flex-direction: column; gap: 6px">${text('RPE po želji. Pusti prazno, če je bila serija do konca.')}${`<div style="display: flex; flex-wrap: wrap; gap: 6px">${RPES.map(r => chip('data-rpe', r, fmtKg(r), v.rpe === r).replace('var(--card)', 'var(--fill)')).join('')}</div>`}</div>`)}
 ${error ? `<div role="alert" style="font-size: 14px; font-weight: 600; color: var(--danger)">${error}</div>` : ''}
-${sheetBtn('save', 'Shrani rezultat', 'primary')}${t.changed ? sheetBtn('leave', `Pusti ${resultText(entry, seq, lift)}`, 'plain') : sheetBtn('none', 'Testa ni bilo')}${sheetBtn('close', 'Pozneje', 'quiet')}`,
+${sheetBtn('save', 'Shrani rezultat', 'primary')}${t.changed ? sheetBtn('leave', `Pusti ${resultText(entry, seq, lift)}`, 'plain') : t.any && !t.edit ? '' : sheetBtn('none', t.edit ? 'Izbriši rezultat' : 'Testa ni bilo')}${sheetBtn('close', t.any || t.edit ? 'Prekliči' : 'Pozneje', 'quiet')}`,
 
     ask: () => {
       const up = result.change > 0;
       return `${text(up ? `Nov max je <b>${kg1(result.value)} kg</b>, kar je ${kg1(result.change * 100)} % več od prejšnjega (${kg1(before)} kg). Je vnos ${typedText(typed())} pravilen?` : `Nov max bi bil <b>${kg1(result.value)} kg</b>, kar je ${kg1(-result.change * 100)} % manj od prejšnjega (${kg1(before)} kg). Kaj naj velja?`, 'var(--text)', 15)}
 ${text('Dokler ne izbereš, se nič ne spremeni.')}
-${up ? sheetBtn('use', 'Da, uporabi ta rezultat', 'primary') : `${sheetBtn('use', `Uporabi ${kg1(result.value)} kg`, 'primary')}${sheetBtn('keep', `Obdrži ${kg1(before)} kg`)}${sheetBtn('later', 'Ponovi test čez nekaj dni')}`}${sheetBtn('back', 'Popravi vnos', 'quiet')}`;
+${up ? sheetBtn('use', 'Da, uporabi ta rezultat', 'primary') : `${sheetBtn('use', `Uporabi ${kg1(result.value)} kg`, 'primary')}${sheetBtn('keep', `Obdrži ${kg1(before)} kg`)}${t.any || t.edit ? '' : sheetBtn('later', 'Ponovi test čez nekaj dni')}`}${sheetBtn('back', 'Popravi vnos', 'quiet')}`;
     },
 
-    none: () => `${text('Brez testa ostane trenutni max. Program gre naprej z istimi osnovami.', 'var(--text)', 15)}
-${sheetBtn('keep', `Obdrži ${kg1(before)} kg`, 'primary')}
-${est ? `${sheetBtn('log', `Uporabi oceno ${kg1(est.value)} kg`)}${text(`Ocena iz serije ${fmtKg(est.from.weight)} kg × ${est.from.reps} pri RPE ${fmtKg(est.from.rpe)}. V pregledu bo označena kot ocena.`, undefined, 12)}` : text('Ocene iz dnevnika ni: v zadnjih treh tednih ni težke serije z vpisanim RPE 8 ali več.', undefined, 12)}
-${sheetBtn('later', 'Test bo pozneje')}${sheetBtn('back', 'Nazaj', 'quiet')}`,
+    none: () => `${text(t.edit ? `Brez tega rezultata spet velja max pred testom.${isSingle(lift) ? ' Tudi tvoj 1RM se vrne na prejšnjega, če ga je nastavil ta test.' : ''}` : 'Brez testa ostane trenutni max. Program gre naprej z istimi osnovami.', 'var(--text)', 15)}
+${sheetBtn('keep', `${t.edit ? 'Izbriši, velja' : 'Obdrži'} ${kg1(before)} kg`, 'primary')}
+${t.any ? '' : est ? `${sheetBtn('log', `Uporabi oceno ${kg1(est.value)} kg`)}${text(`Ocena iz serije ${fmtKg(est.from.weight)} kg × ${est.from.reps} pri RPE ${fmtKg(est.from.rpe)}. V pregledu bo označena kot ocena.`, undefined, 12)}` : text('Ocene iz dnevnika ni: v zadnjih treh tednih ni težke serije z vpisanim RPE 8 ali več.', undefined, 12)}
+${t.any || t.edit ? '' : sheetBtn('later', 'Test bo pozneje')}${sheetBtn('back', 'Nazaj', 'quiet')}`,
 
     done: () => {
       const y = entry.year, more = result.fromSeq <= y.sequence.length, diff = result.value - before;
@@ -82,7 +82,7 @@ ${sheetBtn('close', 'V redu', 'primary')}${sheetBtn('back', 'Popravi vnos', 'qui
   };
 
   openSheet({
-    title: `Test: ${liftName(lift)}, ${reps}RM`,
+    title: `${t.edit ? 'Popravi test' : 'Test'}: ${liftName(lift)}, ${reps}RM`,
     inner: () => views[view](),
     wire: (el, sheet) => {
       const on = (key, fn) => el.querySelector(`[data-key="${key}"]`)?.addEventListener('click', fn);
@@ -101,7 +101,7 @@ ${sheetBtn('close', 'V redu', 'primary')}${sheetBtn('back', 'Popravi vnos', 'qui
       });
       on('use', () => { apply(typed()); sheet.draw(); });
       on('log', () => { apply({ ...typed(), ...est.from, seq }, true); sheet.draw(); });
-      on('keep', () => { keepMax(entry, seq, lift); finish(`Max ostane ${kg1(before)} kg.`); });
+      on('keep', () => { dropYearTest(store.data, entry, seq, lift, new Date(), !!t.any); finish(`Velja max ${kg1(before)} kg.`); });
       on('later', () => { markTest(entry, seq, lift, 'later'); finish('Ko test ponoviš, vpiši rezultat na Domov.'); });
       on('leave', () => { keepResult(entry, seq, lift); finish('Rezultat testa ostane.'); });
       on('none', go('none')); on('back', go('form'));
@@ -116,11 +116,22 @@ ${sheetBtn('close', 'V redu', 'primary')}${sheetBtn('back', 'Popravi vnos', 'qui
 }
 const typedText = x => `${fmtKg(x.weight)} kg × ${x.reps}${x.rpe != null ? ` pri RPE ${fmtKg(x.rpe)}` : ''}`;
 const resultText = (entry, seq, lift) => typedText(entry.year.maxes[lift].find(m => m.atSeq === seq));
-function resolveAttempts(entry, seq, lift) {
-  const s = yearSessions(entry).find(x => x.seq === seq && x.ex.some(e => e.lift === lift && e.items && e.items.some(i => i.kind === 'test')));
-  const it = s.ex.flatMap(e => e.items || []).find(i => i.kind === 'test');
-  return [...new Set(resolveItem(YEAR, { ...entry.year, amrap: {} }, seq, it).attempts)];
+const isSingle = l => YEAR.lifts[l].baseReps === 1 && testReps[l] === 1;
+
+// A test in a week the program has none for: a lift, or the choice of one.
+export function openTestNow(lift) {
+  const entry = programsOf(store.data).active;
+  if (!isYear(entry)) return;
+  if (lift) { openTest(testNow(store.data, entry, lift)); return; }
+  openSheet({
+    title: 'Vpiši test',
+    inner: () => `${text('Izberi vajo. Vpišeš lahko pravi test ali težko serijo z RPE, iz katere se max oceni.', 'var(--text)', 15)}
+${YEAR_LIFTS.map(l => sheetBtn(l, `${liftName(l)}, ${testReps[l]}RM`, 'plain')).join('')}${sheetBtn('no', 'Prekliči', 'quiet')}`,
+    wire: (el, sheet) => el.querySelectorAll('[data-key]').forEach(b => b.addEventListener('click', () => { sheet.close(); if (b.dataset.key !== 'no') openTestNow(b.dataset.key); }))
+  });
 }
+// The last result of a lift, corrected later.
+export function openLastTest(entry, lift) { const t = lastTest(store.data, entry, lift); if (t) openTest(t); }
 
 // ---- cards ------------------------------------------------------------------------------
 
@@ -148,10 +159,12 @@ export function yearCards(data) {
   for (const s of suggestions(data, entry)) {
     const max = activeMax(entry.year, s.lift, s.seq), k = `${s.seq}:${s.lift}`;
     out.push(s.type === 'repeat-week'
-      ? box(`${liftName(s.lift)}: ponovi teden?`, `${cap(weekText(yearSessions(entry).find(x => x.seq === s.seq)))}. ${REASONS[s.reason]}`, btn('repeat', k, 'Ponovi teden', true) + btn('no', k, 'Nadaljuj'))
-      : box(`${liftName(s.lift)}: max ${kg1(max)} → ${kg1(s.value)} kg?`, `${REASONS[s.reason]} To je predlog, teže se spremenijo šele, če ga sprejmeš.`, btn('accept', k, s.type === 'raise' ? 'Dvigni max' : 'Znižaj max', true) + btn('no', k, 'Pusti max')));
+      ? box(`${liftName(s.lift)}: ponovi teden?`, `${cap(weekText(yearSessions(entry).find(x => x.seq === s.seq)))}. ${REASONS[s.reason]}${s.held ? ` Dokler ne izbereš, teža ne gre čez ${fmtKg(s.held)} kg.` : ''}`, btn('repeat', k, 'Ponovi teden', true) + btn('no', k, 'Nadaljuj po načrtu'))
+      : box(`${liftName(s.lift)}: max ${kg1(max)} → ${kg1(s.value)} kg?`, `${REASONS[s.reason]}${s.held ? ` Dokler ne izbereš, teža ne gre čez ${fmtKg(s.held)} kg.` : ''} To je predlog, teže se spremenijo šele, če ga sprejmeš.`, btn('accept', k, s.type === 'raise' ? 'Dvigni max' : 'Znižaj max', true) + btn('no', k, 'Pusti max')));
   }
   if (askExperience(data, entry)) out.push(box('Mrtvi dvig v 4. fazi', 'Program Coan-Phillipi je napisan za vsaj srednje izkušene. Je zate primeren?', btn('ready', 'yes', 'Da, nadaljujem', true) + btn('ready', 'no', 'Raje lažje')));
+  const note = openNote(data, entry);
+  if (note) out.push(box('Več ponovitev pri benchu', note, btn('note', 'read', 'V redu', true)));
   return out.join('');
 }
 
@@ -169,6 +182,7 @@ export function wireYearCards(root) {
     toast(`${liftName(s.lift)}: nov max ${kg1(s.value)} kg. Razveljaviš ga lahko v orodjih programa.`);
   });
   on('repeat', k => { const s = suggestion(k); if (s) answered(entry(), s); doRepeat(); });
+  on('note', () => { noteRead(entry()); store.save(); });
   on('ready', v => {
     answerExperience(entry(), v); store.save();
     if (v === 'no') openEasier();

@@ -32,15 +32,18 @@ export const setText = (lift, kg) => (testReps[lift] === 1 ? `${fmtKg(kg)} kg` :
 const DAY = Object.fromEntries(P.days.map(d => [d.id, d]));
 export const DAYS_PER_WEEK = P.days.filter(d => !d.optional).length;
 export const SUGGESTED_DAYS = P.days.filter(d => d.weekday != null).map(d => d.weekday);
-const LIGHT_WEEKS = [4, 8, 12]; // two sets of accessories, no fifth day
+const A = P.accessoryRules, isLight = pos => A.lightWeeks.includes(pos.week); // half the accessory sets, no fifth day
 const firstSequence = P.phases.flatMap((p, i) => p.weeks.map(w => ({ phase: i + 1, week: w.week, repeat: 0 })));
 
 const sentence = t => { const x = t.replace(/^[\s,;]+/, ''); return x ? `${x[0].toUpperCase()}${x.slice(1)}.` : ''; };
 function accessoriesOf(day, pos) {
+  if (pos.week === A.testWeek && A.skipInTestWeek.includes(day)) return []; // tests are still to come
   return P.accessories.filter(a => a.day === day).map(a => {
-    const x = pos.phase % 2 ? a.odd : a.even, sets = LIGHT_WEEKS.includes(pos.week) ? Math.min(2, x.sets) : x.sets;
+    const x = pos.phase % 2 ? a.odd : a.even, light = isLight(pos), sets = light ? Math.ceil(x.sets * A.lightSetsFactor) : x.sets;
     const start = /^Začni pri (\d+) % deadlift maksa/.exec(a.note);
-    return { kind: x.repsMin == null ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: sentence(start ? a.note.slice(start[0].length) : a.note), ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
+    const note = sentence(start ? a.note.slice(start[0].length) : a.note), free = x.repsMin == null;
+    const reserve = free || /rezervi/.test(note) ? [] : [`${A.repsInReserve.join(' do ')} ponovitve v rezervi.`];
+    return { kind: free ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: [note, ...reserve].filter(Boolean).join(' '), ...(light ? { light } : {}), ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
   });
 }
 
@@ -51,7 +54,7 @@ function buildSession(pos, seq, day, items) {
     const have = ex.find(e => e.name === it.exercise);
     if (have) have.items.push(it); else ex.push({ kind: 'year', name: it.exercise, lift: it.lift, items: [it] });
   }
-  return { name: DAY[day].name, phase: pos.phase, week: pos.week, repeat: pos.repeat, seq, day, optional: !!DAY[day].optional, test: items.some(i => i.kind === 'test'), rest, ex: [...ex, ...accessoriesOf(day, pos)] };
+  return { name: DAY[day].name, phase: pos.phase, week: pos.week, repeat: pos.repeat, seq, day, optional: !!DAY[day].optional, light: isLight(pos), test: items.some(i => i.kind === 'test'), rest, ex: [...ex, ...accessoriesOf(day, pos)] };
 }
 
 // Every session of the year in order. The fifth day is there in every week with
@@ -61,13 +64,18 @@ export function yearSessions(entry) {
   const sequence = entry && entry.year ? entry.year.sequence : firstSequence;
   if (!built.has(sequence)) {
     built.set(sequence, sequence.flatMap((pos, i) => {
-      const S = E.phaseWeek(P, pos).sessions, extra = P.days.filter(d => d.optional && !LIGHT_WEEKS.includes(pos.week) && !S.some(s => s.day === d.id));
+      const S = E.phaseWeek(P, pos).sessions, extra = P.days.filter(d => d.optional && !isLight(pos) && !S.some(s => s.day === d.id));
       return [...S, ...extra.map(d => ({ day: d.id, items: [] }))].map(s => buildSession(pos, i + 1, s.day, s.items));
     }));
   }
   return built.get(sequence);
 }
 
+// The week in progress: of the first session still ahead that is not by choice.
+export function currentSeq(data, entry) {
+  const all = yearSessions(entry), last = Math.max(-1, ...passedIdx(data, entry));
+  return (all.find((s, i) => i > last && !s.optional) || all[all.length - 1]).seq;
+}
 export const weekText = s => `faza ${s.phase}, teden ${s.week}/${P.weeksPerPhase}${s.repeat ? ' (ponovitev)' : ''}`;
 
 // Two sessions that need a day off between them.
@@ -95,6 +103,41 @@ const workSets = (w, name) => {
 };
 export const passedIdx = (data, entry) => [...new Set([...doneOf(data, entry).keys(), ...skippedIdx(entry)])].sort((a, b) => a - b);
 
+// The working sets of a lift in a done session next to what was planned: [{ seq,
+// weight, reps, targetReps, rpe, planned }]. A set with less weight than planned,
+// or left out, counts as missed.
+function setsVsPlan(entry, i, w, lift, state) {
+  const s = yearSessions(entry)[i], e = s && s.ex.find(x => x.kind === 'year' && x.name === liftExercise[lift]);
+  if (!e) return [];
+  const { seq } = s, sets = workSets(w, e.name);
+  const plan = e.items.some(x => x.kind === 'test') ? [] : e.items.flatMap(it => Array(it.sets).fill({ kg: E.resolveItem(P, state, seq, it, stepAt(entry, i)).load, reps: it.repsMin }));
+  const out = sets.map((x, k) => ({ seq, weight: x.kg, reps: x.reps, targetReps: plan[k] ? (x.kg < plan[k].kg * 0.97 ? x.reps + 1 : plan[k].reps) : null, rpe: x.rpe ?? null, planned: plan[k] ? plan[k].kg : null }));
+  if (sets.length) for (const x of plan.slice(sets.length)) out.push({ seq, weight: x.kg, reps: 0, targetReps: x.reps, rpe: null, planned: x.kg });
+  return out;
+}
+
+// After a missed heaviest set the lift is not loaded more than that the next time,
+// until the user repeats the week, goes on (seen) or the max changes:
+// { lift: { seq: kg } }. Filled in week by week, because a held week is also the
+// plan the week after it is judged by.
+function addHolds(entry, done, passed, state) {
+  const all = yearSessions(entry), { seen = {}, maxes } = entry.year;
+  state.hold = {};
+  for (const lift of YEAR_LIFTS) {
+    const hold = state.hold[lift] = {}, weeks = new Map();
+    all.forEach((s, i) => { if (s.ex.some(e => e.kind === 'year' && e.name === liftExercise[lift])) weeks.set(s.seq, [...(weeks.get(s.seq) || []), i]); });
+    let miss = null; // { seq, kg }
+    for (const [seq, idxs] of weeks) {
+      if (miss && !(seen[lift] >= miss.seq) && !maxes[lift].some(m => m.fromSeq > miss.seq && m.fromSeq <= seq)) hold[seq] = miss.kg;
+      const logs = idxs.filter(i => done.has(i)).flatMap(i => setsVsPlan(entry, i, done.get(i), lift, state));
+      if (logs.length) {
+        const kg = Math.max(...logs.map(l => l.planned || 0));
+        miss = kg && logs.some(l => l.planned === kg && l.reps < l.targetReps) ? { seq, kg } : null;
+      } else if (!idxs.every(i => passed.has(i))) break;
+    }
+  }
+}
+
 // The state for the calculations, with the reps of the 8+ sets from the workouts.
 // A session that was left out did not earn anything.
 export function yearState(data, entry) {
@@ -108,6 +151,7 @@ export function yearState(data, entry) {
     // Much lighter than planned earns nothing; a little is a max corrected later.
     state.amrap[all[i].seq] = set && set.kg >= kg * 0.92 ? set.reps : 0;
   }
+  addHolds(entry, done, new Set(passedIdx(data, entry)), state);
   return state;
 }
 
@@ -145,6 +189,19 @@ const SAFE = {
   rack: 'Brez pomočnika samo v stojalu z varnostnimi prečkami.'
 };
 
+// Weeks where the program moves on to another one with much more volume.
+const JUMPS = [{ phase: 3, week: 9, lift: 'bench' }];
+const repsOf = (pos, lift) => E.phaseWeek(P, pos).sessions.flatMap(s => s.items).filter(i => i.lift === lift && i.kind === 'work').reduce((a, i) => a + i.sets * (i.repsMin + (i.repsMax ?? i.repsMin)) / 2, 0);
+// What to know about week seq as a whole, '' mostly: a jump in volume, the week
+// before it and in it.
+export function weekNote(entry, seq) {
+  const Q = entry.year.sequence, here = Q[seq - 1], next = Q[seq], at = pos => pos && JUMPS.find(j => j.phase === pos.phase && j.week === pos.week);
+  const j = at(here) || at(next);
+  if (!j) return '';
+  const most = Math.max(...[1, 2, 3, 4].map(n => repsOf({ phase: j.phase, week: j.week - n }, j.lift)));
+  return `${at(here) ? 'Ta teden' : 'Naslednji teden'} je pri vaji ${liftName(j.lift)} približno ${repsOf(j, j.lift)} delovnih ponovitev, v štirih tednih pred tem največ ${most}. Program preide na drugo osnovo. Če serije ne gredo, ponovi teden ali znižaj max v orodjih programa.`;
+}
+
 // The rows of one main exercise in session idx, with the explanation of each set.
 export function yearExercise(data, entry, idx, e, state = yearState(data, entry)) {
   const s = yearSessions(entry)[idx], step = stepAt(entry, idx), rows = [], why = [], titles = [], notes = [];
@@ -165,12 +222,14 @@ export function yearExercise(data, entry, idx, e, state = yearState(data, entry)
       titles.push(it.sets > 1 ? `${it.sets} × ${range(it)} @ ${fmtKg(r.load)}` : `${fmtKg(r.load)} × ${range(it)}`);
       if (it.restSec) add(`Počitek ${restText(it.restSec)}.`);
       if (r.addKg) add(`Dodatek +${fmtKg(r.addKg)} kg.`);
+      if (r.planned) add(`Teža ostane pri ${fmtKg(r.load)} kg, ker zadnjič najtežja serija ni šla v celoti. Po načrtu je ${fmtKg(r.planned)} kg.`);
     }
     add(it.note);
-    why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(Math.round(r.max * 10) / 10)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg`, type: TYPES[src.type], from: src.from, why: src.why });
+    why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(Math.round(r.max * 10) / 10)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg${r.planned ? `, zadržano pri ${fmtKg(r.load)} kg` : ''}`, type: TYPES[src.type], from: src.from, why: src.why });
   }
   if (e.lift === 'hack') add(P.lifts.hack.variantNote);
   if (e.name === 'Bench Press' && !notes.some(t => /pomočnik/.test(t))) add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
+  if (JUMPS.some(j => j.phase === s.phase && j.week === s.week && j.lift === e.lift)) add(weekNote(entry, s.seq));
   if (e === s.ex[0]) for (const it of s.rest) add(`${it.exercise} ta teden počiva.`);
   const work = rows.filter(r => r.working);
   return { rows: [...warmups(work[0].kg), ...rows], title: titles.join(', ') + (/kg$/.test(titles[titles.length - 1]) ? '' : ' kg'), desc: notes.join(' '), why };
@@ -255,9 +314,12 @@ export const yearById = (data, id) => yearsOf(data).find(e => e.id === id) || nu
 // later: to be repeated; changed: the set the result was taken from was corrected
 // or deleted in the log. The last tests of the year can still be entered after
 // the program has ended.
-export function openTests(data, now = new Date()) {
+function testedYear(data, now) {
   const p = data.programs || {}, ended = (p.history || []).filter(isYear).filter(h => !h.stopped).pop();
-  const entry = isYear(p.active) ? p.active : ended && ended.endISO >= isoDate(addDays(now, -60)) ? ended : null;
+  return isYear(p.active) ? p.active : ended && ended.endISO >= isoDate(addDays(now, -60)) ? ended : null;
+}
+export function openTests(data, now = new Date()) {
+  const entry = testedYear(data, now);
   if (!entry) return [];
   const all = yearSessions(entry), done = doneOf(data, entry), last = Math.max(-1, ...passedIdx(data, entry)), out = {};
   for (let i = 0; i <= last; i++) {
@@ -265,7 +327,7 @@ export function openTests(data, now = new Date()) {
       const it = e.kind === 'year' && e.items.find(x => x.kind === 'test');
       if (!it) continue;
       const { seq } = all[i], { lift } = it, w = done.get(i), sets = workSets(w, e.name);
-      const mark = (entry.year.tests || []).find(x => x.seq === seq && x.lift === lift), known = testAt(entry, lift, seq);
+      const mark = (entry.year.tests || []).find(x => x.seq === seq && x.lift === lift), found = testAt(entry, lift, seq), known = found && !found.any ? found : null;
       const changed = !!(known && known.workoutId && !sets.some(s => s.kg === known.weight && s.reps === known.reps));
       out[lift] = (known && !changed) || (mark && mark.how === 'kept') ? null
         : { entry, seq, lift, reps: it.testReps, checkpoint: it.checkpoint, later: !!mark, changed, iso: w ? w.dateISO : null, workoutId: w ? w.id : null, sets };
@@ -273,6 +335,34 @@ export function openTests(data, now = new Date()) {
   }
   return Object.values(out).filter(Boolean);
 }
+// A test the user does in any week, for the same form. One the program is still
+// waiting for comes first, a result of this week is corrected.
+export function testNow(data, entry, lift, now = new Date()) {
+  const open = openTests(data, now).find(t => t.entry === entry && t.lift === lift), seq = repeatable(data, entry) || 1;
+  if (open) return open;
+  if (testAt(entry, lift, seq)) return lastTest(data, entry, lift, now);
+  // The sets of the last days that say the most.
+  const from = isoDate(addDays(now, -6)), seen = new Set(), sets = [];
+  for (const h of exerciseHistory(data, liftExercise[lift])) for (const s of h.dateISO >= from ? h.work : []) {
+    const x = { kg: Number(s.kg) || 0, reps: Number(s.reps) || 0, rpe: s.rpe }, key = `${x.kg}:${x.reps}:${x.rpe}`;
+    const est = E.estimateMax(P, lift, { weight: x.kg, reps: x.reps, rpe: x.rpe });
+    if (!seen.has(key) && est.ok) { seen.add(key); sets.push({ ...x, value: est.value }); }
+  }
+  const all = yearSessions(entry), last = Math.max(-1, ...passedIdx(data, entry));
+  return { entry, seq, lift, reps: testReps[lift], checkpoint: 'mid', any: true, later: false, changed: false, iso: isoDate(now), workoutId: null,
+    ahead: all.some((s, i) => i > last && s.seq === seq && s.ex.some(e => e.lift === lift && e.items.some(i2 => i2.kind === 'test'))),
+    sets: sets.sort((a, b) => b.value - a.value).slice(0, 6).map(({ value, ...x }) => x) };
+}
+// The last result of a lift, to be corrected: like a test, edit: true. null: none.
+export function lastTest(data, entry, lift, now = new Date()) {
+  const m = entry.year.maxes[lift].filter(x => x.atSeq).sort((a, b) => a.atSeq - b.atSeq).pop();
+  if (!m || testedYear(data, now) !== entry) return null;
+  const all = yearSessions(entry), done = doneOf(data, entry), planned = m.any ? -1 : all.findIndex(s => s.seq === m.atSeq && s.ex.some(e => e.lift === lift && e.items.some(i => i.kind === 'test')));
+  const w = data.workouts.find(x => x.id === m.workoutId) || done.get(planned), it = planned < 0 ? null : all[planned].ex.find(e => e.lift === lift).items.find(i => i.kind === 'test');
+  return { entry, seq: m.atSeq, lift, reps: testReps[lift], checkpoint: it ? it.checkpoint : 'mid', any: !!m.any, edit: true, later: false, changed: false, iso: m.dateISO || (w ? w.dateISO : null), workoutId: w ? w.id : null, sets: w ? workSets(w, liftExercise[lift]) : [] };
+}
+// Suggested attempts, from the max in force.
+export const attempts = (entry, seq, lift) => [...new Set(P.adaptation.testAttempts.map(a => E.weightFor(P, lift, E.activeMax(entry.year, lift, seq) * a, testReps[lift])))];
 // The result of the test of a week, or undefined.
 export const testAt = (entry, lift, seq) => entry.year.maxes[lift].find(m => m.atSeq === seq);
 // A result with the reps the program asked for and nothing left; the rest are estimates.
@@ -292,8 +382,8 @@ export function bestSet(lift, sets) {
 export const readTest = (entry, t) => E.recordTest(P, entry.year, t).result;
 // Writes the result. The new max is in force from the next week, or from the first
 // week without a workout of this lift when the result comes later. log: the
-// estimate from ordinary sets, always marked as one.
-export function saveTest(data, entry, { log = false, ...t }) {
+// estimate from ordinary sets, always marked as one. any: not the program's test.
+export function saveTest(data, entry, { log = false, any = false, ...t }) {
   const old = testAt(entry, t.lift, t.seq);
   const fromSeq = old ? old.fromSeq : Math.max(t.seq + 1, changeSeq(data, entry, t.lift, Math.max(-1, ...passedIdx(data, entry)) + 1));
   const { state, result } = E.recordTest(P, entry.year, { ...t, fromSeq, confirmed: true });
@@ -302,20 +392,20 @@ export function saveTest(data, entry, { log = false, ...t }) {
   const m = testAt(entry, t.lift, t.seq);
   if (!m.dateISO) delete m.dateISO;
   if (log) Object.assign(m, { kind: 'estimated', log: true });
-  markTest(entry, t.seq, t.lift, null);
+  if (any) m.any = true; else markTest(entry, t.seq, t.lift, null);
   return { ...result, fromSeq };
 }
 // The max before the test stays: nothing of the test is used.
-export function keepMax(entry, seq, lift, now = new Date()) {
-  entry.year.maxes[lift] = entry.year.maxes[lift].filter(m => m.atSeq !== seq);
-  markTest(entry, seq, lift, 'kept', now);
+export function keepMax(entry, seq, lift, now = new Date(), any = false) {
+  entry.year.maxes[lift] = entry.year.maxes[lift].filter(m => m.atSeq !== seq || !!m.any !== any);
+  if (!any) markTest(entry, seq, lift, 'kept', now);
 }
 // The result stays as it was typed, although the log says something else now.
 export function keepResult(entry, seq, lift) { const m = testAt(entry, lift, seq); if (m) delete m.workoutId; }
 
 // The weights of a lift in week seq with two maxes: [{ sets, reps, before, after }].
 export function compareWeek(data, entry, lift, seq, before, after) {
-  const state = yearState(data, entry), pos = state.sequence[seq - 1], out = [];
+  const state = { ...yearState(data, entry), hold: {} }, pos = state.sequence[seq - 1], out = [];
   if (!pos) return out;
   const at = value => ({ ...state, maxes: { ...state.maxes, [lift]: [{ value, fromSeq: 1, kind: 'start' }] } });
   const step = stepAt(entry, Infinity), kg = (it, m) => E.resolveItem(P, at(m), seq, it, step).load;
@@ -330,28 +420,16 @@ export function markTest(entry, seq, lift, how, now = new Date()) {
   if (rest.length) y.tests = rest; else delete y.tests;
 }
 
-// Working sets of the main exercise of a lift in the program's workouts, with the
-// reps that were planned: [{ seq, weight, reps, targetReps, rpe }].
-export function liftLogs(data, entry, lift, state = yearState(data, entry)) {
-  const all = yearSessions(entry), out = [];
-  for (const [i, w] of [...doneOf(data, entry)].sort((a, b) => a[0] - b[0])) {
-    const e = all[i] && all[i].ex.find(x => x.kind === 'year' && x.name === liftExercise[lift]);
-    if (!e) continue;
-    const { seq } = all[i], test = e.items.some(x => x.kind === 'test');
-    const plan = test ? [] : e.items.flatMap(it => Array(it.sets).fill({ kg: E.resolveItem(P, state, seq, it, stepAt(entry, i)).load, reps: it.repsMin }));
-    const sets = workSets(w, e.name);
-    // A set with less weight than planned, or left out, counts as missed.
-    sets.forEach((s, k) => out.push({ seq, weight: s.kg, reps: s.reps, targetReps: plan[k] ? (s.kg < plan[k].kg * 0.97 ? s.reps + 1 : plan[k].reps) : null, rpe: s.rpe ?? null }));
-    if (sets.length && sets.length < plan.length) out.push({ seq, weight: plan[sets.length].kg, reps: 0, targetReps: plan[sets.length].reps, rpe: null });
-  }
-  return out;
-}
+// Working sets of the main exercise of a lift in the program's workouts, with what
+// was planned: see setsVsPlan.
+export const liftLogs = (data, entry, lift, state = yearState(data, entry)) => [...doneOf(data, entry)].sort((x, y) => x[0] - y[0]).flatMap(([i, w]) => setsVsPlan(entry, i, w, lift, state));
 
 // Without a test: { value, from: { weight, reps, rpe } } from the sets of the last
 // three weeks with an RPE, or null.
 export const estimateWithoutTest = (data, entry, lift, seq) => E.estimateFromLogs(P, lift, seq, liftLogs(data, entry, lift));
 
-// Suggestions from the workouts since the last week: [{ lift, seq, type, value, reason }].
+// Suggestions from the workouts since the last week: [{ lift, seq, type, value,
+// reason, held }]. held: the weight that is not exceeded until the answer.
 export function suggestions(data, entry, now = new Date()) {
   const state = yearState(data, entry), rep = repeatable(data, entry);
   return YEAR_LIFTS.map(lift => {
@@ -360,7 +438,8 @@ export function suggestions(data, entry, now = new Date()) {
     // A test since then says more than the sets before it.
     if (entry.year.maxes[lift].some(m => m.atSeq >= seq) || openTests(data, now).some(t => t.lift === lift)) return null;
     const s = E.suggestAdjustment(P, state, lift, seq, logs);
-    return s && (s.type !== 'repeat-week' || rep === seq) ? { lift, seq, ...s } : null;
+    const held = Object.entries(state.hold[lift]).find(([q]) => Number(q) > seq);
+    return s && (s.type !== 'repeat-week' || rep === seq) ? { lift, seq, ...s, ...(held ? { held: held[1] } : {}) } : null;
   }).filter(Boolean);
 }
 export function answered(entry, s) { entry.year.seen = { ...entry.year.seen, [s.lift]: s.seq }; }
@@ -371,6 +450,9 @@ export function askExperience(data, entry) {
   const last = yearSessions(entry)[Math.max(-1, ...passedIdx(data, entry))];
   return !!last && ((last.phase === P.phases.length - 1 && last.week === P.weeksPerPhase) || last.phase === P.phases.length) && !(entry.year.asked || {}).experience;
 }
+// The note about the week as a whole that was not read yet, or ''.
+export const openNote = (data, entry) => ((entry.year.asked || {}).volume ? '' : weekNote(entry, currentSeq(data, entry)));
+export function noteRead(entry) { entry.year.asked = { ...entry.year.asked, volume: 'seen' }; }
 export function answerExperience(entry, v) { entry.year.asked = { ...entry.year.asked, experience: v }; }
 
 // ---- shifts ---------------------------------------------------------------------------------

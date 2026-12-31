@@ -88,7 +88,7 @@ const SOURCES = `
 s1|program|Nuckols bench 2× srednji, teden 1, 1. dan|Prepisano, serije, ponovitve in odstotek so enaki. PDF vsebuje samo tabele, brez avtorjeve razlage.
 s2|program|Empire Barbell Off Season Base Building, teden 1|{E}
 s3|own|Lastna zasnova|Največ ponovitev in najlažja teža v valu.{H} Prva dva tedna sta po 3 serije, da se količina dviguje postopno.
-s4|adapted|Nuckols bench 2× srednji, teden 1, 2. dan|Serije in ponovitve so prepisane. V izvirniku 12RM poiščeš na treningu. Tu je teža ocenjena vnaprej iz RTS tabele in 90 % maksa.
+s4|adapted|Nuckols bench 2× srednji, teden 1, 2. dan|Serije in ponovitve so prepisane. V izvirniku 12RM poiščeš na treningu. Tu je teža ocenjena vnaprej: 62 % je zaokrožena ocena, ker RTS tabela v programu sega samo do 10 ponovitev.
 s5|adapted|Nuckols bench 1× srednji, teden 1|Izvirnik je bench: 3×5 pri 80 %.{N} Serije, ponovitve in odstotki so enaki, računajo se iz maksa tekočega kroga.
 s6|adapted|Nuckols bench 1× srednji, teden 1|Izvirnik je bench: 3×8-10 pri 70 %.{N} Serije, ponovitve in odstotki so enaki, računajo se iz maksa tekočega kroga.
 s7|program|Nuckols bench 2× srednji, teden 2, 1. dan|Prepisano, serije, ponovitve in odstotek so enaki. PDF vsebuje samo tabele, brez avtorjeve razlage.
@@ -290,10 +290,14 @@ const ACCESSORIES = [
   ['d5', 'Hammer Curl Cable', '3x10-15', '2x10-15']
 ];
 
+// Light weeks: half the sets, rounded up, and no weight more than the last time.
+// Week 12: no accessories on the days before the tests that are still to come.
+const ACCESSORY_RULES = { lightWeeks: [4, 8, 12], lightSetsFactor: 0.5, testWeek: 12, skipInTestWeek: ['d1', 'd2', 'd3'], repsInReserve: [1, 3] };
+
 const ADAPTATION = {
   confirmIfGainOver: 0.075, confirmIfDropOver: 0.05, minTestRpe: 7, maxTestReps: 10,
   estimateDiscount: { base1: [{ repsTo: 3, factor: 1 }, { repsTo: 6, factor: 0.975 }, { repsTo: 10, factor: 0.95 }], base8: [{ repsTo: 5, factor: 0.975 }, { repsTo: 10, factor: 1 }] },
-  early: { gainRatio: 1.04, dropRatio: 0.95, raiseBy: 0.025, lowerBy: 0.05, weeksInRow: 2, cooldownWeeks: 3 },
+  early: { gainRatio: 1.04, dropRatio: 0.95, raiseBy: 0.025, lowerBy: 0.05, weeksInRow: 2, cooldownWeeks: 3, minRpe: 8, maxReps: { base1: 6, base8: 10 } },
   magOrt: { kgPerStep: 2.5, amrapTarget: 8 },
   testAttempts: [0.9, 0.95, 1]
 };
@@ -343,10 +347,11 @@ function readWeek(line, phaseId) {
 const readSets = t => { const [, sets, min, max] = /^(\d+)x(\d+)?(?:-(\d+))?$/.exec(t); return { sets: Number(sets), repsMin: min ? Number(min) : null, repsMax: min ? Number(max || min) : null }; };
 
 export const YEAR_PROGRAM = {
-  id: 'moc-2027', name: 'Program moči 2027', weeksPerPhase: 12, startISO: '2027-01-18',
+  id: 'moc-2027', revision: 2, name: 'Program moči 2027', weeksPerPhase: 12, startISO: '2027-01-18',
   days: DAYS, lifts: LIFTS, adaptation: ADAPTATION, rpeTable: RPE_TABLE,
   phases: PHASES.map(p => ({ id: p.id, name: p.name, programs: p.programs, weeks: p.text.trim().split('\n').map(l => readWeek(l, p.id)) })),
   accessories: ACCESSORIES.map(([day, exercise, odd, even, note]) => ({ day, exercise, odd: readSets(odd), even: readSets(even), note: note || '' })),
+  accessoryRules: ACCESSORY_RULES,
   sources: Object.fromEntries(SOURCES.trim().split('\n').map(l => {
     const [id, type, from, why] = l.split('|');
     return [id, { type, from, why: why.replace(/\{(\w)\}/g, (m, k) => PARTS[k]) }];
