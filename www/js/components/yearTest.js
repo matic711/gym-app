@@ -4,6 +4,8 @@ import { store } from '../state.js';
 import { programsOf, saveYearTest, dropYearTest } from '../programs.js';
 import { liftName, liftExercise, testReps, isYear, yearById, openTests, testNow, lastTest, attempts, bestSet, readTest, keepResult, markTest, estimateWithoutTest, compareWeek, target, asTest, setText, setGoal, higherGoal, goalMax, suggestions, answered, setYearMax, repeatWeek, repeatable, askExperience, answerExperience, openNote, noteRead, yearSessions, passedIdx, weekText, YEAR, YEAR_LIFTS } from '../yearState.js';
 import { activeMax } from '../yearEngine.js';
+import { box, btn, weekCards, wireWeekCards } from './yearWeek.js';
+import { openYearStart } from './yearStart.js';
 import { openSheet, sheetBtn, toast } from './dialog.js';
 import { escapeHtml, fmtDate, fmtKg, fromIso, toNum, validKg } from '../util.js';
 
@@ -135,11 +137,6 @@ export function openLastTest(entry, lift) { const t = lastTest(store.data, entry
 
 // ---- cards ------------------------------------------------------------------------------
 
-const box = (title, body, buttons) => `<section style="background: var(--accentSoft); border-radius: 22px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accentText)">Program moči 2027</div>
-<div style="font-size: 16px; font-weight: 700">${title}</div>${body ? text(body, 'var(--text)') : ''}
-<div style="display: flex; flex-wrap: wrap; gap: 8px">${buttons}</div></section>`;
-const btn = (act, key, label, primary) => `<button type="button" data-year="${act}" data-of="${key}" style="min-height: 44px; padding: 4px 14px; border: 0; border-radius: 12px; background: ${primary ? 'var(--accent)' : 'var(--card)'}; color: ${primary ? 'var(--onAccent)' : 'var(--text)'}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">${label}</button>`;
 const REASONS = {
   'missed-once': 'Manjkale so načrtovane ponovitve. Teden lahko ponoviš ali greš naprej.',
   'missed-twice': 'Načrtovane ponovitve so manjkale dva tedna zapored.',
@@ -148,8 +145,8 @@ const REASONS = {
 };
 
 // Everything in the program that waits for an answer, for Domov and the overview.
-export function yearCards(data) {
-  const entry = programsOf(data).active, out = [];
+export function yearCards(data, home = false) {
+  const entry = programsOf(data).active, out = [weekCards(data, home)];
   for (const t of openTests(data)) {
     const k = `${t.seq}:${t.lift}`, name = `${liftName(t.lift)}, ${t.reps}RM`;
     if (t.changed) out.push(box(`Test je spremenjen: ${name}`, `Serija ${resultText(t.entry, t.seq, t.lift)} ni več v treningu. Popravi rezultat ali ga pusti.`, btn('test', k, 'Preglej rezultat', true)));
@@ -172,6 +169,7 @@ export function wireYearCards(root) {
   const on = (act, fn) => root.querySelectorAll(`[data-year="${act}"]`).forEach(b => b.addEventListener('click', () => fn(b.dataset.of)));
   const entry = () => programsOf(store.data).active;
   const suggestion = k => suggestions(store.data, entry()).find(s => `${s.seq}:${s.lift}` === k);
+  wireWeekCards(root, { edit: openYearStart });
   on('test', k => { const t = openTests(store.data).find(x => `${x.seq}:${x.lift}` === k); if (t) openTest(t); });
   on('no', k => { const s = suggestion(k); if (s) { answered(entry(), s); store.save(); } });
   on('accept', k => {

@@ -2,7 +2,7 @@
 // they went, and every week with its weights.
 import { store } from '../state.js';
 import { programsOf, programWorkouts } from '../programs.js';
-import { YEAR, YEAR_LIFTS, YEAR_KEY, isYear, yearSessions, yearState, yearExercise, passedIdx, standing, asTest, setText, testReps, liftName, isTest, weekDates, weekText, repeatsText, weekNote, openNote, currentSeq, lastTest } from '../yearState.js';
+import { YEAR, YEAR_LIFTS, YEAR_KEY, isYear, yearSessions, yearState, yearExercise, passedIdx, standing, asTest, setText, testReps, liftName, isTest, weekDates, weekText, repeatsText, weekNote, openNote, currentSeq, lastTest, sessionTitle } from '../yearState.js';
 import { phaseWeek } from '../yearEngine.js';
 import { comingSessions } from '../weekPlan.js';
 import { yearChartHtml, wireYearCharts, phaseName } from '../components/yearChart.js';
@@ -19,7 +19,6 @@ const signed = v => `${v < 0 ? '−' : '+'}${kg1(Math.abs(v))}`;
 const base = l => `${YEAR.lifts[l].baseReps}RM`;
 const day = iso => fmtDateShort(fromIso(iso));
 const act = (attr, l, label) => `<button type="button" ${attr}="${l}" style="min-height: 40px; padding: 4px 12px; border: 0; border-radius: 12px; background: var(--accentSoft); color: var(--accentText); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0">${label}</button>`;
-const DAY_ORDER = Object.fromEntries(YEAR.days.map((d, i) => [d.id, i + 1]));
 
 // "4 × 5 @ 80, 2 × 3 @ 85 kg" of what was really done.
 function doneText(sets) {
@@ -34,7 +33,7 @@ function nowHtml(data, entry, seq, dates, coming) {
   const from = dates(seq), last = Math.max(-1, ...passedIdx(data, entry));
   const rows = all.map((s, i) => [s, i]).filter(([s]) => s.seq === seq).map(([s, i]) => {
     const state = done.has(i) ? `<span style="color: var(--good)">✓ ${day(done.get(i))}</span>` : skipped.has(i) ? 'preskočen' : when.has(i) ? day(when.get(i)) : s.optional ? (i < last ? 'izpuščen' : 'po želji') : '';
-    return `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 7px"><span style="font-weight: 600; min-width: 0">${DAY_ORDER[s.day]}. ${escapeHtml(s.name)}${s.test ? ' · test' : ''}</span><span style="flex-shrink: 0; color: var(--text2)">${state}</span></div>`;
+    return `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 7px"><span style="font-weight: 600; min-width: 0">${escapeHtml(sessionTitle(s))}${s.test ? ' · test' : ''}</span><span style="flex-shrink: 0; color: var(--text2)">${state}</span></div>`;
   }).join('');
   const note = openNote(data, entry) ? '' : weekNote(entry, seq); // unread: its card is above
   const seg = y.sequence.reduce((a, s, i) => { a[s.phase - 1].n++; if (i < seq - 1) a[s.phase - 1].done++; return a; }, YEAR.phases.map(() => ({ n: 0, done: 0 })));
@@ -43,8 +42,7 @@ function nowHtml(data, entry, seq, dates, coming) {
 ${small(`Teden ${pos.week} od ${YEAR.weeksPerPhase}${pos.repeat ? ' (ponovitev)' : ''} · ${day(from)}–${fmtDateShort(addDays(fromIso(from), 6))}${repeats ? ` · ${repeatsText(repeats)}` : ''}`)}</div>
 <div role="img" aria-label="Opravljeno ${seq - 1} od ${y.sequence.length} tednov" style="display: flex; gap: 3px">${seg.map(s => `<div style="flex: ${s.n} 1 0; height: 8px; border-radius: 4px; background: var(--accentSoft); overflow: hidden"><div style="width: ${s.n ? s.done / s.n * 100 : 0}%; height: 8px; background: var(--accent)"></div></div>`).join('')}</div>
 <div style="display: flex; flex-direction: column; gap: 7px">${rows}</div>
-${note ? small(note, 'var(--text)') : ''}
-${small('5. dan je po želji in ne zadrži naslednjega tedna.')}`);
+${note ? small(note, 'var(--text)') : ''}`);
 }
 
 const VERSUS = { ahead: 'pred načrtom', behind: 'za načrtom', 'on-plan': 'po načrtu' };
@@ -90,7 +88,7 @@ function weekHtml(data, entry, seq, state) {
     }).join('');
     const rest = s.ex.filter(e => e.kind !== 'year');
     return `<div style="display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding: 8px 0">
-<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 700">${DAY_ORDER[s.day]}. ${escapeHtml(s.name)}${s.test ? ' · test' : ''}</span><span style="font-size: 12px; flex-shrink: 0; color: ${w ? 'var(--good)' : 'var(--text2)'}">${w ? `✓ ${day(w.dateISO)}` : skipped.has(i) ? 'preskočen' : s.optional ? 'po želji' : ''}</span></div>
+<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span style="font-weight: 700; min-width: 0">${escapeHtml(sessionTitle(s))}${s.test ? ' · test' : ''}</span><span style="font-size: 12px; flex-shrink: 0; color: ${w ? 'var(--good)' : 'var(--text2)'}">${w ? `✓ ${day(w.dateISO)}` : skipped.has(i) ? 'preskočen' : s.optional ? 'po želji' : ''}</span></div>
 ${main}${s.rest.map(r => line({ name: r.exercise }, 'ta teden počiva')).join('')}
 ${rest.length ? small(`Pomožne: ${rest.map(e => `${escapeHtml(e.name)} ${e.sets}${e.min == null ? ' s.' : ` × ${e.min === e.max ? e.min : `${e.min}–${e.max}`}`}`).join(', ')}`, undefined, 12) : ''}
 </div>`;

@@ -4,14 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { YEAR_PROGRAM as P } from '../www/js/yearProgram.js';
 import * as E from '../www/js/yearEngine.js';
+import { oldItems } from '../www/js/yearOld.js';
 import VECTORS from './support/yearVectors.json';
 
 const MAXES = { bench: 100, deadlift: 180, ohp: 62.5, hack: 140 }, GOALS = { bench: 115, deadlift: 205, ohp: 70, hack: 165 };
-const fresh = () => E.createState(P, { maxes: MAXES, goals: GOALS });
+const fresh = () => E.createState(P, { maxes: MAXES, goals: GOALS, homeRack: true });
 const at = (phase, week) => (phase - 1) * 12 + week;
 const from = (s, lift, value, fromSeq) => E.setMax(s, lift, { value, fromSeq, kind: 'tested' });
 const tested = (s, lift, seq, weight, reps, more = {}) => E.recordTest(P, s, { lift, seq, weight, reps, confirmed: true, ...more }).state;
-const loads = (s, step) => s.sequence.map((_, i) => E.resolveWeek(P, s, i + 1, step).sessions.flatMap(x => x.items).filter(i => i.kind === 'work').map(i => i.load));
+// The separate calculation lists the sets in the order of the days of before.
+const loads = (s, step) => s.sequence.map((_, i) => Object.values(oldItems(E.resolveWeek(P, s, i + 1, step).sessions)).flat().filter(i => i.kind === 'work').map(i => i.load));
 
 test('the program: 4 phases of 12 weeks, known lifts and sources', () => {
   const items = P.phases.flatMap(p => p.weeks.flatMap(w => w.sessions.flatMap(s => s.items)));

@@ -38,12 +38,12 @@ export function sessionChoices(data, w, now = new Date()) {
     const days = liftDays(data, r.lift), until = isoDate(addDays(now, 20));
     const items = list.slice(0, COUNT).map((idx, i) => {
       const p = planOf(data, r, idx);
-      // Leaving out the fifth day of the one-year program is not a skipped session.
+      // Leaving out a day by choice is not a skipped session.
       const skips = r.kind === 'lift' ? leftOut(r.entry, idx, list.slice(0, i)) : list.slice(0, i).filter(x => !(n.sessions && n.sessions[x].optional));
-      const after = list.find(x => (r.kind === 'lift' ? x !== idx && !skips.includes(x) : x > idx && !(n.sessions && n.sessions[x].optional && !n.fiveDays)));
+      const after = list.find(x => (r.kind === 'lift' ? x !== idx && !skips.includes(x) : x > idx && !(n.sessions && n.sessions[x].optional)));
       // As if this session was done today.
       const one = n.sessions && n.sessions[idx].optional ? 0 : 1;
-      const [day] = after == null ? [] : placeSessions({ ...n, thisWeek: n.thisWeek + one, last: isoDate(now), lastIdx: idx, count: n.count + 1 }, days, r.kind === 'full' ? n.prog.days : n.prog.perWeek, [after], now, until);
+      const [day] = after == null ? [] : placeSessions({ ...n, thisWeek: n.thisWeek + one, last: isoDate(now), ...(n.sessions ? { on: { ...n.on, [n.sessions[idx].day]: isoDate(now) } } : {}), count: n.count + 1 }, days, r.kind === 'full' ? n.prog.days : n.prog.perWeek, [after], now, until);
       return {
         idx, where: sessionWhere(r, idx), exercises: p ? p.exercises.map(e => ({ name: e.name, title: e.title || '' })) : [],
         skips, next: after == null ? null : { where: sessionWhere(r, after), iso: day ? day.iso : null }

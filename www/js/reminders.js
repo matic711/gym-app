@@ -1,6 +1,8 @@
 // Decides what the user still has to log. Used both for the "Za vpisati" card
 // on Domov and for scheduling phone notifications (notifications.js).
 import { isoDate, addDays, fromIso, startOfWeek, dowMon, daysAgo } from './util.js';
+import { todayPlan } from './weekPlan.js';
+import { isYear } from './yearState.js';
 
 const DAY_MS = 86400000;
 
@@ -68,6 +70,13 @@ export function trainingNeed(data, date) {
   if (!goal) return null;
   const iso = isoDate(date);
   if (data.workouts.some(w => w.dateISO === iso)) return null;
+  // The one-year program itself says on which days there is a session.
+  const year = (data.programs || {}).active;
+  if (isYear(year) && year.startISO <= iso) {
+    const { tpl, parts } = todayPlan(data, date), full = parts.find(p => p.kind === 'full' && !p.blocked);
+    if (full) return { urgent: true, reason: `Na vrsti: ${full.n.sess.name}` };
+    return tpl || parts.some(p => !p.blocked) ? { urgent: false, reason: 'Danes je trening po tedenskem planu' } : null;
+  }
 
   const weekStartIso = isoDate(startOfWeek(date));
   const doneThisWeek = data.workouts.filter(w => w.dateISO >= weekStartIso && w.dateISO < iso).length;

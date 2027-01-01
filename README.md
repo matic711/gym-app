@@ -87,13 +87,19 @@ preden se začne. Program za en dvig se ponavlja, zato je prikazan za leto napre
 - Teže so iz zdajšnjih maksov. Kjer jih določijo prejšnji treningi, je teža samo pri prvem, brez maksa pa je ni.
 
 ## Program moči 2027 (`www/js/yearProgram.js`, `yearEngine.js`, `yearState.js`)
-Enoletni program za bench, mrtvi dvig, OHP in hack squat (4 faze po 12 tednov, 4 dnevi na teden, peti po želji).
+Enoletni program za bench, mrtvi dvig, OHP in hack squat (4 faze po 12 tednov, 5 dni na teden, prvi doma).
 V knjižnici programov je med celotnimi programi, zaslon `leto` je njegov pregled.
 - Teže prihodnjih treningov se vedno računajo iz maksa, ki velja za tisti teden. Opravljeni treningi obdržijo svoje.
 - Test velja od naslednjega tedna. Rezultat, ki je več kot 7,5 % višji ali 5 % nižji, je treba najprej potrditi.
 - Brez testa ostane prejšnji max ali se uporabi ocena iz dnevnika, ki je v pregledu in na grafu vedno označena.
 - Med testi aplikacija samo predlaga (dvig, znižanje, ponovitev tedna), sama ne spremeni ničesar.
-- Izpuščen trening počaka, datumi se zamaknejo sami.
+- Izpuščen trening počaka, datumi se zamaknejo sami. Kjer je med dnevi potreben premor, ga plan upošteva; če začneš
+  prej, aplikacija to samo pove.
+- „Rack doma“: brez racka z varnostnimi prečkami lažjega benča doma ni, pride v fitnes. Sprememba velja od naslednjega
+  tedna. Teden ima lahko tudi 4 ali 3 treninge, glavni dvigi se premaknejo in ne odpadejo.
+- Začetek je lahko kasnejši ponedeljek (`yearWaiting.js`). Do takrat ostanejo programi, plan, 1RM in cilj nespremenjeni.
+- Treningi programa so v podatkih zapisani z zaporedno številko, zato se seznam že začetih tednov ne sme spremeniti:
+  tedni, ki so bili trenirani po starem razporedu dni, ga obdržijo (`yearOld.js`, `adoptLayout`).
 - `yearProgram.js` so podatki, `yearEngine.js` čist izračun, `yearState.js` povezava s podatki aplikacije.
   Začetni maksi in cilji so samo na telefonu.
 

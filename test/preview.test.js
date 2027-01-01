@@ -7,7 +7,7 @@ import { FULL_PROGRAMS, CORE, startFullProgram, startYearProgram, fullProgramByK
 import { LIFT_PROGRAMS, startLiftProgram, stopLiftProgram, activeLiftPrograms } from '../www/js/liftPrograms.js';
 import { stopProgram } from '../www/js/experiment.js';
 import { planAhead, setLiftDays, DAY_SHORT } from '../www/js/weekPlan.js';
-import { YEAR_KEY, YEAR_LIFTS } from '../www/js/yearState.js';
+import { YEAR_KEY, YEAR_LIFTS, SUGGESTED_DAYS } from '../www/js/yearState.js';
 import { addDays, isoDate } from '../www/js/util.js';
 import { person } from './support/person.js';
 
@@ -54,20 +54,22 @@ test('programi po dvigih: ponavljajo se eno leto', () => {
 });
 
 test('enoletni program: vseh 48 tednov po fazah', () => {
-  const data = JSON.parse(free), real = JSON.parse(free), oneRm = { bench: 100, deadlift: 170, ohp: 62.5, hack: 120 }, goalKg = { bench: 115, deadlift: 200, ohp: 70, hack: 150 }, startISO = '2027-01-18', days = [0, 2, 3, 5];
-  const p = previewProgram(data, 'full', YEAR_KEY, { oneRm, goalKg, startISO, days }, now);
+  const data = JSON.parse(free), real = JSON.parse(free), oneRm = { bench: 100, deadlift: 170, ohp: 62.5, hack: 120 }, goalKg = { bench: 115, deadlift: 200, ohp: 70, hack: 150 }, startISO = '2027-01-18', days = SUGGESTED_DAYS, homeRack = true;
+  const p = previewProgram(data, 'full', YEAR_KEY, { oneRm, goalKg, startISO, days, homeRack }, now);
   assert.equal(JSON.stringify(data), free);
   assert.deepEqual(p.groups.map(g => g.weeks.length), [12, 12, 12, 12]);
   assert.equal(p.startISO, startISO);
-  startYearProgram(real, { maxes: oneRm, goalKg, startISO }, now); setLiftDays(real, 'full', days);
+  startYearProgram(real, { maxes: oneRm, goalKg, startISO, homeRack }, now); setLiftDays(real, 'full', days);
   const a = shown(p), b = planned(real, 'full', p.endISO);
   assert.deepEqual(a.map(s => [s.iso, s.test]), b.map(s => [s.iso, s.test]));
-  assert.equal(a.length, 48 * 4);
+  assert.equal(a.length, 48 * 5 - 4, 'v 12. tednu dneva za hrbet ni');
   const main = s => s.exercises.filter(e => /bench press|deadlift|overhead press|hack/i.test(e.name) && !/romanian|incline|close/i.test(e.name)).map(e => `${e.name} ${e.title}`);
   assert.deepEqual(a.map(main), b.map(main));
-  assert.ok(p.sessions.some(s => s.optional && !s.iso), 'peti dan je v seznamu brez datuma');
-  const five = previewProgram(data, 'full', YEAR_KEY, { oneRm, goalKg, startISO, days: [0, 2, 3, 5, 6] }, now);
-  assert.ok(five.sessions.some(s => s.optional && s.iso));
+  assert.ok(p.sessions.every(s => s.iso), 'vsak trening ima datum');
+  assert.match(p.sessions[0].name, /· doma$/);
+  // Brez racka je lažji bench v fitnesu; dokler ni odgovora, je prikazan program, kot je napisan.
+  const names = o => { const x = previewProgram(data, 'full', YEAR_KEY, { oneRm, goalKg, startISO, days, ...o }, now); return [0, 4].map(i => x.exercises(i).some(e => /Close-grip Bench/.test(e.name))); };
+  assert.deepEqual([names({ homeRack: true }), names({ homeRack: false }), names({})], [[true, false], [false, true], [true, false]]);
 });
 
 test('brez maksa ni izmišljenih tež', () => {

@@ -1,6 +1,7 @@
 import { store } from '../state.js';
 import { escapeHtml, isoDate, addDays, startOfWeek, fromIso, fmtDateShort } from '../util.js';
-import { DAY_NAMES, weekPlanOf, plannableLifts, liftDays, planAhead, planConfigured } from '../weekPlan.js';
+import { DAY_NAMES, weekPlanOf, plannableLifts, liftDays, planConfigured } from '../weekPlan.js';
+import { scheduleAhead, waitingYear } from '../yearWaiting.js';
 import { openMove } from '../components/moveSheet.js';
 
 let tab = null;      // 'razpored' | 'dnevi' — kept while the app runs
@@ -14,13 +15,14 @@ function tabsHtml(current) {
   return `<div role="tablist" style="display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--fill)">${b('razpored', 'Razpored')}${b('dnevi', 'Dnevi v tednu')}</div>`;
 }
 
-function itemHtml(it) {
+// soon: of a program that has not begun yet, so nothing in it can be moved.
+function itemHtml(it, soon) {
   const rows = it.exercises.map(e => `<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 5px">
 <span style="font-weight: 600; min-width: 0">${escapeHtml(e.name)}</span>
 <span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span>
 </div>`).join('');
   return `<div style="display: flex; flex-direction: column; gap: 4px">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="${capsLabel}; color: var(--accentText); min-width: 0">${escapeHtml(it.head)}${it.test ? ' · test' : ''}</span><button type="button" data-move="${it.lift}" data-ord="${it.ord}" style="min-height: 40px; margin: -8px -6px -8px 0; padding: 0 6px; border: 0; background: transparent; color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0; cursor: pointer">Prestavi</button></div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="${capsLabel}; color: var(--accentText); min-width: 0">${escapeHtml(it.head)}${it.test ? ' · test' : ''}</span>${soon ? '' : `<button type="button" data-move="${it.lift}" data-ord="${it.ord}" style="min-height: 40px; margin: -8px -6px -8px 0; padding: 0 6px; border: 0; background: transparent; color: var(--accentText); font: inherit; font-size: 14px; font-weight: 600; flex-shrink: 0; cursor: pointer">Prestavi</button>`}</div>
 <div style="font-size: 13px; color: var(--text2)">${escapeHtml(it.where)}${it.moved ? ' · prestavljeno' : ''}</div>
 ${rows}
 </div>`;
@@ -28,7 +30,7 @@ ${rows}
 
 function dayHtml(data, d, todayIso) {
   const date = fromIso(d.iso);
-  const isToday = d.iso === todayIso;
+  const isToday = d.iso === todayIso, waiting = waitingYear(data), soon = !!waiting && waiting.startISO <= d.iso;
   const head = `<div style="display: flex; align-items: baseline; gap: 8px">
 <span style="font-size: 16px; font-weight: 700">${DAY_NAMES[d.dayIndex]}</span>
 <span style="font-size: 13px; color: var(--text2)">${fmtDateShort(date)}</span>
@@ -53,7 +55,7 @@ ${isToday ? `<span style="margin-left: auto; font-size: 12px; font-weight: 600; 
   return `<section style="${cardStyle}${isToday ? '; outline: 2px solid var(--accent); outline-offset: -2px' : ''}">
 ${head}
 ${done}
-${d.items.map(itemHtml).join('')}
+${d.items.map(it => itemHtml(it, soon)).join('')}
 ${tpl}
 </section>`;
 }
@@ -63,7 +65,7 @@ function scheduleHtml(data) {
   const todayIso = isoDate(now);
   const weeks = 2 + extraWeeks;
   const until = isoDate(addDays(startOfWeek(now), weeks * 7 - 1));
-  const days = planAhead(data, now, until);
+  const days = scheduleAhead(data, now, until);
   const lifts = plannableLifts(data);
   const unplanned = lifts.filter(l => !liftDays(data, l.lift).length);
   const parts = [];

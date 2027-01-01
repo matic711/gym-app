@@ -5,6 +5,7 @@ import { openSheet, sheetBtn, toast } from './dialog.js';
 import { escapeHtml, isoDate, fromIso, addDays, startOfWeek, dowMon, daysApart, fmtDate, dayStr, DOW_SHORT } from '../util.js';
 import { DAY_NAMES, comingSessions, moveSession, liftDays, nextOrd } from '../weekPlan.js';
 import { runningPrograms, sessionWhere } from '../programAdmin.js';
+import { isYear, tooSoon, gapText } from '../yearState.js';
 import { openSessions } from '../sessionPick.js';
 
 const TO_DAY = ['ponedeljek', 'torek', 'sredo', 'četrtek', 'petek', 'soboto', 'nedeljo'];
@@ -35,6 +36,9 @@ export function openMove(slot, ord) {
     inner: () => {
       const list = preview(pick === (cur && cur.iso) ? undefined : pick), i = list.findIndex(s => s.ord === ord), after = list.slice(i + 1, i + 4);
       const days = new Set(list.map(s => s.iso)), last = i > 0 ? list[i - 1].iso : r.last;
+      // The one-year program says how many days off each session needs.
+      const soon = isYear(r.entry) ? tooSoon(store.data, r.entry, idx, fromIso(pick), list.slice(0, Math.max(0, i))) : null;
+      const note = soon ? `${escapeHtml(gapText(soon.from, soon.to, soon.days))} Trening lahko vseeno prestaviš.` : !isYear(r.entry) && last && daysApart(last, pick) === 1 ? 'To je dan po prejšnjem treningu tega programa.' : '';
       const cells = Array.from({ length: 28 }, (_, k) => {
         const d = addDays(from, k), iso = isoDate(d), on = iso === pick, off = iso < first;
         const look = on ? 'background: var(--accent); color: var(--onAccent)' : off ? 'background: transparent; color: var(--text2); opacity: 0.45' : 'background: var(--card); color: var(--text)';
@@ -42,7 +46,7 @@ export function openMove(slot, ord) {
       }).join('');
       return `<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">${escapeHtml(r.name)}</span>${small(`${escapeHtml(sessionWhere(r, idx))} · ${cur ? `zdaj ${dayStr(cur.iso, now)}` : 'brez dneva v planu'}`)}</div>
 <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">${DOW_SHORT.map(d => `<span aria-hidden="true" style="text-align: center; font-size: 12px; font-weight: 600; color: var(--text2)">${d}</span>`).join('')}${cells}</div>
-${last && daysApart(last, pick) === 1 ? small('To je dan po prejšnjem treningu tega programa.', 'var(--mood)') : ''}
+${note ? small(note, 'var(--mood)') : ''}
 ${after.length ? `<div style="background: var(--card); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text2)">Za tem</span>${after.map(s => `<span style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px"><span>${escapeHtml(sessionWhere(r, s.idx))}</span><span style="color: var(--text2); text-align: right">${dayStr(s.iso, now)}</span></span>`).join('')}</div>` : liftDays(store.data, slot).length ? '' : small('Program nima dni v tedenskem planu, zato naslednjih treningov ne razporedi sam.')}
 ${sheetBtn('save', cur && pick === cur.iso ? 'Izberi drug dan' : pick === today ? 'Prestavi na danes' : `Prestavi na ${TO_DAY[dowMon(fromIso(pick))]}, ${fmtDate(fromIso(pick))}`, 'primary').replace('<button', cur && pick === cur.iso ? '<button disabled' : '<button')}
 ${cur && cur.moved ? sheetBtn('plan', 'Vrni na dan iz plana') : ''}${at <= 0 ? sheetBtn('past', 'Ta trening je že opravljen') : ''}${sheetBtn('cancel', 'Prekliči', 'quiet')}`;

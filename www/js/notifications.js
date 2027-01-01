@@ -4,7 +4,8 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { isoDate, addDays, dowMon, startOfWeek } from './util.js';
-import { trainingNeed, REMIND_TIMES, morningTime, morningDone } from './reminders.js';
+import { trainingNeedOn } from './yearWaiting.js';
+import { REMIND_TIMES, morningTime, morningDone } from './reminders.js';
 
 const ID_BASE = 1000;
 const ID_SPAN = 100;
@@ -68,7 +69,7 @@ export function planNotifications(data, now = new Date()) {
       }
     }
     if (t.remindTraining !== false && !(d === 0 && data.activeWorkout)) {
-      const need = trainingNeed(data, day);
+      const need = trainingNeedOn(data, day);
       if (need) out.push({ id: ID_BASE + d * 10 + 8, title: need.urgent ? 'Danes je dan za trening' : 'Čas je za trening', body: need.reason + '.', at: at(day, REMIND_TIMES.training) });
     }
     if (t.reportWeekly !== false && dowMon(day) === 6) {

@@ -12,6 +12,7 @@ import { openOneRm } from '../components/oneRm.js';
 import { openStartSheet, startRm } from '../components/startSheet.js';
 import { openYearStart, yearDefaults } from '../components/yearStart.js';
 import { openPreview } from '../components/previewSheet.js';
+import { mayStart, weekCards, wireWeekCards } from '../components/yearWeek.js';
 import { openReceive } from '../components/shareSheets.js';
 import { SUGGESTED_DAYS } from '../yearState.js';
 import { DAY_SHORT, liftDays, setLiftDays, applyTodayProgram, partLabel } from '../weekPlan.js';
@@ -63,7 +64,7 @@ ${small(`${escapeHtml(n.prog.origin)} · ${n.prog.days}× na teden · začetek $
 ${photoHint}
 <div style="background: var(--fill); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
 <div style="font-size: 12px; color: var(--text2)">Naslednji trening${n.test ? ' · testni teden' : ''}</div>
-<div style="font-size: 17px; font-weight: 700">${escapeHtml(n.sess.name)}</div>
+<div style="font-size: 17px; font-weight: 700">${escapeHtml(n.sess.name)}${n.sess.place ? ` · ${n.sess.place}` : ''}</div>
 ${pr.exercises.map(e => `<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 6px"><span style="font-weight: 600; min-width: 0">${escapeHtml(e.name)}</span><span style="color: var(--text2); text-align: right">${escapeHtml(e.title)}</span></div>`).join('')}
 ${n.blocked ? small(n.blocked, 'var(--mood)') : ''}
 </div>
@@ -320,6 +321,7 @@ Nazaj
 ${link('receive', 'Dodaj s kodo QR ›')}
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">${small('Tvoj 1RM v kg (tapni za urejanje)')}${oneRmTiles(data)}</div>
+${weekCards(data)}
 ${liftHtml(data)}
 ${n ? activeHtml(data, n, showAll) : ''}
 ${libraryHtml(data, showLib, !!st.active)}
@@ -385,6 +387,7 @@ export function mount(root, ctx) {
     root.querySelector('[data-action="receive"]').addEventListener('click', () => openReceive(ctx.navigate));
     root.querySelectorAll('[data-edit-rm]').forEach(b => b.addEventListener('click', () => openOneRm({ focus: b.dataset.editRm })));
     wireTools(root);
+    wireWeekCards(root, { edit: openYearStart });
     root.querySelectorAll('[data-action="start"]').forEach(b => b.addEventListener('click', () => openStart(fullProgramByKey(b.dataset.key))));
     root.querySelectorAll('[data-action="startLift"]').forEach(b => b.addEventListener('click', () => openLiftStart(liftProgramByKey(b.dataset.key))));
     root.querySelectorAll('[data-action="preview"]').forEach(b => b.addEventListener('click', () => previewFromList(b.dataset.kind, b.dataset.key)));
@@ -453,13 +456,13 @@ export function mount(root, ctx) {
       store.save();
     });
     root.querySelector('[data-action="photoNow"]')?.addEventListener('click', () => openPhotoAdd({ dateISO: isoDate(new Date()) }));
-    root.querySelector('[data-action="startSession"]')?.addEventListener('click', () => {
+    root.querySelector('[data-action="startSession"]')?.addEventListener('click', async () => {
       const d = store.data;
       if (d.activeWorkout) {
         if (!confirm('Trening že teče. Ga zavržem in začnem trening programa?')) { ctx.navigate('nov'); return; }
       }
       const n = nextFullSession(d);
-      if (!n || n.blocked) return;
+      if (!n || n.blocked || !(await mayStart(n.idx))) return;
       const w = workoutForSession(d, n, uid);
       const added = applyTodayProgram(d, w, new Date(), uid);
       if (added.length) w.name = [w.name, ...added.map(partLabel)].join(' + ');

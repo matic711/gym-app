@@ -316,9 +316,10 @@ function suggestFrom(data, hist, rule, now) {
   const lastReps = last.sets.map(s => s.reps);
   // Double progression works with a fixed number of sets: extra sets don't
   // count, missing ones mean the top of the range isn't reached yet.
+  // setsOf: how many a program asked for that time, when it changes them by weeks.
   const n = rule.dp ? rule.sets : lastReps.length;
-  const missing = Math.max(0, n - lastReps.length);
-  const reps = rule.dp ? [...lastReps.slice(0, n), ...Array(missing).fill(lastReps[lastReps.length - 1])] : lastReps;
+  const missing = Math.max(0, Math.min(n, (rule.dp && rule.setsOf && rule.setsOf(session)) || n) - lastReps.length);
+  const reps = rule.dp ? [...lastReps.slice(0, n), ...Array(Math.max(0, n - lastReps.length)).fill(lastReps[lastReps.length - 1])] : lastReps;
   const total = reps.reduce((a, b) => a + b, 0);
   const lastText = `${last.top ? fmt(last.top) + ' kg' : 'lastna teža'} × ${lastReps.join(', ')}`;
   const range = `${rule.min}–${rule.max}`;
@@ -326,7 +327,7 @@ function suggestFrom(data, hist, rule, now) {
   const result = (type, kg, targets, title, reason) => {
     const plan = rule.dp ? dpPlan(session, last.top, kg, targets, rule) : planFrom(session, last.top, kg, targets, rule);
     // Reps still missing before the weight goes up (all sets at the top of the range).
-    const toGo = type === 'up' || type === 'hold' ? 0 : Array.from({ length: n }, (_, i) => Math.max(0, topReps - (lastReps[i] || 0))).reduce((a, b) => a + b, 0);
+    const toGo = type === 'up' || type === 'hold' ? 0 : Array.from({ length: n }, (_, i) => Math.max(0, topReps - ((missing ? lastReps[i] : reps[i]) || 0))).reduce((a, b) => a + b, 0);
     return { type, kg, reps: targets, sets: n, plan, rule, title, reason, last: lastText, toGo, nextKg: last.top + rule.step };
   };
 

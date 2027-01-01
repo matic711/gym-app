@@ -14,7 +14,7 @@ import { copy } from './support/person.js';
 const P = Y.YEAR, START = '2027-01-18', at = iso => { const d = fromIso(iso); d.setHours(18); return d; };
 function begin() {
   const data = { ...emptyData(), settings: defaultSettings() };
-  startYearProgram(data, { maxes: { bench: 100, deadlift: 160, ohp: 65, hack: 140 }, goalKg: { bench: 115, deadlift: 190, ohp: 64, hack: 170 }, startISO: START }, at(START));
+  startYearProgram(data, { maxes: { bench: 100, deadlift: 160, ohp: 65, hack: 140 }, goalKg: { bench: 115, deadlift: 190, ohp: 64, hack: 170 }, startISO: START, homeRack: true }, at(START));
   setLiftDays(data, 'full', Y.SUGGESTED_DAYS);
   return data;
 }
@@ -43,18 +43,21 @@ const heavy = (data, idx, lift) => { const r = plan(data, idx).find(e => e.lift 
 test('light weeks: half of the accessory sets, none before the tests of week 12', () => {
   const S = Y.yearSessions(null), sets = (p, w, d) => S.find(s => s.phase === p && s.week === w && s.day === d).ex.filter(e => e.kind !== 'year').map(e => e.sets);
   for (const p of [1, 2, 3, 4]) {
-    for (const d of ['d1', 'd2', 'd3', 'd4']) {
-      const full = sets(p, 3, d);
+    for (const d of ['d1', 'd2', 'd3', 'd4', 'd5']) {
+      const full = sets(p, 5, d);
       assert.ok(full.length);
       for (const w of [4, 8]) assert.deepEqual(sets(p, w, d), full.map(n => Math.ceil(n / 2)), `p${p} t${w} ${d}`);
-      assert.deepEqual(sets(p, 12, d), d === 'd4' ? full.map(n => Math.ceil(n / 2)) : [], `p${p} t12 ${d}`);
+      if (d === 'd4') assert.equal(S.some(s => s.phase === p && s.week === 12 && s.day === d), false, 'nothing is left of the day');
+      else assert.deepEqual(sets(p, 12, d), d === 'd5' ? full.map(n => Math.ceil(n / 2)) : [], `p${p} t12 ${d}`);
+      // The first three weeks begin with two sets.
+      for (const w of [1, 2, 3]) assert.deepEqual(sets(p, w, d), p === 1 ? full.map(n => Math.min(2, n)) : full, `p${p} t${w} ${d}`);
     }
   }
 });
 
 test('light weeks: accessories never get heavier, and do not count for the progression', () => {
   const data = begin();
-  for (const d of ['d1', 'd2', 'd3', 'd4']) {
+  for (const d of ['d1', 'd2', 'd3', 'd4', 'd5']) {
     const week = w => find(data, 1, w, d);
     jumpTo(data, week(3));
     data.workouts = [];
@@ -66,25 +69,25 @@ test('light weeks: accessories never get heavier, and do not count for the progr
       assert.match(e.desc, /Lahek teden/);
     }
     train(data, week(4));
-    // The weight earned in week 3 comes in week 5.
+    // The weight earned in week 3 comes in week 5, which also has more sets again.
     for (const e of plan(data, week(5)).filter(x => x.kind === 'dp')) assert.ok(e.rows.filter(r => r.working).every(r => r.kg > 40), `${d} ${e.name}`);
   }
 });
 
 test('light weeks: reps do not grow either, the first time there is nothing to hold', () => {
-  const data = begin(), i = find(data, 1, 3, 'd3'), next = find(data, 1, 4, 'd3');
+  const data = begin(), i = find(data, 1, 3, 'd4'), next = find(data, 1, 4, 'd4');
   jumpTo(data, i);
   train(data, i, sets => sets.forEach(s => { s.kg = 50; s.reps = 9; }));
   const row = plan(data, next).find(e => e.name === 'Close-grip Lat Pulldown');
   assert.deepEqual(row.rows.filter(r => r.working).map(r => [r.kg, r.reps]), [[50, 9], [50, 9]]);
   const fresh = begin();
-  jumpTo(fresh, find(fresh, 1, 4, 'd3'));
-  assert.match(plan(fresh, find(fresh, 1, 4, 'd3')).find(e => e.kind === 'dp').desc, /Prvič/);
+  jumpTo(fresh, find(fresh, 1, 4, 'd4'));
+  assert.match(plan(fresh, find(fresh, 1, 4, 'd4')).find(e => e.kind === 'dp').desc, /Prvič/);
 });
 
 test('accessories say how many reps to keep in reserve', () => {
   const data = begin();
-  for (const [w, d] of [[1, 'd1'], [1, 'd2'], [2, 'd3'], [4, 'd4']]) for (const e of plan(data, find(data, 1, w, d)).filter(x => x.kind === 'dp')) assert.equal((e.desc.match(/v rezervi/g) || []).length, 1, `${d} ${e.name}: ${e.desc}`);
+  for (const [w, d] of [[1, 'd1'], [1, 'd2'], [1, 'd3'], [2, 'd4'], [4, 'd5']]) for (const e of plan(data, find(data, 1, w, d)).filter(x => x.kind === 'dp')) assert.equal((e.desc.match(/v rezervi/g) || []).length, 1, `${d} ${e.name}: ${e.desc}`);
 });
 
 test('suggestions: sets under RPE 8 or with many reps say nothing about the max', () => {
@@ -214,7 +217,7 @@ test('a test in any week does not stand for the planned one of the same week', (
 });
 
 test('the last result of a lift can be corrected later', () => {
-  const data = begin(), e = active(data), i = find(data, 1, 4, 'd3');
+  const data = begin(), e = active(data), i = find(data, 1, 4, 'd2');
   jumpTo(data, i);
   const w = train(data, i);
   assert.equal(Y.lastTest(data, e, 'bench', at(START)), null, 'the start is not a test');
@@ -222,7 +225,7 @@ test('the last result of a lift can be corrected later', () => {
   for (const k of [1, 2, 3, 4]) train(data, i + k);
   const t = Y.lastTest(data, e, 'bench', at(dateOf(data, i + 4)));
   assert.deepEqual([t.seq, t.lift, t.reps, t.edit, t.sets.length], [4, 'bench', 1, true, 3]);
-  const before = copy(data.workouts), kg = heavy(data, i + 2, 'bench').kg;
+  const before = copy(data.workouts), kg = heavy(data, i + 5, 'bench').kg;
   assert.equal(saveYearTest(data, e, { lift: 'bench', seq: t.seq, weight: 102.5, reps: 1 }).fromSeq, 5);
   assert.deepEqual([e.year.maxes.bench.length, E.activeMax(e.year, 'bench', 5)], [2, 102.5]);
   assert.deepEqual(data.workouts, before, 'what was done stays');
@@ -242,7 +245,9 @@ test('the jump in bench volume in phase 3 is announced a week before and in its 
 });
 
 test('the finished year counts the sessions it asks for', () => {
-  const data = begin(), S = sessionsOf(active(data));
+  const data = begin();
+  active(data).year.old = 48; // the days of before: the fifth one was by choice
+  const S = sessionsOf(active(data));
   const r = programResult(data, active(data));
   assert.equal(r.planned, S.filter(s => !s.optional).length);
   const five = S.findIndex(s => s.optional);

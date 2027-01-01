@@ -1,6 +1,11 @@
 // The one-year program (yearProgram.js, yearEngine.js) on the app's data. It runs
 // as a full program (programs.js); what is its own lives on its entry:
 //   entry.year = {
+//     old                               weeks up to this one have the days of before
+//                                       the third revision (yearOld.js), 0: none
+//     settings                          see yearEngine.js; none: not asked yet
+//     short: { seq: 4 | 3 }             weeks with fewer sessions
+//     weekGoal: { was, set }            the weekly goal it raised
 //     sequence, maxes, goals, planned   see yearEngine.js
 //     goalKg: { lift: kg }              the goal as typed, in the reps of the test
 //     tests: [{ seq, lift, how, iso }]  tests without a result: 'kept' (the max
@@ -11,6 +16,7 @@
 // workout corrects the weights that follow from it.
 import { YEAR_PROGRAM as P } from './yearProgram.js';
 import * as E from './yearEngine.js';
+import { OLD_DAYS, OLD_GAPS, OLD_ACCESSORIES, oldItems } from './yearOld.js';
 import { warmups } from './programEngine.js';
 import { exerciseHistory } from './stats.js';
 import { stepAt, skippedIdx } from './programTweaks.js';
@@ -29,48 +35,101 @@ export const setText = (lift, kg) => (testReps[lift] === 1 ? `${fmtKg(kg)} kg` :
 
 // ---- sessions -------------------------------------------------------------------------
 
-const DAY = Object.fromEntries(P.days.map(d => [d.id, d]));
-export const DAYS_PER_WEEK = P.days.filter(d => !d.optional).length;
-export const SUGGESTED_DAYS = P.days.filter(d => d.weekday != null).map(d => d.weekday);
-const A = P.accessoryRules, isLight = pos => A.lightWeeks.includes(pos.week); // half the accessory sets, no fifth day
+const DAY = Object.fromEntries([...P.days, ...OLD_DAYS].map(d => [d.id, d]));
+export const dayNo = id => Number(id.slice(1));
+export const DAYS_PER_WEEK = P.days.length;
+export const SUGGESTED_DAYS = P.days.map(d => d.weekday);
+const A = P.accessoryRules, R = P.schedule, isLight = pos => A.lightWeeks.includes(pos.week); // half the accessory sets
+const isIntro = pos => A.introWeeks.phase === pos.phase && A.introWeeks.weeks.includes(pos.week);
 const firstSequence = P.phases.flatMap((p, i) => p.weeks.map(w => ({ phase: i + 1, week: w.week, repeat: 0 })));
 
 const sentence = t => { const x = t.replace(/^[\s,;]+/, ''); return x ? `${x[0].toUpperCase()}${x.slice(1)}.` : ''; };
-function accessoriesOf(day, pos) {
-  if (pos.week === A.testWeek && A.skipInTestWeek.includes(day)) return []; // tests are still to come
-  return P.accessories.filter(a => a.day === day).map(a => {
-    const x = pos.phase % 2 ? a.odd : a.even, light = isLight(pos), sets = light ? Math.ceil(x.sets * A.lightSetsFactor) : x.sets;
-    const start = /^Začni pri (\d+) % deadlift maksa/.exec(a.note);
-    const note = sentence(start ? a.note.slice(start[0].length) : a.note), free = x.repsMin == null;
-    const reserve = free || /rezervi/.test(note) ? [] : [`${A.repsInReserve.join(' do ')} ponovitve v rezervi.`];
-    return { kind: free ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: [note, ...reserve].filter(Boolean).join(' '), ...(light ? { light } : {}), ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
-  });
+function accessory(a, pos, most = Infinity) {
+  const x = pos.phase % 2 ? a.odd : a.even, light = isLight(pos), sets = light ? Math.ceil(x.sets * A.lightSetsFactor) : Math.min(x.sets, most);
+  const start = /^Začni pri (\d+) % deadlift maksa/.exec(a.note);
+  const note = sentence(start ? a.note.slice(start[0].length) : a.note), free = x.repsMin == null;
+  const reserve = free || /rezervi/.test(note) ? [] : [`${A.repsInReserve.join(' do ')} ponovitve v rezervi.`];
+  return { kind: free ? 'free' : 'dp', name: a.exercise, sets, min: x.repsMin, max: x.repsMax, note: [note, ...reserve].filter(Boolean).join(' '), ...(light ? { light } : {}), ...(start ? { startFrom: { lift: 'deadlift', share: Number(start[1]) / 100 } } : {}) };
+}
+const most = pos => (isIntro(pos) ? A.introWeeks.maxSets : Infinity);
+// The tests of week 12 are still to come on these days.
+const noAccessories = (day, pos) => pos.week === A.testWeek && A.skipInTestWeek.includes(day);
+const accessoriesOf = (day, pos) => (noAccessories(day, pos) ? [] : P.accessories.filter(a => a.day === day).map(a => accessory(a, pos, most(pos))));
+
+// Week seq day by day: [{ day, items, more: accessories }]. A day with neither is
+// not there. short: a week with four sessions leaves out the day that goes first,
+// one with three keeps the main lifts on the days that stay.
+function weekDays(y, pos, seq) {
+  const short = (y.short || {})[seq], cut = R.threeDayWeek, drop = R.ifDropped;
+  let days = E.weekSessions(P, y, seq).map(s => ({ ...s, more: accessoriesOf(s.day, pos) }));
+  if (short === 3) {
+    const moved = days.flatMap(s => s.items.filter(i => i.lift === cut.moveLift.lift));
+    days = days.filter(s => cut.days.includes(s.day)).map(s => (s.day === cut.moveLift.to ? { ...s, items: [...s.items, ...moved] } : s));
+  } else if (short === 4) {
+    const sets = { sets: drop.sets, repsMin: drop.repsMin, repsMax: drop.repsMax }, instead = accessory({ exercise: drop.exercise, odd: sets, even: sets, note: '' }, pos, most(pos));
+    days = days.filter(s => s.day !== R.dropFirst).map(s => (s.day === drop.addTo[drop.addTo.length - 1] ? { ...s, more: [instead, ...s.more] } : s));
+  }
+  return days.filter(s => s.items.length || s.more.length);
+}
+// The same for a week trained with the days of before. Its fifth day was by choice
+// and there in every week with full accessories.
+function oldWeekDays(pos) {
+  const items = oldItems(E.phaseWeek(P, pos).sessions);
+  return OLD_DAYS.filter(d => !d.optional || items[d.id].length || !isLight(pos)).map(d => ({
+    day: d.id, items: items[d.id], more: pos.week === A.testWeek && d.id !== 'o4' ? [] : OLD_ACCESSORIES.filter(a => a.day === d.id).map(a => accessory(a, pos))
+  }));
 }
 
-function buildSession(pos, seq, day, items) {
+function buildSession(pos, seq, { day, items, more }) {
   const ex = [], rest = [];
   for (const it of items) {
     if (it.kind === 'rest') { rest.push(it); continue; }
     const have = ex.find(e => e.name === it.exercise);
     if (have) have.items.push(it); else ex.push({ kind: 'year', name: it.exercise, lift: it.lift, items: [it] });
   }
-  return { name: DAY[day].name, phase: pos.phase, week: pos.week, repeat: pos.repeat, seq, day, optional: !!DAY[day].optional, light: isLight(pos), test: items.some(i => i.kind === 'test'), rest, ex: [...ex, ...accessoriesOf(day, pos)] };
+  return { name: DAY[day].name, place: DAY[day].place || '', phase: pos.phase, week: pos.week, repeat: pos.repeat, seq, day, optional: !!DAY[day].optional, light: isLight(pos), test: items.some(i => i.kind === 'test'), rest, ex: [...ex, ...more] };
 }
 
-// Every session of the year in order. The fifth day is there in every week with
-// full accessories, also where the program itself has nothing for it.
-const built = new WeakMap();
+// Every session of the year in order. Workouts name theirs by its place in this
+// list, so nothing may change it for weeks that were already trained.
+const built = new WeakMap(), whole = { sequence: firstSequence, settings: { homeRack: true } };
 export function yearSessions(entry) {
-  const sequence = entry && entry.year ? entry.year.sequence : firstSequence;
-  if (!built.has(sequence)) {
-    built.set(sequence, sequence.flatMap((pos, i) => {
-      const S = E.phaseWeek(P, pos).sessions, extra = P.days.filter(d => d.optional && !isLight(pos) && !S.some(s => s.day === d.id));
-      return [...S, ...extra.map(d => ({ day: d.id, items: [] }))].map(s => buildSession(pos, i + 1, s.day, s.items));
-    }));
-  }
-  return built.get(sequence);
+  const y = entry && entry.year ? entry.year : whole, key = JSON.stringify([y.old, y.settings, y.short]);
+  if (!built.has(y.sequence)) built.set(y.sequence, new Map());
+  const made = built.get(y.sequence);
+  if (!made.has(key)) made.set(key, y.sequence.flatMap((pos, i) => (i < (y.old || 0) ? oldWeekDays(pos) : weekDays(y, pos, i + 1)).map(s => buildSession(pos, i + 1, s))));
+  return made.get(key);
+}
+// "1. Deadlift in lažji bench · doma"
+export const sessionTitle = s => `${dayNo(s.day)}. ${s.name}${s.place ? ` · ${s.place}` : ''}`;
+
+// A program started before the third revision: the weeks already begun keep their
+// days, the coming ones get the new ones. Returns the entries it changed.
+export function adoptLayout(data) {
+  const w = data.activeWorkout && data.activeWorkout.programSession;
+  return yearsOf(data).filter(e => e.year.old == null).map(e => {
+    const n = e.year.sequence.length, all = yearSessions({ ...e, year: { ...e.year, old: n } });
+    const last = Math.max(-1, ...passedIdx(data, e), ...(w && w.id === e.id ? [w.idx] : []));
+    e.year.old = e.endISO && !e.stopped ? n : last < 0 ? 0 : (all[last] || all[all.length - 1]).seq;
+    return e;
+  });
 }
 
+// The same for the whole data when the app is updated or a backup restored: the
+// plan gets the fifth day, if it still has the days that were suggested before.
+export function updateYear(data) {
+  const entry = (data.programs || {}).active, days = (data.weekPlan || {}).days;
+  if (!adoptLayout(data).includes(entry)) return;
+  const on = () => (Array.isArray(days) ? days.map((d, i) => (d && (d.lifts || []).includes('full') ? i : -1)).filter(i => i >= 0) : []);
+  if (String(on()) === '0,2,3,5') days[4].lifts = [...(days[4].lifts || []), 'full'];
+  raiseWeekGoal(data, entry, on());
+}
+
+// While it runs, the weekly goal is at least as high as its days a week.
+export function raiseWeekGoal(data, entry, days) {
+  const s = data.settings, set = Math.min(DAYS_PER_WEEK, days.length);
+  if (isYear(entry) && s.goalPerWeek > 0 && s.goalPerWeek < set) { entry.year.weekGoal = { was: s.goalPerWeek, set }; s.goalPerWeek = set; }
+}
 // The week in progress: of the first session still ahead that is not by choice.
 export function currentSeq(data, entry) {
   const all = yearSessions(entry), last = Math.max(-1, ...passedIdx(data, entry));
@@ -78,22 +137,55 @@ export function currentSeq(data, entry) {
 }
 export const weekText = s => `faza ${s.phase}, teden ${s.week}/${P.weeksPerPhase}${s.repeat ? ' (ponovitev)' : ''}`;
 
-// Two sessions that need a day off between them.
-const APART = new Set(['d1d2', 'd3d4', 'd4d1']);
-export const gapDays = (a, b) => (a && b && APART.has(a.day + b.day) ? 2 : 1);
-// Whether the chosen weekdays leave those days off when all goes by plan.
+// ---- days off ---------------------------------------------------------------------------
+
+const GAPS = [...R.minFreeDaysBetween, ...OLD_GAPS];
+const after = (iso, days) => isoDate(addDays(fromIso(iso), days));
+// The first date with enough days off before a session of `day`, '' when nothing
+// is in the way. on: { day: date of the last session of that day }
+export const earliest = (on, day) => GAPS.filter(g => g.to === day && on[g.from]).map(g => after(on[g.from], g.days + 1)).reduce((a, b) => (b > a ? b : a), '');
+// The dates of the last sessions, by day.
+export function lastOn(data, entry) {
+  const all = yearSessions(entry), on = {};
+  for (const [i, w] of doneOf(data, entry)) { const s = all[i]; if (s && !(on[s.day] >= w.dateISO)) on[s.day] = w.dateISO; }
+  return on;
+}
+// What session idx started on `now` comes too soon after: { from, to, days, iso }, or
+// null. planned: sessions still before it, [{ idx, iso }].
+export function tooSoon(data, entry, idx, now = new Date(), planned = []) {
+  const all = yearSessions(entry), s = all[idx], on = lastOn(data, entry), today = isoDate(now);
+  for (const p of planned) on[all[p.idx].day] = p.iso;
+  const free = x => after(on[x.from], x.days + 1);
+  const g = s && GAPS.filter(x => x.to === s.day && on[x.from] && on[x.from] <= today && free(x) > today).sort((a, b) => (free(a) < free(b) ? 1 : -1))[0];
+  return g ? { from: DAY[g.from].name, to: s.name, days: g.days, iso: on[g.from] } : null;
+}
+// Whether a whole week, with these days off, fits on the chosen weekdays. With
+// fewer days than sessions it takes longer anyway.
 export function daysFit(days) {
-  const d = [...days].sort((a, b) => a - b).slice(0, DAYS_PER_WEEK);
-  return d.length === DAYS_PER_WEEK && d[1] - d[0] > 1 && d[3] - d[2] > 1 && d[0] + 7 - d[3] > 1;
+  if (days.length < DAYS_PER_WEEK) return true;
+  const on = {}, start = fromIso(P.startISO);
+  let k = -1;
+  for (let week = 0; week < 2; week++) for (const { id } of P.days) {
+    do k++; while (!days.includes(k % 7) || isoDate(addDays(start, k)) < earliest(on, id));
+    if (k >= 7 * (week + 1)) return false;
+    on[id] = isoDate(addDays(start, k));
+  }
+  return true;
+}
+export const gapText = (from, to, days) => `Med treningoma »${from}« in »${to}« naj ${days === 1 ? 'bo vsaj 1 dan' : days === 2 ? 'bosta vsaj 2 dneva' : `bo vsaj ${days} dni`} premora.`;
+// The days off that are missing when the sessions follow on the first chosen days of every week.
+export function missingGaps(days) {
+  const at = Object.fromEntries(P.days.map((d, i) => [d.id, [...days].sort((a, b) => a - b)[i]]));
+  return R.minFreeDaysBetween.filter(g => (at[g.to] - at[g.from] + 7) % 7 <= g.days).map(g => gapText(DAY[g.from].name, DAY[g.to].name, g.days));
 }
 
 // ---- state ----------------------------------------------------------------------------
 
-export function newYear({ maxes, goalKg }) {
+export function newYear({ maxes, goalKg, homeRack }) {
   const goals = Object.fromEntries(YEAR_LIFTS.map(l => [l, E.goalAsMax(P, l, goalKg[l], testReps[l])]));
-  const { sequence, maxes: list, planned } = E.createState(P, { maxes, goals });
+  const { sequence, maxes: list, planned, settings } = E.createState(P, { maxes, goals, homeRack });
   for (const l of YEAR_LIFTS) delete list[l][0].dateISO; // it is the start of the entry
-  return { sequence, maxes: list, goals, planned, goalKg: { ...goalKg } };
+  return { old: 0, sequence, maxes: list, goals, planned, goalKg: { ...goalKg }, settings };
 }
 
 const doneOf = (data, entry) => new Map(data.workouts.filter(w => w.program && w.program.id === entry.id).map(w => [w.program.idx, w]));
@@ -110,7 +202,8 @@ function setsVsPlan(entry, i, w, lift, state) {
   const s = yearSessions(entry)[i], e = s && s.ex.find(x => x.kind === 'year' && x.name === liftExercise[lift]);
   if (!e) return [];
   const { seq } = s, sets = workSets(w, e.name);
-  const plan = e.items.some(x => x.kind === 'test') ? [] : e.items.flatMap(it => Array(it.sets).fill({ kg: E.resolveItem(P, state, seq, it, stepAt(entry, i)).load, reps: it.repsMin }));
+  // What is by choice is never missed.
+  const plan = e.items.some(x => x.kind === 'test') ? [] : e.items.filter(it => !it.optional).flatMap(it => Array(it.sets).fill({ kg: E.resolveItem(P, state, seq, it, stepAt(entry, i)).load, reps: it.repsMin }));
   const out = sets.map((x, k) => ({ seq, weight: x.kg, reps: x.reps, targetReps: plan[k] ? (x.kg < plan[k].kg * 0.97 ? x.reps + 1 : plan[k].reps) : null, rpe: x.rpe ?? null, planned: plan[k] ? plan[k].kg : null }));
   if (sets.length) for (const x of plan.slice(sets.length)) out.push({ seq, weight: x.kg, reps: 0, targetReps: x.reps, rpe: null, planned: x.kg });
   return out;
@@ -125,7 +218,7 @@ function addHolds(entry, done, passed, state) {
   state.hold = {};
   for (const lift of YEAR_LIFTS) {
     const hold = state.hold[lift] = {}, weeks = new Map();
-    all.forEach((s, i) => { if (s.ex.some(e => e.kind === 'year' && e.name === liftExercise[lift])) weeks.set(s.seq, [...(weeks.get(s.seq) || []), i]); });
+    all.forEach((s, i) => { if (s.ex.some(e => e.kind === 'year' && e.name === liftExercise[lift] && e.items.some(it => !it.optional))) weeks.set(s.seq, [...(weeks.get(s.seq) || []), i]); });
     let miss = null; // { seq, kg }
     for (const [seq, idxs] of weeks) {
       if (miss && !(seen[lift] >= miss.seq) && !maxes[lift].some(m => m.fromSeq > miss.seq && m.fromSeq <= seq)) hold[seq] = miss.kg;
@@ -155,13 +248,12 @@ export function yearState(data, entry) {
   return state;
 }
 
-// The first session not done yet. The fifth day is offered only in a plan with
-// five days and only until the week in which the fourth was done is over.
-export function nextIdx(data, entry, now, fiveDays) {
-  const all = yearSessions(entry), done = doneOf(data, entry), raw = Math.max(-1, ...passedIdx(data, entry)) + 1;
-  if (!all[raw] || !all[raw].optional) return raw;
-  const last = [...done.values()].reduce((a, w) => (w.dateISO > a ? w.dateISO : a), '');
-  return fiveDays && last >= isoDate(startOfWeek(now)) ? raw : raw + 1;
+// The first session not done yet, past a day by choice.
+export function nextIdx(data, entry) {
+  const all = yearSessions(entry);
+  let i = Math.max(-1, ...passedIdx(data, entry)) + 1;
+  while (all[i] && all[i].optional) i++;
+  return i;
 }
 
 // Monday of a week of the program: the real one for weeks already begun, for
@@ -186,6 +278,7 @@ const TYPES = { program: 'prepisano iz programa', adapted: 'prilagojeno', own: '
 
 const SAFE = {
   spot: 'Test bencha vedno s pomočnikom.',
+  home: 'Doma samo v racku z varnostnimi prečkami.',
   rack: 'Brez pomočnika samo v stojalu z varnostnimi prečkami.'
 };
 
@@ -225,14 +318,16 @@ export function yearExercise(data, entry, idx, e, state = yearState(data, entry)
       if (r.planned) add(`Teža ostane pri ${fmtKg(r.load)} kg, ker zadnjič najtežja serija ni šla v celoti. Po načrtu je ${fmtKg(r.planned)} kg.`);
     }
     add(it.note);
+    if (it.optional && !s.optional) add('Po želji: če zmanjka časa ali moči, ta del izpusti.');
     why.push({ what, share: it.kind === 'test' ? '' : `${pctText(it.pct)} ${maxWord(it.lift)} (${fmtKg(Math.round(r.max * 10) / 10)} kg)${r.addKg ? ` + ${fmtKg(r.addKg)} kg` : ''}, navzdol na ${fmtKg(step)} kg${r.planned ? `, zadržano pri ${fmtKg(r.load)} kg` : ''}`, type: TYPES[src.type], from: src.from, why: src.why });
   }
   if (e.lift === 'hack') add(P.lifts.hack.variantNote);
-  if (e.name === 'Bench Press' && !notes.some(t => /pomočnik/.test(t))) add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
+  if (e.lift === 'bench' && s.place === 'doma') add(SAFE.home);
+  else if (e.lift === 'bench' && !notes.some(t => /pomočnik/.test(t))) add(e.items.some(i => i.kind === 'test') ? SAFE.spot : SAFE.rack);
   if (JUMPS.some(j => j.phase === s.phase && j.week === s.week && j.lift === e.lift)) add(weekNote(entry, s.seq));
   if (e === s.ex[0]) for (const it of s.rest) add(`${it.exercise} ta teden počiva.`);
   const work = rows.filter(r => r.working);
-  return { rows: [...warmups(work[0].kg), ...rows], title: titles.join(', ') + (/kg$/.test(titles[titles.length - 1]) ? '' : ' kg'), desc: notes.join(' '), why };
+  return { rows: [...warmups(work[0].kg), ...rows], title: titles.join(', ') + (/kg$/.test(titles[titles.length - 1]) ? '' : ' kg') + (!s.optional && e.items.every(i => i.optional) ? ' · po želji' : ''), desc: notes.join(' '), why };
 }
 
 // An accessory without a history: where the program says how to start.
@@ -409,7 +504,7 @@ export function compareWeek(data, entry, lift, seq, before, after) {
   if (!pos) return out;
   const at = value => ({ ...state, maxes: { ...state.maxes, [lift]: [{ value, fromSeq: 1, kind: 'start' }] } });
   const step = stepAt(entry, Infinity), kg = (it, m) => E.resolveItem(P, at(m), seq, it, step).load;
-  for (const s of E.phaseWeek(P, pos).sessions) for (const it of s.items) if (it.lift === lift && it.kind === 'work' && !it.optional) out.push({ exercise: it.exercise, sets: it.sets, reps: range(it), before: kg(it, before), after: kg(it, after) });
+  for (const s of E.weekSessions(P, entry.year, seq)) for (const it of s.items) if (it.lift === lift && it.kind === 'work' && !it.optional) out.push({ exercise: it.exercise, sets: it.sets, reps: range(it), before: kg(it, before), after: kg(it, after) });
   return out;
 }
 
@@ -470,7 +565,68 @@ export function repeatWeek(data, entry) {
   const before = JSON.parse(JSON.stringify(y)), moves = data.weekPlan && data.weekPlan.moves, full = moves && moves.full, s = E.repeatWeek({ sequence: y.sequence, maxes: y.maxes, amrap: {} }, seq);
   y.sequence = s.sequence; y.maxes = s.maxes;
   if (y.seen) y.seen = Object.fromEntries(Object.entries(y.seen).map(([l, q]) => [l, q > seq ? q + 1 : q]));
+  if (y.short) y.short = Object.fromEntries(Object.entries(y.short).map(([q, n]) => [Number(q) > seq ? Number(q) + 1 : q, n]));
+  if (seq < y.old) y.old++;
+  if (y.settings && y.settings.was) y.settings.was = y.settings.was.map(w => ({ ...w, upTo: w.upTo > seq ? w.upTo + 1 : w.upTo }));
   if (full) delete moves.full;
   return () => { entry.year = before; if (full) moves.full = full; };
 }
 export const repeatsText = n => plural(n, ['ponovljen teden', 'ponovljena tedna', 'ponovljeni tedni', 'ponovljenih tednov']);
+
+// The week in progress as it can still be changed: the days of it that were done
+// or left out, also the one of a workout that is open.
+function begunDays(data, entry) {
+  const all = yearSessions(entry), seq = currentSeq(data, entry), w = data.activeWorkout && data.activeWorkout.programSession;
+  const idxs = [...passedIdx(data, entry), ...(w && w.id === entry.id ? [w.idx] : [])];
+  return { seq, days: new Set(idxs.filter(i => all[i] && all[i].seq === seq).map(i => all[i].day)) };
+}
+
+// What the answer about the rack changes (null: not answered yet).
+export function rackText(on) {
+  const W = R.withoutHomeRack, home = P.days.find(d => d.place === 'doma'), to = DAY[W.moveLightBenchTo];
+  return on == null ? 'Bench doma je varen samo v racku z varnostnimi prečkami.'
+    : on ? `Lažji bench je doma, pri treningu »${home.name}«.` : `Doma je samo deadlift. Lažji bench pride v fitnes, na konec treninga »${to.name}«.`;
+}
+// Sets it from the first week that has not begun yet. Returns that week.
+export function setRack(data, entry, on) {
+  const y = entry.year, { seq, days } = begunDays(data, entry), from = days.size ? seq + 1 : seq, was = [];
+  // How it was in the weeks before, without steps that changed nothing.
+  for (const { upTo } of [...((y.settings && y.settings.was) || []).filter(w => w.upTo < from - 1), ...(from > 1 ? [{ upTo: from - 1 }] : [])]) {
+    const homeRack = E.rackIn(y, upTo), last = was[was.length - 1];
+    if (last && last.homeRack === homeRack) last.upTo = upTo; else was.push({ upTo, homeRack });
+  }
+  if (was.length && was[was.length - 1].homeRack === on) was.pop();
+  y.settings = { homeRack: on, ...(was.length ? { was } : {}) };
+  return from;
+}
+
+// How many sessions the week in progress can have: { seq, now, full, options }, or
+// null when there is nothing to choose any more. What is begun stays as it is.
+export function weekLength(data, entry) {
+  const { seq, days } = begunDays(data, entry), y = entry.year, pos = y.sequence[seq - 1];
+  if (seq <= (y.old || 0)) return null;
+  const week = n => weekDays({ ...y, short: n ? { [seq]: n } : undefined }, pos, seq), whole = week(), full = whole.length;
+  const cur = (y.short || {})[seq] ? week(y.short[seq]) : whole, begun = Math.max(-1, ...cur.map((s, i) => (days.has(s.day) ? i : -1))) + 1;
+  const same = n => JSON.stringify(week(n).slice(0, begun)) === JSON.stringify(cur.slice(0, begun));
+  const options = [full, ...(whole.some(s => s.day === R.dropFirst) ? [4] : []), 3].filter(n => n === cur.length || same(n < full ? n : 0));
+  return options.length > 1 ? { seq, now: cur.length, full, options } : null;
+}
+// Returns a function that takes it back, or null.
+export function setWeekLength(data, entry, n) {
+  const w = weekLength(data, entry), y = entry.year, before = y.short, moves = data.weekPlan && data.weekPlan.moves, full = moves && moves.full;
+  if (!w || n === w.now || !w.options.includes(n)) return null;
+  const short = { ...before };
+  if (n < w.full) short[w.seq] = n; else delete short[w.seq];
+  if (Object.keys(short).length) y.short = short; else delete y.short;
+  if (full) delete moves.full; // they count the sessions
+  return () => { if (before) y.short = before; else delete y.short; if (full) moves.full = full; };
+}
+// "Skrajšaj": the exercise of an open workout that goes first when time runs out,
+// from the last accessory on, then what is by choice. Never a main lift. -1: none.
+export function firstToDrop(entry, w, untouched) {
+  const ps = w.programSession, s = ps && ps.id === entry.id ? yearSessions(entry)[ps.idx] : null;
+  if (!s) return -1;
+  const by = [...s.ex.filter(e => e.kind !== 'year').reverse(), ...s.ex.filter(e => e.kind === 'year' && e.items.every(i => i.optional))];
+  for (const e of by) { const i = w.exercises.findIndex(x => same(x.name, e.name)); if (i >= 0 && untouched(w.exercises[i])) return i; }
+  return -1;
+}

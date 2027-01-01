@@ -4,6 +4,7 @@ import { previewProgram } from '../programPreview.js';
 import { DAY_SHORT } from '../weekPlan.js';
 import { openSheet, sheetBtn } from './dialog.js';
 import { openOneRm } from './oneRm.js';
+import { rackText } from '../yearState.js';
 import { dowMon, escapeHtml, fmtDateShort, fmtKg, fromIso, isoDate, plural } from '../util.js';
 
 const small = (t, color = 'var(--text2)') => `<div style="font-size: 13px; line-height: 1.4; color: ${color}">${t}</div>`;
@@ -33,14 +34,14 @@ function groupHtml(p, g, isOpen) {
 ${open ? `<div style="padding: 0 0 8px 10px">${g.weeks.map(w => weekHtml(p, w, isOpen(w.key))).join('')}</div>` : ''}</div>`;
 }
 
-function about(p, kind, days, startISO, now) {
+function about(p, kind, { days, startISO, homeRack }, now) {
   const { prog } = p, weeks = plural(prog.weeks, ['teden', 'tedna', 'tedne', 'tednov']);
   const length = kind !== 'lift' ? `Program traja ${weeks}.` : prog.open ? 'Program nima konca, zato je prikazano leto naprej.' : `Program se ponavlja v ciklih po ${weeks}, prikazano je leto naprej.`;
   const start = startISO && startISO > isoDate(now) ? day(startISO) : 'danes';
   const dates = p.startISO ? `Začetek: ${start}, dnevi: ${list(days.map(d => DAY_SHORT[d]))}.` : 'Dnevi treninga niso izbrani, zato ni datumov.';
   const weights = p.maxes.length ? `Teže so iz zdajšnjih maksov (${list(p.maxes.map(m => `${m.label} ${fmtKg(m.kg)} kg`))}). Ko program teče, se po testih in opravljenih treningih preračunajo.${p.byResults ? ' Kjer teže ni, jo določijo tvoji prejšnji treningi.' : ''}` : '';
   return `${p.startISO ? small(`${workouts(p.sessions.length)} · ${dayYear(p.startISO)} – ${dayYear(p.endISO)}`, 'var(--text)') : small(workouts(p.sessions.length), 'var(--text)')}
-${small(`${length} ${dates}`)}${weights ? small(weights) : ''}`;
+${small(`${length} ${dates}`)}${weights ? small(weights) : ''}${prog.year && homeRack == null ? small(`Prikazano je z rackom doma. Brez njega: ${rackText(false).replace(/^./, c => c.toLowerCase())}`) : ''}`;
 }
 
 // kind, key: the program; options(): its choices so far (programPreview.js);
@@ -54,7 +55,7 @@ export function openPreview({ kind, key, options, starting = [], onStart, onClos
   openSheet({
     title: p.prog.name,
     onClose,
-    inner: () => `${about(p, kind, o.days, o.startISO, now)}
+    inner: () => `${about(p, kind, o, now)}
 ${p.missing.length ? `${small(`Brez teže: ${list(p.missing.map(m => m.label))}. ${p.prog.year ? 'Max vpišeš ob začetku programa.' : '1RM še ni vpisan.'}`, 'var(--mood)')}${p.prog.year ? '' : sheetBtn('rm', 'Vpiši 1RM')}` : ''}
 <div style="display: grid; grid-template-columns: ${onStart ? 'repeat(2, minmax(0, 1fr))' : '1fr'}; gap: 8px">${onStart ? sheetBtn('start', 'Začni', 'primary') : ''}${sheetBtn('close', onStart ? 'Zapri' : 'Nazaj')}</div>
 <div style="background: var(--card); border-radius: 16px; padding: 4px 14px 8px">

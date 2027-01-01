@@ -15,7 +15,7 @@ import { makeEngine, prescribe } from './programEngine.js';
 import { ratio, shift, stepAt, floorStep, roundStep, replay, skippedIdx, startStep, emptyRow } from './programTweaks.js';
 import { datesOf } from './moves.js';
 import { FULL_VAULT } from './fullProgramsVault.js';
-import { YEAR, YEAR_KEY, DAYS_PER_WEEK, isYear, yearSessions, yearState, yearExercise, accessoryStart, nextIdx, newYear, maxNow, weekText, saveTest, keepMax, testAt } from './yearState.js';
+import { YEAR, YEAR_KEY, DAYS_PER_WEEK, lastOn, raiseWeekGoal, isYear, yearSessions, yearState, yearExercise, accessoryStart, nextIdx, newYear, maxNow, weekText, saveTest, keepMax, testAt } from './yearState.js';
 
 export const LIFTS = {
   bench: { name: 'Bench Press', label: 'Bench', upper: true },
@@ -304,7 +304,7 @@ FULL_PROGRAMS.push(...FULL_VAULT.map(p => ({ ...p, lv: true, build: () => lvSess
 // A whole year in one program, with its own calculations (yearState.js).
 FULL_PROGRAMS.push({
   key: YEAR_KEY, year: true, group: 'year', name: YEAR.name, origin: 'Bench, mrtvi dvig, OHP in hack squat · 4 faze po 12 tednov', days: DAYS_PER_WEEK, weeks: YEAR.phases.length * YEAR.weeksPerPhase, tm: 1,
-  desc: 'Vse teže se računajo iz zadnjega testa. Testi so v 4. in 8. tednu ter na koncu vsake faze, nov max velja od naslednjega tedna. Peti dan je po želji.',
+  desc: 'Vse teže se računajo iz zadnjega testa. Testi so v 4. in 8. tednu ter na koncu vsake faze, nov max velja od naslednjega tedna. Deadlift in lažji bench sta doma, ostali dnevi v fitnesu.',
   build: () => yearSessions(null)
 });
 
@@ -580,7 +580,8 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
   const step = stepAt(active, idx);
   const lvP = sess.ex.some(e => e.kind === 'lv') ? prescribe(lvEngine(data, active, prog), idx) : null;
   const year = isYear(active) ? yearState(data, active) : null;
-  const lightDone = new Set(year ? programWorkouts(data, active.id).filter(d => (sessionsOf(active)[d.idx] || {}).light).map(d => d.workout.id) : []);
+  const sessionOf = new Map(year ? programWorkouts(data, active.id).map(d => [d.workout.id, sessionsOf(active)[d.idx] || {}]) : []);
+  const ofYear = e => ({ light: !!e.light, skip: h => !!(sessionOf.get(h.workoutId) || {}).light, setsOf: h => (((sessionOf.get(h.workoutId) || {}).ex || []).find(x => x.kind === 'dp' && same(x.name, e.name)) || {}).sets });
   const exercises = sess.ex.map((e, ei) => {
     let rows, desc = '', title, why;
     if (e.kind === 'year') {
@@ -611,7 +612,7 @@ export function sessionPrescription(data, active, idx, now = new Date()) {
       const t = RULES[e.rule](data, active, idx, e);
       rows = t.rows; desc = t.desc;
     } else if (e.kind === 'dp') {
-      const rec = recommend(data, e.name, now, { sets: e.sets, min: e.min, max: e.max, ...(year ? { light: !!e.light, skip: h => lightDone.has(h.workoutId) } : {}) });
+      const rec = recommend(data, e.name, now, { sets: e.sets, min: e.min, max: e.max, ...(year ? ofYear(e) : {}) });
       const coreLift = CORE.find(l => same(LIFTS[l].name, e.name));
       if (rec && rec.plan) {
         rows = rec.plan; desc = rec.reason; title = `${rec.title}`;
@@ -665,17 +666,17 @@ export function nextFullSession(data, now = new Date()) {
   if (!prog) return null;
   const all = sessionsOf(active);
   const done = programWorkouts(data, active.id);
-  const year = isYear(active), fiveDays = year && fullDays(data).length > prog.days;
-  const idx = year ? nextIdx(data, active, now, fiveDays) : Math.max(-1, ...done.map(d => d.idx), ...skippedIdx(active)) + 1;
+  const year = isYear(active);
+  const idx = year ? nextIdx(data, active) : Math.max(-1, ...done.map(d => d.idx), ...skippedIdx(active)) + 1;
   if (idx >= all.length) return null;
   const sess = all[idx];
   const week = sessionWeek(prog, all, idx);
-  // The fifth day of the one-year program is by choice: it does not count.
+  // A day by choice (weeks of the one-year program from before) does not count.
   const dates = datesOf(data, 'full', active, year ? done.map(d => ({ ...d, optional: !!(all[d.idx] || {}).optional })) : done, now), { thisWeek } = dates;
-  if (year) Object.assign(dates, { from: active.startISO, sessions: all, fiveDays, lastIdx: done.length ? done[done.length - 1].idx : -1 });
+  if (year) Object.assign(dates, { from: active.startISO, sessions: all, on: lastOn(data, active) });
   let blocked = null;
   if (year && active.startISO > isoDate(now)) blocked = `Začetek programa: ${dayStr(active.startISO, now)}.`;
-  else if (thisWeek >= prog.days && !dates.today && !sess.optional) blocked = `Ta teden je opravljenih vseh ${prog.days} treningov programa. Naslednji od ponedeljka.`;
+  else if (thisWeek >= prog.days && !dates.today) blocked = `Ta teden je opravljenih vseh ${prog.days} treningov programa. Naslednji od ponedeljka.`;
   else if (dates.doneToday) blocked = 'Današnji trening programa je že opravljen.';
   return { ...dates, prog, active, idx, sess, total: all.length, week, weeks: prog.weeks, where: weekOf(prog, all, idx), done: done.length, thisWeek, blocked, test: !!sess.test };
 }
@@ -719,12 +720,20 @@ export function startFullProgram(data, key, oneRm, now = new Date()) {
 }
 
 // The one-year program. maxes: { lift: kg } it starts from, goalKg: { lift: kg }
-// for the end of the year in the reps of the tests, startISO: a Monday. A bench
-// plan that has not started yet (bench experiment) makes room for it.
-export function startYearProgram(data, { maxes, goalKg, startISO }, now = new Date()) {
+// for the end of the year in the reps of the tests, startISO: a Monday, homeRack:
+// a rack with safety bars is at home. A bench plan that has not started yet (bench
+// experiment) makes room for it.
+export function startYearProgram(data, { maxes, goalKg, startISO, homeRack }, now = new Date()) {
   startFullProgram(data, YEAR_KEY, Object.fromEntries(CORE.filter(l => maxes[l] > 0).map(l => [l, maxes[l]])), now);
-  Object.assign(programsOf(data).active, { startISO, year: newYear({ maxes, goalKg }) });
+  Object.assign(programsOf(data).active, { startISO, year: newYear({ maxes, goalKg, homeRack }) });
   delete experimentOf(data).plan;
+}
+// The weekly goal goes back to what it was, unless the user has changed it since.
+function weekGoalBack(data, entry) {
+  const g = entry.year && entry.year.weekGoal;
+  if (!g) return;
+  if (data.settings.goalPerWeek === g.set) data.settings.goalPerWeek = g.was;
+  delete entry.year.weekGoal;
 }
 
 const fullDays = data => ((data.weekPlan && data.weekPlan.days) || []).map((d, i) => ((d.lifts || []).includes('full') ? i : -1)).filter(i => i >= 0);
@@ -733,6 +742,7 @@ export function stopFullProgram(data, now = new Date()) {
   const st = programsOf(data);
   if (!st.active) return;
   const days = fullDays(data);
+  weekGoalBack(data, st.active);
   st.history.push({ ...st.active, endISO: isoDate(now), stopped: true, days });
   st.active = null;
   freeFullDays(data);
@@ -748,6 +758,7 @@ export function resumeFullProgram(data, id, now = new Date()) {
   st.history = st.history.filter(x => x.id !== id);
   const { endISO, stopped, days, ...entry } = h;
   st.active = entry;
+  raiseWeekGoal(data, entry, days || []);
   return { entry, days: days || [] };
 }
 
@@ -782,6 +793,7 @@ export function tagFullWorkout(data, workout, programSession, now = new Date()) 
 export function closeFullProgram(data, now = new Date()) {
   const st = programsOf(data);
   const entry = { ...st.active, endISO: isoDate(now) };
+  weekGoalBack(data, entry);
   st.history.push(entry);
   st.active = null;
   freeFullDays(data);

@@ -9,7 +9,9 @@
 //   maxes: { lift: [{ value, fromSeq, kind, … }] },  what was tested, never overwritten
 //   goals: { lift: max at the end of the year }, planned: { lift: [start, … after phase 4] },
 //   amrap: { seq: reps of the last set of Mag/Ort },
-//   hold: { lift: { seq: kg } } }  no set of that week heavier than this (optional)
+//   hold: { lift: { seq: kg } },   no set of that week heavier than this (optional)
+//   settings: { homeRack, was: [{ upTo, homeRack }] } }  a rack with safety bars at
+//                                  home; was: how it was up to an earlier week
 
 const EPS = 1e-9;
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -52,12 +54,12 @@ export const goalAsMax = (program, lift, weight, reps) => (reps === program.lift
 
 // ---- state -----------------------------------------------------------------------
 
-// maxes and goals: { lift: kg }
-export function createState(program, { maxes, goals, startISO }) {
+// maxes and goals: { lift: kg }; homeRack: a rack with safety bars is at home
+export function createState(program, { maxes, goals, startISO, homeRack }) {
   const sequence = program.phases.flatMap((p, i) => p.weeks.map(w => ({ phase: i + 1, week: w.week, repeat: 0 })));
   const lifts = Object.keys(program.lifts), start = startISO || program.startISO;
   return {
-    startISO: start, sequence, amrap: {}, goals: Object.fromEntries(lifts.map(l => [l, goals[l]])),
+    startISO: start, sequence, amrap: {}, settings: { homeRack: homeRack === true }, goals: Object.fromEntries(lifts.map(l => [l, goals[l]])),
     maxes: Object.fromEntries(lifts.map(l => [l, [{ value: maxes[l], fromSeq: 1, kind: 'start', dateISO: start }]])),
     planned: Object.fromEntries(lifts.map(l => [l, plannedMaxes(program, l, maxes[l], goals[l])]))
   };
@@ -75,6 +77,22 @@ export function weekStartISO(state, seq) {
   return new Date(Date.UTC(y, m - 1, d + 7 * (seq - 1))).toISOString().slice(0, 10);
 }
 export const phaseWeek = (program, pos) => program.phases[pos.phase - 1].weeks[pos.week - 1];
+
+// Until the user says that the rack is there, it is not.
+export function rackIn(state, seq) {
+  const s = state.settings || {}, before = (s.was || []).find(w => seq <= w.upTo);
+  return (before || s).homeRack === true;
+}
+// The sessions of week seq. Without a rack there is no bench at home: the lighter
+// one goes to the end of another day, in a week with a bench test it is left out.
+export function weekSessions(program, state, seq) {
+  const { sessions } = phaseWeek(program, state.sequence[seq - 1]);
+  if (rackIn(state, seq)) return sessions;
+  const R = program.schedule.withoutHomeRack, home = program.days.find(d => d.place === 'doma').id, bench = i => i.lift === 'bench';
+  const light = sessions.filter(s => s.day === home).flatMap(s => s.items.filter(bench)), test = sessions.some(s => s.items.some(i => bench(i) && i.kind === 'test'));
+  return sessions.map(s => (s.day === home ? { ...s, items: s.items.filter(i => !bench(i)) }
+    : s.day === R.moveLightBenchTo && !(test && R.dropLightBenchInBenchTestWeek) ? { ...s, items: [...s.items, ...light] } : s));
+}
 
 // ---- goals --------------------------------------------------------------------------
 
@@ -140,7 +158,7 @@ export function resolveWeek(program, state, seq, step) {
   const pos = state.sequence[seq - 1];
   return {
     seq, ...pos, startISO: weekStartISO(state, seq),
-    sessions: phaseWeek(program, pos).sessions.map(s => ({ day: s.day, items: s.items.map(it => ({ ...it, ...resolveItem(program, state, seq, it, step) })) }))
+    sessions: weekSessions(program, state, seq).map(s => ({ day: s.day, items: s.items.map(it => ({ ...it, ...resolveItem(program, state, seq, it, step) })) }))
   };
 }
 

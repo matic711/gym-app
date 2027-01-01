@@ -16,6 +16,7 @@ import { programsOf, nextFullSession, programResult, CORE } from './programs.js'
 import { YEAR, YEAR_KEY, YEAR_LIFTS, openTests, suggestions, isYear } from './yearState.js';
 import { liftProgramsOf, liftResults, nextLiftSession } from './liftPrograms.js';
 import { weekPlanOf, todayPlan, planAhead } from './weekPlan.js';
+import { waitingYear, dataOn } from './yearWaiting.js';
 import { tagOldWarmups } from './repairs.js';
 
 const isLift = l => CORE.includes(l);
@@ -116,8 +117,11 @@ function cleanYear(y, lost) {
   const goals = perLift(y.goals, kg), goalKg = perLift(y.goalKg, kg), planned = perLift(y.planned, o => (Array.isArray(o) && o.length === phases + 1 && o.every(kg) ? o.map(kg) : null));
   if (YEAR_LIFTS.some(l => !maxes[l].some(m => m.fromSeq === 1) || !goals[l] || !goalKg[l] || !planned[l])) return null;
   for (const l of YEAR_LIFTS) lost.maxes += list(y.maxes[l]).length - maxes[l].length;
+  const short = Object.fromEntries(Object.entries(isObj(y.short) ? y.short : {}).filter(([q, n]) => /^\d{1,3}$/.test(q) && (n === 3 || n === 4)));
   return tidy({
-    ...y, sequence, maxes, goals, goalKg, planned,
+    ...y, sequence, maxes, goals, goalKg, planned, old: idx(y.old) ?? undefined, short: Object.keys(short).length ? short : undefined,
+    settings: isObj(y.settings) ? tidy({ homeRack: y.settings.homeRack === true, was: list(y.settings.was).some(w => isObj(w) && week(w.upTo)) ? y.settings.was.filter(w => isObj(w) && week(w.upTo)).map(w => ({ upTo: w.upTo, homeRack: w.homeRack === true })) : undefined }) : undefined,
+    weekGoal: isObj(y.weekGoal) && num(y.weekGoal.was, 1, 14) && num(y.weekGoal.set, 1, 14) ? { was: num(y.weekGoal.was), set: num(y.weekGoal.set) } : undefined,
     tests: Array.isArray(y.tests) ? y.tests.filter(t => isObj(t) && week(t.seq) && YEAR_LIFTS.includes(t.lift) && ['kept', 'later'].includes(t.how)).map(t => tidy({ ...t, iso: day(t.iso) || undefined })) : undefined,
     seen: isObj(y.seen) ? Object.fromEntries(Object.entries(y.seen).filter(([l, q]) => YEAR_LIFTS.includes(l) && week(q))) : undefined,
     asked: isObj(y.asked) ? Object.fromEntries(Object.entries(y.asked).map(([k, v]) => [safeId(k), text(v, 40)])) : undefined
@@ -161,10 +165,21 @@ function cleanBenchPlan(p) {
   return { ...p, id: safeId(p.id), basis: num(p.basis), endISO: day(p.endISO) || items[items.length - 1].endISO, createdISO: day(p.createdISO) || items[0].startISO, items, breakWeek: isObj(b) && day(b.startISO) && day(b.endISO) ? b : null };
 }
 
+// The one-year program that begins later (yearWaiting.js).
+function cleanWaiting(w) {
+  if (!isObj(w) || !day(w.startISO) || fromIso(w.startISO).getDay() !== 1) return null;
+  const kg = o => Object.fromEntries(YEAR_LIFTS.map(l => [l, num(isObj(o) ? o[l] : null, 1, MAX_KG)]).filter(([, v]) => v));
+  const maxes = kg(w.maxes), goalKg = kg(w.goalKg), days = [...new Set(list(w.days).filter(i => idx(i) != null && i < 7))].sort();
+  return YEAR_LIFTS.every(l => maxes[l] && goalKg[l]) && days.length ? { maxes, goalKg, startISO: w.startISO, days, homeRack: w.homeRack === true, known: kg(w.known) } : null;
+}
 function cleanPrograms(d, lost) {
   if (d.programs != null) {
     const p = isObj(d.programs) ? d.programs : {}, rm = isObj(p.oneRm) ? p.oneRm : {};
+    const waiting = cleanWaiting(p.waiting);
+    if (p.waiting != null && !waiting) lost.programs++;
     d.programs = { ...p, oneRm: Object.fromEntries(CORE.map(l => [l, num(rm[l], 1, MAX_KG)]).filter(([, v]) => v)), active: running(p.active, lost), history: history(p, lost) };
+    delete d.programs.waiting;
+    if (waiting) d.programs.waiting = waiting;
   }
   if (d.liftPrograms != null) {
     const p = isObj(d.liftPrograms) ? d.liftPrograms : {}, active = {};
@@ -256,6 +271,8 @@ function tryOut(data, now = new Date()) {
   for (const lift of Object.keys(lifts.active)) nextLiftSession(d, lift, now);
   for (const h of [...Object.values(lifts.active), ...lifts.history]) liftResults(d, h);
   weekPlanOf(d); todayPlan(d, now); planAhead(d, now);
+  const waiting = waitingYear(d);
+  if (waiting) planAhead(dataOn(d, fromIso(waiting.startISO)), fromIso(waiting.startISO));
 }
 function worksWith(data) {
   try { tryOut(data); return null; } catch (e) { return e; } finally { statsChanged(); }

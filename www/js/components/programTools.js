@@ -10,6 +10,7 @@ import { ask, openSheet, sheetBtn, toast } from './dialog.js';
 import { openShareProgram } from './shareSheets.js';
 import { openMove, openPast } from './moveSheet.js';
 import { openRepeat, openGoals, openTestNow } from './yearTest.js';
+import { openRack, openWeekLength } from './yearWeek.js';
 import { isYear } from '../yearState.js';
 import { escapeHtml, fromIso, fmtDateShort, plural, toNum, fmtKg } from '../util.js';
 
@@ -44,7 +45,7 @@ export function toolsHtml(data, key) {
 ${edits.length ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Popravljeno · ${edits.map(text).join(', ')}`)}${link('undoMax', key, 'Razveljavi')}</div>` : ''}
 ${!edits.length && older.length ? `<div>${small(`Zadnji popravek (${fmtDateShort(fromIso(older[older.length - 1][1].iso))}) · ${older.map(text).join(', ')}`)}</div>` : ''}
 ${skip ? `<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">${small(`Preskočen trening (${fmtDateShort(fromIso(skip.iso))})`)}${link('undoSkip', key, 'Razveljavi')}</div>` : ''}
-<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('move', key, 'Prestavi trening')}${link('past', key, 'Vpiši za nazaj')}${link('skip', key, 'Preskoči trening')}${isYear(r.entry) ? link('test', key, 'Vpiši test') + link('repeat', key, 'Ponovi teden') + link('goals', key, 'Letni cilji') : ''}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
+<div style="display: flex; gap: 4px 16px; flex-wrap: wrap">${link('move', key, 'Prestavi trening')}${link('past', key, 'Vpiši za nazaj')}${link('skip', key, 'Preskoči trening')}${isYear(r.entry) ? link('test', key, 'Vpiši test') + link('repeat', key, 'Ponovi teden') + link('goals', key, 'Letni cilji') + link('week', key, 'Manj treningov ta teden') + link('rack', key, 'Rack doma') : ''}${r.lifts.length ? link('max', key, 'Popravi teže') : ''}${r.kind === 'bench' ? '' : link('share', key, 'Deli s kodo QR')}</div>`;
 }
 
 function openMax(key) {
@@ -118,6 +119,8 @@ export function wireTools(root) {
   on('test', () => openTestNow());
   on('repeat', openRepeat);
   on('goals', openGoals);
+  on('week', openWeekLength);
+  on('rack', openRack);
   on('share', key => { const r = runningProgram(store.data, key); if (r) openShareProgram(r.kind, r.kind === 'full' ? fullProgramByKey(r.entry.key) : liftProgramByKey(r.entry.key)); });
   on('undoMax', withRun(r => r.lifts.forEach(l => undoEdit(store.data, r, l))));
   on('undoSkip', withRun(undoSkip));

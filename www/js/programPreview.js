@@ -29,10 +29,10 @@ function fullPreview(data, prog, o, now) {
   const entry = { id: 'preview', key: prog.key, startISO, oneRm: Object.fromEntries(CORE.map(l => [l, max(l)])), ...startStep(data) };
   if (prog.year) {
     const maxes = Object.fromEntries(YEAR_LIFTS.map(l => [l, max(l)])), goal = l => (o.goalKg && o.goalKg[l] > 0 ? o.goalKg[l] : plannedMost(l, maxes[l]));
-    entry.year = newYear({ maxes, goalKg: Object.fromEntries(YEAR_LIFTS.map(l => [l, goal(l)])) });
+    entry.year = newYear({ maxes, goalKg: Object.fromEntries(YEAR_LIFTS.map(l => [l, goal(l)])), homeRack: o.homeRack !== false });
   }
   const all = sessionsOf(entry), perWeek = Math.max(1, Math.min(o.days.length, prog.days));
-  const n = { last: '', lastIdx: -1, count: 0, thisWeek: 0, ...(prog.year ? { from: startISO, sessions: all, fiveDays: o.days.length > prog.days } : {}) };
+  const n = { last: '', count: 0, thisWeek: 0, ...(prog.year ? { from: startISO, sessions: all } : {}) };
   const until = isoDate(addDays(fromIso(startISO), 14 * Math.ceil(all.length / perWeek) + 56));
   const when = new Map(placeSessions(n, o.days, prog.days, all.map((_, i) => i), now, until).map(s => [s.idx, s.iso]));
 
@@ -45,7 +45,7 @@ function fullPreview(data, prog, o, now) {
   return {
     lifts: prog.year ? YEAR_LIFTS : fullProgramLifts(prog.key), known, byResults: first.size > 0,
     sessions: all.map((s, i) => ({
-      idx: i, iso: when.get(i) || null, name: s.name, test: !!s.test, optional: !!s.optional, resting: (s.rest || []).map(r => r.exercise),
+      idx: i, iso: when.get(i) || null, name: s.place ? `${s.name} · ${s.place}` : s.name, test: !!s.test, optional: !!s.optional, resting: (s.rest || []).map(r => r.exercise),
       group: prog.year ? s.phase : 1, week: prog.year ? s.week : sessionWeek(prog, all, i)
     })),
     groupName: g => (prog.year ? `Faza ${g}: ${YEAR.phases[g - 1].name}` : ''),
@@ -74,7 +74,8 @@ function liftPreview(data, prog, o, now) {
 }
 
 // kind: 'full' or 'lift'; o: what the start sheet asks for: { oneRm: { lift: kg },
-// days: [0–6], stance, firstDay }, for the one-year program also { goalKg, startISO }.
+// days: [0–6], stance, firstDay }, for the one-year program also { goalKg, startISO,
+// homeRack } (not answered yet: as the program is written, with a rack).
 // Returns { prog, sessions, groups: [{ key, name, weeks: [{ key, week, sessions }] }],
 // exercises(idx): [{ name, title }], maxes: [{ label, kg }], missing, startISO, endISO }.
 export function previewProgram(data, kind, key, o, now = new Date()) {

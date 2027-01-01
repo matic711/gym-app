@@ -10,6 +10,7 @@ import { uid } from '../state.js';
 import { todayPlan, planConfigured, buildTodayWorkout, comingSessions } from '../weekPlan.js';
 import { runningPrograms, sessionWhere } from '../programAdmin.js';
 import { openMove } from '../components/moveSheet.js';
+import { mayStart } from '../components/yearWeek.js';
 import { liftPrescription, activeLiftPrograms } from '../liftPrograms.js';
 import { LIFTS, sessionPrescription } from '../programs.js';
 import { nextTemplate, templateMinutes } from '../templates.js';
@@ -191,7 +192,7 @@ ${streakHtml}
 <a href="#/nastavitve" aria-label="Profil in nastavitve" style="width: 44px; height: 44px; border-radius: 22px; background: var(--accentSoft); color: var(--accentText); display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 16px; font-weight: 700">${vm.initial || '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg>'}</a>
 </header>
 
-${yearCards(store.data)}
+${yearCards(store.data, true)}
 ${breaksHtml(store.data)}
 ${todayHtml()}
 
@@ -325,7 +326,7 @@ function todayHtml() {
     }
     if (p.kind === 'full') {
       const pr = p.blocked ? null : sessionPrescription(data, p.n.active, p.n.idx);
-      return part(p, `${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)} · ${p.n.where}`, pr ? pr.exercises : []);
+      return part(p, `${esc(p.n.prog.name)}${p.n.test ? ' · test' : ''}`, `${esc(p.n.sess.name)}${p.n.sess.place ? ` · ${p.n.sess.place}` : ''} · ${p.n.where}`, pr ? pr.exercises : []);
     }
     const pr = p.blocked ? null : liftPrescription(data, p.n.entry, p.n.idx);
     return part(p, `${LIFTS[p.lift].label} · ${p.n.prog.short}${p.n.test ? ' · test' : ''}`, p.n.where, pr ? pr.exercises : []);
@@ -358,9 +359,11 @@ export function mount(root, ctx) {
     root.innerHTML = template(vm);
     wireTools(root);
     wireYearCards(root);
-    root.querySelectorAll('[data-action="startToday"]').forEach(b => b.addEventListener('click', () => {
+    root.querySelectorAll('[data-action="startToday"]').forEach(b => b.addEventListener('click', async () => {
       const data = store.data;
       if (data.activeWorkout) { ctx.navigate('nov'); return; }
+      const full = todayPlan(data).parts.find(p => p.kind === 'full' && !p.blocked);
+      if (full && !(await mayStart(full.n.idx))) return;
       data.activeWorkout = buildTodayWorkout(data, new Date(), uid);
       store.save();
       ctx.navigate('nov');
